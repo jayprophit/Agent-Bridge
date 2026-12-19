@@ -1,0 +1,434 @@
+{
+  "implementation_commit": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+  "implementation_tree": "2b7bb93d9922834cb979bd3858134e4e910334bf",
+  "m1c_run_id": 50463516973,
+  "m1c_run_conclusion": "failure (strict matrix intentionally rejects external skips and macOS incomplete counts)",
+  "existing_ci_run_id": 50463517012,
+  "existing_ci_fast": {
+    "conclusion": "success",
+    "counts": {
+      "PASS": 2246,
+      "FAIL": 0,
+      "SKIP": 109
+    }
+  },
+  "existing_ci_full": "SKIPPED by unchanged workflow event condition",
+  "matrix": {
+    "linux-313": {
+      "environment": {
+        "os": "Linux",
+        "release": "7.0.0-1024-azure",
+        "machine": "x86_64",
+        "python": "3.13.18",
+        "implementation": "CPython",
+        "image_os": "ubuntu26",
+        "image_version": "20261214.36.1"
+      },
+      "sources_unchanged": true,
+      "original_48_identities_match": true,
+      "new_tests_detect_old_defects": true,
+      "suites": [
+        {
+          "label": "baseline-ide",
+          "exit_code": 1,
+          "timed_out": false,
+          "counts": {
+            "PASS": 42,
+            "FAIL": 6,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "FAIL",
+          "expected_baseline_failure": true,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "baseline-existing-relevant",
+          "exit_code": 1,
+          "timed_out": false,
+          "counts": {
+            "PASS": 141,
+            "FAIL": 11,
+            "ERROR": 0,
+            "SKIP": 2
+          },
+          "classification": "FAIL",
+          "expected_baseline_failure": true,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "candidate-ide",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 48,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "new-security-regressions",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 40,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "existing-relevant",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 152,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 2
+          },
+          "classification": "PARTIAL",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "baseline-regression-sensitivity",
+          "exit_code": 1,
+          "timed_out": false,
+          "counts": {
+            "PASS": 0,
+            "FAIL": 3,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "FAIL",
+          "expected_baseline_failure": true,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        }
+      ]
+    },
+    "linux-314": {
+      "environment": {
+        "os": "Linux",
+        "release": "7.0.0-1021-aws",
+        "machine": "x86_64",
+        "python": "3.14.11",
+        "implementation": "CPython",
+        "image_os": "ubuntu26",
+        "image_version": "20261214.36.1"
+      },
+      "sources_unchanged": true,
+      "original_48_identities_match": true,
+      "new_tests_detect_old_defects": "NOT RUN on this matrix row",
+      "suites": [
+        {
+          "label": "candidate-ide",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 48,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "new-security-regressions",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 40,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "existing-relevant",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 152,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 2
+          },
+          "classification": "PARTIAL",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        }
+      ]
+    },
+    "windows-313": {
+      "environment": {
+        "os": "Windows",
+        "release": "2025Server",
+        "machine": "AMD64",
+        "python": "3.13.17",
+        "implementation": "CPython",
+        "image_os": "win25-vs2026",
+        "image_version": "20261213.340.1"
+      },
+      "sources_unchanged": true,
+      "original_48_identities_match": true,
+      "new_tests_detect_old_defects": "NOT RUN on this matrix row",
+      "suites": [
+        {
+          "label": "candidate-ide",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 48,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "new-security-regressions",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 40,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "existing-relevant",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 152,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 2
+          },
+          "classification": "PARTIAL",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        }
+      ]
+    },
+    "macos-313": {
+      "environment": {
+        "os": "Darwin",
+        "release": "25.6.0",
+        "machine": "arm64",
+        "python": "3.13.17",
+        "implementation": "CPython",
+        "image_os": "macos26",
+        "image_version": "20261215.0569.1"
+      },
+      "sources_unchanged": true,
+      "original_48_identities_match": false,
+      "new_tests_detect_old_defects": "NOT RUN on this matrix row",
+      "suites": [
+        {
+          "label": "candidate-ide",
+          "exit_code": null,
+          "timed_out": true,
+          "counts": null,
+          "classification": "TIMED_OUT",
+          "expected_baseline_failure": false,
+          "case_counts_complete": false,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "new-security-regressions",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 40,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        },
+        {
+          "label": "existing-relevant",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 152,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 2
+          },
+          "classification": "PARTIAL",
+          "expected_baseline_failure": false,
+          "case_counts_complete": true,
+          "pytest_started": true,
+          "progress_reporting_available": true
+        }
+      ],
+      "integration_progress_last": [
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 423.938816041
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 423.939338541
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 459.5760845
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 459.593002625
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 459.593838791
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 459.594712083
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 495.797766958
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 495.813476791
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 495.819937083
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 495.820888708
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 531.790195041
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 531.798718541
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 531.805201083
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 531.806390458
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 568.496911666
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 568.505879333
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 568.507169375
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 568.508652541
+        }
+      ]
+    }
+  },
+  "acceptance_interpretation": {
+    "original_integration_target": "PASS on Linux 3.13.18, Linux 3.14.11 and Windows 3.13.17: 48 PASS / 0 FAIL / 0 SKIP on each",
+    "independent_regressions": "40 PASS / 0 FAIL / 0 SKIP on all four native rows",
+    "selected_existing": "152 PASS / 0 FAIL / 2 external-prerequisite SKIP on all four rows",
+    "macos_original_integration": "TIMED_OUT after four completed PASS cases; fifth case setup passed; complete counters unavailable",
+    "full_slow": "NOT RUN"
+  }
+}

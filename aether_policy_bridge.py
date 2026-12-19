@@ -326,6 +326,10 @@ class PolicyEngine:
     def evaluate(self, ctx) -> str:
         # Check explicit grants
         subject_key = str(ctx.subject)
+        command = (ctx.action.service == "shell" and ctx.action.action == "execute")
+        if command and any(seg in (".", "..") for seg in
+                           str(ctx.resource).replace("\\", "/").split("/")):
+            return "deny"
         if subject_key in self.grants:
             for grant in self.grants.get(subject_key, []):
                 if grant.permission != ctx.action:
@@ -333,8 +337,10 @@ class PolicyEngine:
                 # Support prefix matching for resources ending with /**
                 # grant.resource may be ResourceId or string
                 grant_resource = grant.resource.value if hasattr(grant.resource, 'value') else grant.resource
-                grant_res = self._canonical_resource(str(grant_resource))
-                ctx_res = self._canonical_resource(ctx.resource)
+                # Commands are opaque identities, not filesystem paths.
+                # Collapsing their argv text can authorize a different command.
+                grant_res = str(grant_resource) if command else self._canonical_resource(str(grant_resource))
+                ctx_res = str(ctx.resource) if command else self._canonical_resource(ctx.resource)
                 if grant_res.endswith("/**"):
                     prefix = grant_res[:-3]  # remove /**
                     # Boundary-aware: exact root or strictly beneath it.
@@ -435,7 +441,19 @@ def canonical_resource(path: str) -> str:
     return "/".join(parts)
 
 
-def exact_policy_resource(workspace_path: str, resource: str) -> str:
+def command_policy_resource(workspace_path: str, command: str) -> str:
+    """Exact command bytes under a canonical workspace namespace, never a path alias."""
+    from pathlib import Path
+    raw = str(command or "")
+    if (not raw.strip() or raw.startswith(("workspace:", "/"))
+            or (len(raw) > 1 and raw[1] == ":")
+            or any(seg in (".", "..") for seg in raw.replace("\\", "/").split("/"))):
+        return ""
+    ws = canonical_resource(f"workspace:{Path(workspace_path).resolve()}")
+    return f"{ws}/{raw}"
+
+
+def exact_policy_resource(workspace_path: str, resource: str, *, action: str = "") -> str:
     """The single concrete in-workspace policy resource for one effect.
 
     Returns "" when the request cannot be expressed as exactly one target
@@ -444,6 +462,10 @@ def exact_policy_resource(workspace_path: str, resource: str) -> str:
     authorize", never as "authorize something close to this".
     """
     from pathlib import Path
+    if action in ("shell", "test"):
+        if any(ch in str(resource or "") for ch in GLOB_RESOURCE_CHARS):
+            return ""  # one approval must never create a pattern grant
+        return command_policy_resource(workspace_path, resource)
     raw = str(resource or "").replace("\\", "/").strip()
     if not raw or any(ch in raw for ch in GLOB_RESOURCE_CHARS):
         return ""
@@ -454,7 +476,7 @@ def exact_policy_resource(workspace_path: str, resource: str) -> str:
     if (raw.startswith("workspace:") or raw.startswith("/")
             or (len(raw) > 1 and raw[1] == ":")):
         return ""
-    ws = f"workspace:{canonical_resource(str(Path(workspace_path).resolve()))}"
+    ws = canonical_resource(f"workspace:{Path(workspace_path).resolve()}")
     candidate = canonical_resource(f"{ws}/{raw.lstrip('/')}")
     # Must land strictly inside this workspace. A request that canonically
     # escapes it (../..) is not something a workspace grant can name.
@@ -479,7 +501,7 @@ def issue_approved_action_grant(session_id: str, workspace_path: str,
     """
     engine = get_policy_engine()
     cap = action_to_capability(action)
-    res = exact_policy_resource(workspace_path, resource)
+    res = exact_policy_resource(workspace_path, resource, action=action)
     if not res:
         return {"ok": False, "granted": False, "capability": str(cap),
                 "resource": res,
@@ -500,7 +522,7 @@ def revoke_approved_action_grant(session_id: str, workspace_path: str,
     """Remove a single-action grant after dispatch (single-use approvals)."""
     engine = get_policy_engine()
     cap = action_to_capability(action)
-    res = exact_policy_resource(workspace_path, resource)
+    res = exact_policy_resource(workspace_path, resource, action=action)
     if not res:
         return False
     subject = workspace_subject(workspace_path, session_id)

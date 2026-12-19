@@ -1,0 +1,79 @@
+{
+  "reference_commit": "668a5a71299cbfa53301a2c95075ccfce56fd7be",
+  "reviewed_files": [
+    {
+      "reference_path": "diagnostics/mobile-m1b/REPORT.md",
+      "sha256": "02e661f0d964387f5a251292011c5f0792c2dcd3aefe4ca690fe7efafe4c82ee",
+      "bytes": 21616
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/REGRESSIONS.md",
+      "sha256": "59f280d196059d42b06e8e0d40e152146b2be04508a7db6fc2d54c5523706afb",
+      "bytes": 5242
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/proposals/A-posix-resource-canonicalization.PROPOSED.patch",
+      "sha256": "e37882c41bc5f1e1668b5885a6a48290bf1feed713b682fc7ae00b84a83c74fa",
+      "bytes": 578
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/proposals/B-preserve-executor-refusal-evidence.PROPOSED.patch",
+      "sha256": "b6bc8aed73eab25008c5a45ef09fc3652d3df099443549274b1a5b0841ff2811",
+      "bytes": 1024
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/proposals/C-policy-regressions.PROPOSED.py.txt",
+      "sha256": "8df85fbbbbb85fc20dbddfbb4c254fe1be40a806174b556261d116f8ff516a88",
+      "bytes": 4138
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/evidence/F1-trace.json",
+      "sha256": "939aeb1ce7949cf60999d87cabe2bc888b43d4bf28b6928dce5c9bf403a0c80c",
+      "bytes": 7294,
+      "case": "F1",
+      "records_read": 10,
+      "events_recorded": 60
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/evidence/F2-trace.json",
+      "sha256": "b2f24d6deb2548a2486e38cb6311b0dc9a24e05fccadcdca3a4fbb579266001c",
+      "bytes": 7303,
+      "case": "F2",
+      "records_read": 10,
+      "events_recorded": 60
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/evidence/F3-trace.json",
+      "sha256": "41ab1af6974dd4a2b017fd2116946e13bd152e5180e8650617dc215bb5367a7f",
+      "bytes": 22567,
+      "case": "F3",
+      "records_read": 29,
+      "events_recorded": 166
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/evidence/F4-trace.json",
+      "sha256": "bb80d4845beb6d57a57e44ae7c2ff9d36ba34c7c526a332d01ac97a38a74e948",
+      "bytes": 13179,
+      "case": "F4",
+      "records_read": 19,
+      "events_recorded": 111
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/evidence/F5-trace.json",
+      "sha256": "20a83659ed6ef224c9ca93686276302b3bc14a344c64844fde205a4fb1f41e78",
+      "bytes": 10843,
+      "case": "F5",
+      "records_read": 15,
+      "events_recorded": 78
+    },
+    {
+      "reference_path": "diagnostics/mobile-m1b/evidence/F6-trace.json",
+      "sha256": "0aef7755274efb144f8f3cf754607d43bc3fcd77913b2c0592eacfda1ef5da13",
+      "bytes": 9903,
+      "case": "F6",
+      "records_read": 14,
+      "events_recorded": 76
+    }
+  ],
+  "pinned_source_hashes_reverified": 27
+}

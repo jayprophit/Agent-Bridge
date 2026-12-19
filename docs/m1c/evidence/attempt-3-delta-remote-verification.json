@@ -1,0 +1,66 @@
+{
+  "commit": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+  "tree": "2b7bb93d9922834cb979bd3858134e4e910334bf",
+  "files": [
+    {
+      "path": "executor.py",
+      "bytes": 73985,
+      "sha256": "c421c210d7a5c6422beca9df3843c4c5686d8d1b5425871e41785f5331c27350",
+      "git_blob_sha": "64bb5ed297e41a4f0934eaecd94bed40bca68a8b"
+    },
+    {
+      "path": "tests/test_m1c_policy_evidence.py",
+      "bytes": 23284,
+      "sha256": "39667801c958abd8d856450faaafe3b8a27ab5d35d7b47bffb09865a4a155b2b",
+      "git_blob_sha": "f30cf6f30792873ff68a990b8d806d637ac1c30c"
+    },
+    {
+      "path": "docs/m1c/PLAN.md",
+      "bytes": 5594,
+      "sha256": "c5bcd882241aa98397cd1b1118cfd7ce6bf336f83fb69c96afcd200c54210b4e",
+      "git_blob_sha": "e1dfd0b30ce3d3e2e2db79b600d311b3a0acf2e4"
+    },
+    {
+      "path": "docs/m1c/ATTEMPT_2_REVIEW.md",
+      "bytes": 4002,
+      "sha256": "10c4ad0a214fb60287ebc751d2097a38ba92f336da498436a26d972580998d65",
+      "git_blob_sha": "3bcbece57fbe08c4ecaeacb869d248561ac637cc"
+    },
+    {
+      "path": "docs/m1c/evidence/attempt-2-linux-313.json",
+      "bytes": 156397,
+      "sha256": "acdc54e25327690352afed7f0e702416afacf0b0116719dea367c2cf10bf716c",
+      "git_blob_sha": "bbede39d98807ffa41c256c98f6d5b8663be9b9f"
+    },
+    {
+      "path": "docs/m1c/evidence/attempt-2-linux-314.json",
+      "bytes": 84249,
+      "sha256": "63b2d9ec3fc5fc813706246c7007bce8f609ee2ad25ead608f1b025a2c3f7068",
+      "git_blob_sha": "f1089c4df22a7326b12c04d10dd4ab953cf85745"
+    },
+    {
+      "path": "docs/m1c/evidence/attempt-2-windows-313.json",
+      "bytes": 84041,
+      "sha256": "5e36702fed45c839a91c419ed02f9c7dfd1de2cb67bb26580f9c2e490e4fdaed",
+      "git_blob_sha": "5037b0c6b6bb9962cee35eb5bc8759fd2fb29eba"
+    },
+    {
+      "path": "docs/m1c/evidence/attempt-2-macos-313.json",
+      "bytes": 73630,
+      "sha256": "1362efdcc09c974728157c1e51d6463ca1782fd149f1bc952d85943459699c21",
+      "git_blob_sha": "ef7b7f401837b145a5a35027f65f15a53e37cbb9"
+    },
+    {
+      "path": "docs/m1c/evidence/attempt-2-existing-ci.json",
+      "bytes": 667,
+      "sha256": "6ebeb879958e6565a47c630a6e9b2357f7845f1fa568508fbd80d1cea6ed7cca",
+      "git_blob_sha": "ce83cb954b98bfee5f816dee722d76ef62c53659"
+    },
+    {
+      "path": "docs/m1c/evidence/attempt-3-local-targeted.json",
+      "bytes": 869,
+      "sha256": "11f454881459683cfd06e99b96f9f2f43e5e22871465716827bbe551f8e7e447",
+      "git_blob_sha": "caa19770ffef37da276a0cdd4526343fc5740b62"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "checked_after_native_verification": true,
+  "agent_bridge": {
+    "main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+    "candidate_implementation": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+    "open_pull_requests_before_m1c_draft": []
+  },
+  "ide_workspace": {
+    "master": "15691f275c45f94f601922e9d44e7a72dfd125f8",
+    "mobile": "5bcd4d54e29ec9b2d8181996f725ba7a5b2bbc6e",
+    "m1b": "668a5a71299cbfa53301a2c95075ccfce56fd7be"
+  },
+  "genesis": {
+    "main": "f8484cb9afcedded805eca3d7d12c03352b1a21c",
+    "pr2": {
+      "state": "OPEN",
+      "is_draft": true,
+      "head": "d9b4980159138254f0b6e8cdaf56eebd73dcb50e",
+      "base": "f8484cb9afcedded805eca3d7d12c03352b1a21c"
+    },
+    "pr3": {
+      "state": "OPEN",
+      "is_draft": true,
+      "head": "849f684f86192fcf23c7f6d8af4fc89cbae63e26",
+      "base": "d9b4980159138254f0b6e8cdaf56eebd73dcb50e"
+    }
+  }
+}
