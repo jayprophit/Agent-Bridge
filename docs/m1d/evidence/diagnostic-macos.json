@@ -1,0 +1,2330 @@
+{
+ "case_count": 48,
+ "cases": [
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_live_loopback.LiveLoopbackTests",
+   "name": "test_health_capabilities_session",
+   "status": "PASS",
+   "time_s": 35.307
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestApprovedVerticalSlice",
+   "name": "test_approve_executes_and_the_world_shows_it",
+   "status": "PASS",
+   "time_s": 36.367
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestApprovedVerticalSlice",
+   "name": "test_the_approval_only_authorizes_the_approved_effect",
+   "status": "PASS",
+   "time_s": 36.515
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestDeniedVerticalSlice",
+   "name": "test_a_denial_cannot_be_overturned_afterwards",
+   "status": "PASS",
+   "time_s": 36.58
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestDeniedVerticalSlice",
+   "name": "test_deny_blocks_the_effect_and_reports_blocked",
+   "status": "PASS",
+   "time_s": 36.613
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestUnansweredVerticalSlice",
+   "name": "test_ask_is_denied_not_routed_to_a_ui_that_cannot_act",
+   "status": "PASS",
+   "time_s": 36.362
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestUnansweredVerticalSlice",
+   "name": "test_session_creation_is_refused_when_the_runtime_has_no_channel",
+   "status": "PASS",
+   "time_s": 36.023
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestCancelledVerticalSlice",
+   "name": "test_cancel_ends_a_waiting_approval_without_effect",
+   "status": "PASS",
+   "time_s": 35.441
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestExpandedWorkflow",
+   "name": "test_inspect_plan_fix_verify",
+   "status": "PASS",
+   "time_s": 38.755
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_delayed_result_then_poll",
+   "status": "PASS",
+   "time_s": 36.002
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_denied_correction_leaves_world_unchanged",
+   "status": "PASS",
+   "time_s": 36.24
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_malformed_request_fails_closed",
+   "status": "PASS",
+   "time_s": 35.273
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_service_down_fails_loud",
+   "status": "PASS",
+   "time_s": 36.122
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_stale_approval_cannot_authorize",
+   "status": "PASS",
+   "time_s": 36.957
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_tampered_parameters_refused_before_wire",
+   "status": "PASS",
+   "time_s": 36.165
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowRepeat",
+   "name": "test_core_flow_repeats_cleanly",
+   "status": "PASS",
+   "time_s": 36.749
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_approval_required_disposition_passes_through",
+   "status": "PASS",
+   "time_s": 0.002
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_digest_convention_is_stable",
+   "status": "PASS",
+   "time_s": 0.002
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_digests_do_not_reach_the_wire",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_empty_parameters_with_matching_digest",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_explicit_session_label_overrides_run",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_host_options_pass_through_untouched",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_identity_and_correlation_survive",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_valid_proposal_maps_every_wire_field",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_digest_mismatch_refused",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_finish_verb_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_malformed_digest_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_missing_fields_refused",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_missing_workspace_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_move_with_dest_maps",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_move_without_dest_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_non_dict_parameters_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_non_object_proposal_refused",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_refused_disposition_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_unknown_disposition_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_adapter_never_invents_approval",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_banned_keys_in_parameters_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_banned_keys_in_proposal_refused",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_banned_list_is_not_empty",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_host_fields_smuggled_in_proposal_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_nested_banned_keys_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter_mutations.MutationSensitivity",
+   "name": "test_every_mutation_is_caught",
+   "status": "PASS",
+   "time_s": 0.58
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAllow",
+   "name": "test_allow_end_to_end",
+   "status": "PASS",
+   "time_s": 35.572
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioDeny",
+   "name": "test_deny_end_to_end",
+   "status": "PASS",
+   "time_s": 35.935
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAsk",
+   "name": "test_ask_end_to_end",
+   "status": "PASS",
+   "time_s": 35.874
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAsk",
+   "name": "test_non_interactive_runtime_refuses_explicitly",
+   "status": "PASS",
+   "time_s": 70.685
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioMultiResource",
+   "name": "test_move_both_sides_gated",
+   "status": "PASS",
+   "time_s": 36.459
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAllDenied",
+   "name": "test_all_denied_is_blocked_not_success",
+   "status": "PASS",
+   "time_s": 36.049
+  }
+ ],
+ "counts": {
+  "ERROR": 0,
+  "FAIL": 0,
+  "PASS": 48,
+  "SKIP": 0
+ },
+ "elapsed_s": 833.107861,
+ "environment": {
+  "head_sha": "094c845962044ea6384f6a46d05b85b3f7575b62",
+  "ide_tree": "65454c006de82e92b9977ceb536c8800d956ebf3",
+  "image_os": "macos26",
+  "image_version": "20261215.0569.1",
+  "machine": "arm64",
+  "os": "Darwin",
+  "python": "3.13.17",
+  "release": "25.6.0"
+ },
+ "exit_code": 0,
+ "identities_match": true,
+ "kind": "M1D-macos-diagnosis",
+ "lifecycle": {
+  "event_count": 531,
+  "loopback_paths": {
+   "/health": {
+    "count": 184,
+    "max_s": 5.098091,
+    "mean_s": 3.928972,
+    "min_s": 0.00033,
+    "total_s": 722.930901
+   },
+   "/v1/actions": {
+    "count": 22,
+    "max_s": 0.309474,
+    "mean_s": 0.197035,
+    "min_s": 0.000244,
+    "total_s": 4.33478
+   },
+   "/v1/actions/apx-calc-baseline-test-86569e80cf8329e3": {
+    "count": 3,
+    "max_s": 0.00097,
+    "mean_s": 0.000745,
+    "min_s": 0.000512,
+    "total_s": 0.002235
+   },
+   "/v1/actions/apx-calc-rerun-test-9394e00d61449f30": {
+    "count": 3,
+    "max_s": 0.003951,
+    "mean_s": 0.002668,
+    "min_s": 0.002025,
+    "total_s": 0.008004
+   },
+   "/v1/actions/apx-fix-write-write-5936ea15dd60b276": {
+    "count": 3,
+    "max_s": 0.002125,
+    "mean_s": 0.001082,
+    "min_s": 0.000474,
+    "total_s": 0.003246
+   },
+   "/v1/actions/apx-read-read-40aa4d1bdc2f2863": {
+    "count": 1,
+    "max_s": 0.002043,
+    "mean_s": 0.002043,
+    "min_s": 0.002043,
+    "total_s": 0.002043
+   },
+   "/v1/actions/apx-read-read-745cfa858e1dd9c8": {
+    "count": 1,
+    "max_s": 0.001315,
+    "mean_s": 0.001315,
+    "min_s": 0.001315,
+    "total_s": 0.001315
+   },
+   "/v1/actions/apx-read-read-b96b049ee8d1f744-nowait": {
+    "count": 2,
+    "max_s": 0.00241,
+    "mean_s": 0.002279,
+    "min_s": 0.002147,
+    "total_s": 0.004557
+   },
+   "/v1/actions/apx-round0-write-501b4fe11f5b2c0a": {
+    "count": 3,
+    "max_s": 0.00346,
+    "mean_s": 0.002701,
+    "min_s": 0.001696,
+    "total_s": 0.008104
+   },
+   "/v1/actions/apx-round1-write-22d166502067832d": {
+    "count": 3,
+    "max_s": 0.003416,
+    "mean_s": 0.002557,
+    "min_s": 0.001543,
+    "total_s": 0.00767
+   },
+   "/v1/actions/apx-sanity-baseline-test-3ce41d0549330c57": {
+    "count": 3,
+    "max_s": 0.004681,
+    "mean_s": 0.002354,
+    "min_s": 0.000748,
+    "total_s": 0.007061
+   },
+   "/v1/actions/apx-sanity-rerun-test-4cb1985bf221df3c": {
+    "count": 3,
+    "max_s": 0.002123,
+    "mean_s": 0.001593,
+    "min_s": 0.001239,
+    "total_s": 0.00478
+   },
+   "/v1/actions/apx-write-scenario.txt": {
+    "count": 6,
+    "max_s": 0.002558,
+    "mean_s": 0.00186,
+    "min_s": 0.001391,
+    "total_s": 0.011161
+   },
+   "/v1/actions/apx-write-write-3f7962b1df002e75": {
+    "count": 1,
+    "max_s": 0.001427,
+    "mean_s": 0.001427,
+    "min_s": 0.001427,
+    "total_s": 0.001427
+   },
+   "/v1/actions/apx-write-write-61ea11e048b1f31c": {
+    "count": 3,
+    "max_s": 0.002157,
+    "mean_s": 0.001885,
+    "min_s": 0.001657,
+    "total_s": 0.005656
+   },
+   "/v1/actions/apx-write-write-fbde3013b6f62de6": {
+    "count": 3,
+    "max_s": 0.002166,
+    "mean_s": 0.001993,
+    "min_s": 0.001719,
+    "total_s": 0.005978
+   },
+   "/v1/capabilities": {
+    "count": 1,
+    "max_s": 0.00044,
+    "mean_s": 0.00044,
+    "min_s": 0.00044,
+    "total_s": 0.00044
+   },
+   "/v1/models": {
+    "count": 1,
+    "max_s": 0.000522,
+    "mean_s": 0.000522,
+    "min_s": 0.000522,
+    "total_s": 0.000522
+   },
+   "/v1/sessions": {
+    "count": 8,
+    "max_s": 0.001556,
+    "mean_s": 0.001238,
+    "min_s": 0.000969,
+    "total_s": 0.009906
+   },
+   "/v1/sessions/s-0e727e9e7c/approvals/ap-ca1d9300c0": {
+    "count": 1,
+    "max_s": 0.001562,
+    "mean_s": 0.001562,
+    "min_s": 0.001562,
+    "total_s": 0.001562
+   },
+   "/v1/sessions/s-0e727e9e7c/status": {
+    "count": 1,
+    "max_s": 0.001506,
+    "mean_s": 0.001506,
+    "min_s": 0.001506,
+    "total_s": 0.001506
+   },
+   "/v1/sessions/s-0e9d297b05/approvals/ap-23ade42c49": {
+    "count": 1,
+    "max_s": 0.001013,
+    "mean_s": 0.001013,
+    "min_s": 0.001013,
+    "total_s": 0.001013
+   },
+   "/v1/sessions/s-0e9d297b05/export": {
+    "count": 1,
+    "max_s": 0.002786,
+    "mean_s": 0.002786,
+    "min_s": 0.002786,
+    "total_s": 0.002786
+   },
+   "/v1/sessions/s-0e9d297b05/status": {
+    "count": 2,
+    "max_s": 0.001715,
+    "mean_s": 0.001602,
+    "min_s": 0.00149,
+    "total_s": 0.003205
+   },
+   "/v1/sessions/s-19c21caf81/export": {
+    "count": 1,
+    "max_s": 0.002815,
+    "mean_s": 0.002815,
+    "min_s": 0.002815,
+    "total_s": 0.002815
+   },
+   "/v1/sessions/s-19c21caf81/status": {
+    "count": 3,
+    "max_s": 0.002504,
+    "mean_s": 0.00164,
+    "min_s": 0.000783,
+    "total_s": 0.004921
+   },
+   "/v1/sessions/s-19c21caf81/tasks": {
+    "count": 1,
+    "max_s": 0.000595,
+    "mean_s": 0.000595,
+    "min_s": 0.000595,
+    "total_s": 0.000595
+   },
+   "/v1/sessions/s-20d47da906/approvals/ap-7ef5fd7a74": {
+    "count": 1,
+    "max_s": 0.000974,
+    "mean_s": 0.000974,
+    "min_s": 0.000974,
+    "total_s": 0.000974
+   },
+   "/v1/sessions/s-20d47da906/status": {
+    "count": 4,
+    "max_s": 0.00315,
+    "mean_s": 0.001577,
+    "min_s": 0.00062,
+    "total_s": 0.006307
+   },
+   "/v1/sessions/s-20d47da906/tasks": {
+    "count": 1,
+    "max_s": 0.000665,
+    "mean_s": 0.000665,
+    "min_s": 0.000665,
+    "total_s": 0.000665
+   },
+   "/v1/sessions/s-5b9c2dccbe/cancel": {
+    "count": 1,
+    "max_s": 0.000489,
+    "mean_s": 0.000489,
+    "min_s": 0.000489,
+    "total_s": 0.000489
+   },
+   "/v1/sessions/s-5b9c2dccbe/status": {
+    "count": 3,
+    "max_s": 0.000823,
+    "mean_s": 0.000548,
+    "min_s": 0.000381,
+    "total_s": 0.001643
+   },
+   "/v1/sessions/s-5b9c2dccbe/tasks": {
+    "count": 1,
+    "max_s": 0.000887,
+    "mean_s": 0.000887,
+    "min_s": 0.000887,
+    "total_s": 0.000887
+   },
+   "/v1/sessions/s-871adb5670/approvals/ap-389a9bbb38": {
+    "count": 1,
+    "max_s": 0.001433,
+    "mean_s": 0.001433,
+    "min_s": 0.001433,
+    "total_s": 0.001433
+   },
+   "/v1/sessions/s-871adb5670/approvals/ap-eb189656d6": {
+    "count": 1,
+    "max_s": 0.001264,
+    "mean_s": 0.001264,
+    "min_s": 0.001264,
+    "total_s": 0.001264
+   },
+   "/v1/sessions/s-871adb5670/status": {
+    "count": 4,
+    "max_s": 0.001701,
+    "mean_s": 0.001572,
+    "min_s": 0.001474,
+    "total_s": 0.006289
+   },
+   "/v1/sessions/s-89fb9756e4/export": {
+    "count": 1,
+    "max_s": 0.00361,
+    "mean_s": 0.00361,
+    "min_s": 0.00361,
+    "total_s": 0.00361
+   },
+   "/v1/sessions/s-89fb9756e4/manifest": {
+    "count": 1,
+    "max_s": 0.002014,
+    "mean_s": 0.002014,
+    "min_s": 0.002014,
+    "total_s": 0.002014
+   },
+   "/v1/sessions/s-89fb9756e4/scorecard": {
+    "count": 1,
+    "max_s": 0.001393,
+    "mean_s": 0.001393,
+    "min_s": 0.001393,
+    "total_s": 0.001393
+   },
+   "/v1/sessions/s-89fb9756e4/timeline": {
+    "count": 1,
+    "max_s": 0.00108,
+    "mean_s": 0.00108,
+    "min_s": 0.00108,
+    "total_s": 0.00108
+   },
+   "/v1/sessions/s-96684e2051/approvals/ap-d91fe20219": {
+    "count": 2,
+    "max_s": 0.001954,
+    "mean_s": 0.001771,
+    "min_s": 0.001588,
+    "total_s": 0.003542
+   },
+   "/v1/sessions/s-96684e2051/status": {
+    "count": 4,
+    "max_s": 0.002685,
+    "mean_s": 0.001692,
+    "min_s": 0.000792,
+    "total_s": 0.006768
+   },
+   "/v1/sessions/s-96684e2051/tasks": {
+    "count": 1,
+    "max_s": 0.000843,
+    "mean_s": 0.000843,
+    "min_s": 0.000843,
+    "total_s": 0.000843
+   },
+   "/v1/sessions/s-ac14534990/approvals/ap-65e4b0b281": {
+    "count": 2,
+    "max_s": 0.001638,
+    "mean_s": 0.001635,
+    "min_s": 0.001633,
+    "total_s": 0.003271
+   },
+   "/v1/sessions/s-ac14534990/status": {
+    "count": 1,
+    "max_s": 0.001759,
+    "mean_s": 0.001759,
+    "min_s": 0.001759,
+    "total_s": 0.001759
+   },
+   "/v1/sessions/s-b46422dff7/approvals/ap-ebae241337": {
+    "count": 1,
+    "max_s": 0.001727,
+    "mean_s": 0.001727,
+    "min_s": 0.001727,
+    "total_s": 0.001727
+   },
+   "/v1/sessions/s-b46422dff7/export": {
+    "count": 1,
+    "max_s": 0.003818,
+    "mean_s": 0.003818,
+    "min_s": 0.003818,
+    "total_s": 0.003818
+   },
+   "/v1/sessions/s-b46422dff7/status": {
+    "count": 4,
+    "max_s": 0.002536,
+    "mean_s": 0.002001,
+    "min_s": 0.000992,
+    "total_s": 0.008004
+   },
+   "/v1/sessions/s-b46422dff7/tasks": {
+    "count": 1,
+    "max_s": 0.000883,
+    "mean_s": 0.000883,
+    "min_s": 0.000883,
+    "total_s": 0.000883
+   },
+   "/v1/sessions/s-d52e3ef4f7/status": {
+    "count": 1,
+    "max_s": 0.000578,
+    "mean_s": 0.000578,
+    "min_s": 0.000578,
+    "total_s": 0.000578
+   },
+   "/v1/sessions/s-e432767b1d/approvals/ap-458f94dd66": {
+    "count": 1,
+    "max_s": 0.000839,
+    "mean_s": 0.000839,
+    "min_s": 0.000839,
+    "total_s": 0.000839
+   },
+   "/v1/sessions/s-e432767b1d/approvals/ap-e6a4d991e2": {
+    "count": 1,
+    "max_s": 0.001736,
+    "mean_s": 0.001736,
+    "min_s": 0.001736,
+    "total_s": 0.001736
+   },
+   "/v1/sessions/s-e432767b1d/status": {
+    "count": 2,
+    "max_s": 0.001946,
+    "mean_s": 0.001755,
+    "min_s": 0.001564,
+    "total_s": 0.00351
+   },
+   "/v1/sessions/s-ee0a2bdade/approvals/ap-4d130e8122": {
+    "count": 1,
+    "max_s": 0.00048,
+    "mean_s": 0.00048,
+    "min_s": 0.00048,
+    "total_s": 0.00048
+   },
+   "/v1/sessions/s-ee0a2bdade/approvals/ap-696afd54e3": {
+    "count": 1,
+    "max_s": 0.001312,
+    "mean_s": 0.001312,
+    "min_s": 0.001312,
+    "total_s": 0.001312
+   },
+   "/v1/sessions/s-ee0a2bdade/approvals/ap-888824d29b": {
+    "count": 1,
+    "max_s": 0.000455,
+    "mean_s": 0.000455,
+    "min_s": 0.000455,
+    "total_s": 0.000455
+   },
+   "/v1/sessions/s-ee0a2bdade/approvals/ap-ab02c10960": {
+    "count": 1,
+    "max_s": 0.001601,
+    "mean_s": 0.001601,
+    "min_s": 0.001601,
+    "total_s": 0.001601
+   },
+   "/v1/sessions/s-ee0a2bdade/approvals/ap-b45fbc06a6": {
+    "count": 1,
+    "max_s": 0.00143,
+    "mean_s": 0.00143,
+    "min_s": 0.00143,
+    "total_s": 0.00143
+   },
+   "/v1/sessions/s-ee0a2bdade/export": {
+    "count": 1,
+    "max_s": 0.000939,
+    "mean_s": 0.000939,
+    "min_s": 0.000939,
+    "total_s": 0.000939
+   },
+   "/v1/sessions/s-ee0a2bdade/manifest": {
+    "count": 1,
+    "max_s": 0.001313,
+    "mean_s": 0.001313,
+    "min_s": 0.001313,
+    "total_s": 0.001313
+   },
+   "/v1/sessions/s-ee0a2bdade/scorecard": {
+    "count": 1,
+    "max_s": 0.00137,
+    "mean_s": 0.00137,
+    "min_s": 0.00137,
+    "total_s": 0.00137
+   },
+   "/v1/sessions/s-ee0a2bdade/status": {
+    "count": 10,
+    "max_s": 0.005707,
+    "mean_s": 0.001657,
+    "min_s": 0.000495,
+    "total_s": 0.016571
+   },
+   "/v1/sessions/s-ee0a2bdade/timeline": {
+    "count": 1,
+    "max_s": 0.000864,
+    "mean_s": 0.000864,
+    "min_s": 0.000864,
+    "total_s": 0.000864
+   },
+   "/v1/sessions/s-f0d9657e50/approvals/ap-27394a8e25": {
+    "count": 1,
+    "max_s": 0.001728,
+    "mean_s": 0.001728,
+    "min_s": 0.001728,
+    "total_s": 0.001728
+   },
+   "/v1/sessions/s-f0d9657e50/export": {
+    "count": 1,
+    "max_s": 0.003077,
+    "mean_s": 0.003077,
+    "min_s": 0.003077,
+    "total_s": 0.003077
+   },
+   "/v1/sessions/s-fc39c11ecc/approvals/ap-686e437663": {
+    "count": 1,
+    "max_s": 0.000452,
+    "mean_s": 0.000452,
+    "min_s": 0.000452,
+    "total_s": 0.000452
+   },
+   "/v1/sessions/s-fc39c11ecc/events": {
+    "count": 1,
+    "max_s": 0.000911,
+    "mean_s": 0.000911,
+    "min_s": 0.000911,
+    "total_s": 0.000911
+   },
+   "/v1/sessions/s-fc39c11ecc/export": {
+    "count": 1,
+    "max_s": 0.007172,
+    "mean_s": 0.007172,
+    "min_s": 0.007172,
+    "total_s": 0.007172
+   },
+   "/v1/sessions/s-fc39c11ecc/manifest": {
+    "count": 1,
+    "max_s": 0.0019,
+    "mean_s": 0.0019,
+    "min_s": 0.0019,
+    "total_s": 0.0019
+   },
+   "/v1/sessions/s-fc39c11ecc/scorecard": {
+    "count": 1,
+    "max_s": 0.00121,
+    "mean_s": 0.00121,
+    "min_s": 0.00121,
+    "total_s": 0.00121
+   },
+   "/v1/sessions/s-fc39c11ecc/status": {
+    "count": 5,
+    "max_s": 0.002514,
+    "mean_s": 0.000933,
+    "min_s": 0.000437,
+    "total_s": 0.004665
+   },
+   "/v1/sessions/s-fc39c11ecc/tasks": {
+    "count": 1,
+    "max_s": 0.000696,
+    "mean_s": 0.000696,
+    "min_s": 0.000696,
+    "total_s": 0.000696
+   },
+   "/v1/sessions/s-fc39c11ecc/timeline": {
+    "count": 1,
+    "max_s": 0.000949,
+    "mean_s": 0.000949,
+    "min_s": 0.000949,
+    "total_s": 0.000949
+   }
+  },
+  "service_methods": {
+   "start": {
+    "count": 1,
+    "max_s": 35.275127,
+    "mean_s": 35.275127,
+    "min_s": 35.275127,
+    "total_s": 35.275127
+   },
+   "start_injected": {
+    "count": 22,
+    "max_s": 36.138052,
+    "mean_s": 35.611289,
+    "min_s": 35.167918,
+    "total_s": 783.448351
+   }
+  },
+  "service_stops": {
+   "count": 24,
+   "max_s": 0.023201,
+   "mean_s": 0.010873,
+   "min_s": 0.001705,
+   "total_s": 0.260955
+  },
+  "slow_loopback_requests": [
+   {
+    "duration_s": 5.002302,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "duration_s": 5.003074,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "duration_s": 5.004225,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "duration_s": 5.002347,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "duration_s": 5.001056,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "duration_s": 4.051636,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "duration_s": 5.00135,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 5.001355,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 5.001387,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 5.001512,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 5.001301,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 5.001362,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 2.058768,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "duration_s": 5.001371,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 5.002026,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 5.003478,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 5.001544,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 5.001505,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 5.0087,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 2.070123,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "duration_s": 5.006506,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 5.003934,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 5.004038,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 5.003322,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 5.004227,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 5.005622,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 2.061718,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "duration_s": 5.003945,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 5.001601,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 5.010647,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 5.004126,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 5.00253,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 5.003102,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 2.046331,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "duration_s": 5.002059,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 5.005913,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 5.004751,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 5.002319,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 5.011417,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 5.001832,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 2.048877,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "duration_s": 5.007883,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 5.004807,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 5.001815,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 5.005903,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 5.002,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 5.00317,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 2.03284,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "duration_s": 5.000582,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 5.002832,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 5.003965,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 5.009239,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 5.005177,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 5.013028,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 1.025571,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "duration_s": 5.00284,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 5.002667,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 5.004539,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 5.008806,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 5.005604,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 5.012078,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 1.045307,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "duration_s": 5.012929,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 5.012467,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 5.004487,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 5.004701,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 5.010043,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 5.005981,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 1.044,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "duration_s": 5.012863,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 5.098091,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 5.00407,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 5.005713,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 5.002332,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 5.004214,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 1.055472,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "duration_s": 5.009414,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 5.011118,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 5.002991,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 5.009949,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 5.002881,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 5.004957,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 1.042236,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "duration_s": 5.001437,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 5.002714,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 5.00284,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 5.010477,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 5.002911,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 5.004285,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 2.039615,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "duration_s": 5.008751,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 5.004815,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 5.004388,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 5.008077,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 5.000856,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 5.002646,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 2.054884,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "duration_s": 5.012158,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 5.011318,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 5.010727,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 5.005146,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 5.00669,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 5.004142,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 2.044745,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "duration_s": 5.0029,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 5.002854,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 5.011696,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 5.006229,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 5.002673,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 5.008492,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 1.065788,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "duration_s": 5.006904,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 5.008337,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 5.01322,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 5.006162,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 5.006445,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 5.005323,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 1.043766,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "duration_s": 5.002693,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 5.005429,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 5.004725,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 5.002937,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 5.0107,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 5.009722,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 1.043596,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "duration_s": 5.004529,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 5.003478,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 5.012878,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 5.003618,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 5.008346,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 5.00302,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 1.041571,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "duration_s": 5.004587,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.003087,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.010505,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.008162,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.004789,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.004436,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 1.045256,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.012935,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.002719,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.002532,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.004592,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.007323,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.003784,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 1.041109,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "duration_s": 5.006202,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 5.004106,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 5.008467,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 5.004422,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 5.0048,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 5.005128,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 2.027107,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "duration_s": 5.00811,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   },
+   {
+    "duration_s": 5.004291,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   },
+   {
+    "duration_s": 5.002524,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   },
+   {
+    "duration_s": 5.007216,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   },
+   {
+    "duration_s": 5.00963,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   },
+   {
+    "duration_s": 5.001844,
+    "exception": "URLError",
+    "outcome": "raised",
+    "path": "/health",
+    "status": null,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   },
+   {
+    "duration_s": 1.042076,
+    "exception": null,
+    "outcome": "returned",
+    "path": "/health",
+    "status": 200,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   }
+  ],
+  "stop_cleanup": [
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.001781,
+    "pid": 1560,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.00537,
+    "pid": 1961,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.018316,
+    "pid": 2391,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.007162,
+    "pid": 2882,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.016255,
+    "pid": 3375,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.007255,
+    "pid": 3847,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.009922,
+    "pid": 4438,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.009575,
+    "pid": 5024,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.013103,
+    "pid": 5808,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.023201,
+    "pid": 6481,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.022699,
+    "pid": 7248,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.001705,
+    "pid": 7934,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.010665,
+    "pid": 8564,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.007994,
+    "pid": null,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.009934,
+    "pid": 9501,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.010826,
+    "pid": 10168,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.011729,
+    "pid": 11106,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.01058,
+    "pid": 11777,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.013138,
+    "pid": 12724,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.011417,
+    "pid": 13404,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.010003,
+    "pid": 14155,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.008067,
+    "pid": 15039,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.002548,
+    "pid": 15788,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.01771,
+    "pid": 16675,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   }
+  ]
+ },
+ "sources_unchanged": true,
+ "timed_out": false
+}

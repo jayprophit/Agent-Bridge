@@ -1,0 +1,181 @@
+{
+ "base": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+ "ci": {
+  "full_slow_job": "skipped by unchanged workflow event condition (workflow_dispatch/tags only); NOT RUN",
+  "run_1": {
+   "conclusion": "failure",
+   "failed": "tests/test_realtime.py::PipelineTests::test_streaming_starts_tts_before_full_response (model_ttft_ms 0.0; pre-existing flake, not caused by M1D)",
+   "head": "094c845962044ea6384f6a46d05b85b3f7575b62",
+   "job": 155727647242,
+   "run": 50469687494,
+   "summary": "1 failed, 2245 passed, 109 skipped, 55 deselected in 397.23s"
+  },
+  "run_2": {
+   "conclusion": "success",
+   "head": "f45c38d9da380e497fbfe3312d4900886e987322",
+   "job": 155877474678,
+   "run": 50518228710,
+   "summary": "2246 passed, 109 skipped, 55 deselected in 363.71s"
+  }
+ },
+ "commits": {
+  "diagnostic": "094c845962044ea6384f6a46d05b85b3f7575b62",
+  "docs_evidence_offline_proof": "f45c38d9da380e497fbfe3312d4900886e987322"
+ },
+ "diagnostic_run_1": {
+  "artifacts": {
+   "linux": {
+    "expires": "2027-01-09T09:16:35Z",
+    "id": 17302236993,
+    "sha256": "b4f27fcf75a661be340642426a229606f3449293878420ce518fca68e06d45d2"
+   },
+   "macos": {
+    "expires": "2027-01-09T09:30:01Z",
+    "id": 17302912141,
+    "sha256": "86eb1bcf80d85782102b4d5d6dca87663f2f5a269cc422f71d347e21a4fd2934"
+   }
+  },
+  "head": "094c845962044ea6384f6a46d05b85b3f7575b62",
+  "linux": {
+   "conclusion": "success",
+   "counts": {
+    "ERROR": 0,
+    "FAIL": 0,
+    "PASS": 48,
+    "SKIP": 0
+   },
+   "elapsed_s": 23.573342,
+   "identities_match": true,
+   "job": 155727647778,
+   "sources_unchanged": true
+  },
+  "macos": {
+   "conclusion": "success",
+   "counts": {
+    "ERROR": 0,
+    "FAIL": 0,
+    "PASS": 48,
+    "SKIP": 0
+   },
+   "elapsed_s": 833.107861,
+   "identities_match": true,
+   "job": 155727647516,
+   "sources_unchanged": true
+  },
+  "run": 50469687647
+ },
+ "diagnostic_run_2_reproducibility": {
+  "artifacts": {
+   "linux": {
+    "expires": "2027-01-09T17:36:56Z",
+    "id": 17322395538,
+    "sha256": "221be885e8e2c1c1f405bb164ffca90ebefb2ab08b027a68bbad171bbf5bb8ef"
+   },
+   "macos": {
+    "expires": "2027-01-09T17:50:23Z",
+    "id": 17321594064,
+    "sha256": "40eea8044ed29abbdcd06aa6f9ae79208aa3be13af2f93cac58727b3eab782c4"
+   }
+  },
+  "head": "f45c38d9da380e497fbfe3312d4900886e987322",
+  "linux": {
+   "conclusion": "success",
+   "counts": {
+    "ERROR": 0,
+    "FAIL": 0,
+    "PASS": 48,
+    "SKIP": 0
+   },
+   "job": 155877474610
+  },
+  "macos": {
+   "conclusion": "success",
+   "counts": {
+    "ERROR": 0,
+    "FAIL": 0,
+    "PASS": 48,
+    "SKIP": 0
+   },
+   "elapsed_s": 833.88138,
+   "identities_match": true,
+   "job": 155877474953,
+   "sources_unchanged": true
+  },
+  "run": 50518228778
+ },
+ "head_before_docs_commit": "f45c38d9da380e497fbfe3312d4900886e987322",
+ "offline_proof_run": {
+  "head": "f45c38d9da380e497fbfe3312d4900886e987322",
+  "m1c_regressions": {
+   "macos": {
+    "artifact": {
+     "id": 17321254204,
+     "sha256": "cf22654577ea5c760742ebb28488ddf266c1f37b3135667bd1f7427eb1bb3da2"
+    },
+    "conclusion": "success",
+    "counts_verified_by_script_gate": true,
+    "job": 155877475033
+   },
+   "ubuntu": {
+    "artifact": {
+     "id": 17321822510,
+     "sha256": "8868c968bd1f2266477a976dfd9ad4d1aa409e0c8ce0c003409111b6d8d4aaac"
+    },
+    "conclusion": "success",
+    "counts": {
+     "ERROR": 0,
+     "FAIL": 0,
+     "PASS": 40,
+     "SKIP": 0
+    },
+    "elapsed_s": 5.775,
+    "job": 155877474795
+   },
+   "windows": {
+    "artifact": {
+     "id": 17322061561,
+     "sha256": "c3c6899e690231d99f1f415ce770ac961e45cde0fdec13f517c4395cbe4f0a50"
+    },
+    "conclusion": "success",
+    "counts": {
+     "ERROR": 0,
+     "FAIL": 0,
+     "PASS": 40,
+     "SKIP": 0
+    },
+    "elapsed_s": 6.182,
+    "job": 155877475025
+   }
+  },
+  "mutation_approved_grants": {
+   "artifact": {
+    "expires": "2027-01-09T17:39:07Z",
+    "id": 17322500504,
+    "sha256": "3e64cf9a6534392d908dc07141a9de5809b9cda384cece689e32777b25fd3a0d"
+   },
+   "conclusion": "failure",
+   "counts": {
+    "ERROR": 0,
+    "FAIL": 1,
+    "PASS": 0,
+    "SKIP": 0
+   },
+   "elapsed_s": 154.187,
+   "finding": "mutation #4 anchor ('approval grant is never revoked (standing capability)') is absent from M1C-modified bridge.py: the finally: wrap indents the revocation loop (bridge.py:1735-1739). Original test not edited; not retried.",
+   "job": 155877475082,
+   "sources_unchanged": true
+  },
+  "run": 50518228865
+ },
+ "protected_refs_verified": {
+  "bridge_m1c_branch": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+  "bridge_main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+  "ide_master": "15691f275c45f94f601922e9d44e7a72dfd125f8",
+  "pr_1": {
+   "changed_files": 43,
+   "draft": true,
+   "head": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+   "state": "open"
+  }
+ }
+}

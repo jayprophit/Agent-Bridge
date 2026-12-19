@@ -1,0 +1,50 @@
+name: M1D bounded cross-platform diagnostics
+on:
+  push:
+    branches: [investigation/m1d-verification-gates]
+    paths:
+      - 'ci/m1d_diagnose.py'
+      - 'ci/m1d_lifecycle.py'
+      - '.github/workflows/m1d-diagnostics.yml'
+      - 'docs/m1d/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ide-diagnosis:
+    name: unchanged IDE 48 timing — ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jayprophit/IDE-Workspace
+          ref: 14c3315bb04c3f62eaf1f54208a22a1910a3e2cd
+          path: .ci/ide
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-lock.txt
+      - name: bounded unchanged-suite lifecycle diagnosis
+        run: python ci/m1d_diagnose.py
+      - name: verify tracked sources and original IDE checkout unchanged
+        if: always()
+        run: |
+          git diff --exit-code
+          git -C .ci/ide diff --exit-code
+      - name: retain sanitized diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: m1d-diagnostic-${{ matrix.os }}-${{ github.run_id }}
+          path: .ci/m1d-sanitized/
+          retention-days: 21
+          if-no-files-found: error
