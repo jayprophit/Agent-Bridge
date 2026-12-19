@@ -190,6 +190,8 @@ def _targets_of(action: dict[str, Any]) -> list[str]:
 def _failure_kind(result: dict | None) -> str:
     if result is None:
         return EXECUTION_ERROR
+    if result.get("kind") in _DENIAL_KINDS:
+        return result["kind"]
     err = str(result.get("error", ""))
     if "SANDBOX_VIOLATION" in err or "escapes workspace" in err:
         return SANDBOX_VIOLATION
@@ -282,6 +284,8 @@ def build_task_result(session: BridgeSession, history: list[dict],
                       finished_reason: str, ok: bool) -> dict[str, Any]:
     files_created, files_modified, files_deleted = [], [], []
     for e in executor.journal:
+        if e.get("ok") is False:
+            continue  # a failed readback is not the requested verified effect
         p = e.get("path", "")
         a = e.get("action", "")
         if a == "write" and not e.get("existed") and p not in files_created:
@@ -293,13 +297,13 @@ def build_task_result(session: BridgeSession, history: list[dict],
     commands = [{"command": (h.get("action") or {}).get("command"),
                  "exit_code": (h.get("result") or {}).get("exit_code"),
                  "ok": (h.get("result") or {}).get("ok")}
-                for h in history if h.get("executed") and
+                for h in history if (h.get("result") or {}).get("command_launched") is True and
                 (h.get("action") or {}).get("action") in ("shell", "test")]
     tests = [
         {"command": (h.get("action") or {}).get("command"),
          "passed": bool((h.get("result") or {}).get("ok")),
          "duration_s": (h.get("result") or {}).get("duration_s")}
-        for h in history if h.get("executed")
+        for h in history if (h.get("result") or {}).get("command_launched") is True
         and (h.get("action") or {}).get("action") == "test"]
     approvals = [{"action": (h.get("action") or {}).get("action"),
                   "decision": (h.get("approval") or {}).get("decision", "")}
@@ -314,8 +318,21 @@ def build_task_result(session: BridgeSession, history: list[dict],
     # them refused is not a success just because the model stopped talking:
     # COMPLETED reports that the run ended, these fields report what it did.
     denied_actions = sum(1 for h in history if h.get("kind") in _DENIAL_KINDS)
+    replay_verified = any((h.get("result") or {}).get("effect_verified") is True
+                          and (h.get("result") or {}).get("replayed") is True
+                          for h in history)
     effect_achieved = bool(files_created or files_modified or
-                           files_deleted or commands)
+                           files_deleted or commands or replay_verified)
+    operations = [h for h in history if (h.get("action") or {}).get("action")
+                  not in (None, "finish")]
+    def operation_completed(h):
+        r = h.get("result") or {}
+        # A test invocation can complete honestly while its tests fail.
+        return (not r.get("not_executed", False) and (r.get("ok") is True or
+                ((h.get("action") or {}).get("action") == "test" and
+                 r.get("command_launched") is True and type(r.get("exit_code")) is int)))
+    operation_succeeded = (all(operation_completed(h) for h in operations)
+                           if operations else None)
     return {
         "session_id": session.session_id, "task_id": session.task_id,
         "status": session.status, "mode": session.mode,
@@ -330,6 +347,22 @@ def build_task_result(session: BridgeSession, history: list[dict],
         "revision_count": session.revision,
         "approvals": approvals, "errors": errors,
         "effect_achieved": effect_achieved,
+        "operation_succeeded": operation_succeeded,
+        "dispatches_requested": sum(h.get("dispatch_attempted") is True for h in history),
+        "commands_launched": len(commands),
+        "execution_facts": [{
+            "action_id": h.get("action_id"),
+            "action": (h.get("action") or {}).get("action"),
+            "dispatch_requested": h.get("dispatch_attempted") is True,
+            "authorization_granted": (h.get("result") or {}).get("authorization_granted"),
+            "execution_started": (h.get("result") or {}).get("execution_started") is True,
+            "command_launched": (h.get("result") or {}).get("command_launched") is True,
+            "executed": (h.get("result") or {}).get("executed", h.get("executed")),
+            "exit_code": (h.get("result") or {}).get("exit_code"),
+            "effect_verified": (h.get("result") or {}).get("effect_verified") is True,
+            "ok": (h.get("result") or {}).get("ok"),
+            "kind": h.get("kind")
+        } for h in operations],
         "denied_actions": denied_actions,
         "blocked": bool(denied_actions and not effect_achieved),
             "duration_s": round(duration_s, 2), "finished_reason": finished_reason,
@@ -1577,136 +1610,145 @@ def run_bridge(cfg: BridgeConfig, task: str, provider: Any | None = None,
         approval_authoritative = cfg.approval in ("ASK_ALL_WRITES", "ASK_RISKY",
                                                    "REQUIRE_APPROVAL")
         _issued: list[str] = []
-        if approval_authoritative and verdict.get("approved"):
-            from aether_policy_bridge import exact_policy_resource
-            for res_ref in executor.policy_resources(action):
-                issued = issue_approved_action_grant(
-                    session.session_id, ws_str, act_name, res_ref,
-                    granted_by=f"approval:{session.session_id}")
-                if not issued["granted"]:
-                    policy_eval = {"allowed": False, "decision": "deny",
-                                   "reason": issued["reason"]}
-                    break
-                _issued.append(res_ref)
+        try:
+            if approval_authoritative and verdict.get("approved"):
+                from aether_policy_bridge import exact_policy_resource
+                for res_ref in executor.policy_resources(action):
+                    issued = issue_approved_action_grant(
+                        session.session_id, ws_str, act_name, res_ref,
+                        granted_by=f"approval:{session.session_id}")
+                    if not issued["granted"]:
+                        policy_eval = {"allowed": False, "decision": "deny",
+                                       "reason": issued["reason"]}
+                        break
+                    _issued.append(res_ref)
+                else:
+                    policy_eval = {"allowed": True, "decision": "allow",
+                                   "reason": "approval-authoritative mode: "
+                                             "single-action grant issued"}
             else:
-                policy_eval = {"allowed": True, "decision": "allow",
-                               "reason": "approval-authoritative mode: "
-                                         "single-action grant issued"}
-        else:
-            policy_eval = evaluate_capability_request(
-                subject=workspace_subject(ws_str, session.session_id),
-                capability=capability,
-                resource=norm_resource,
-                context={
-                    "timestamp": int(time.time()),
-                    "network_origin": "local",
-                    "device_trust": 100,
-                    "attributes": {
-                        "action": action.get("action", ""),
-                        "mode": cfg.mode,
-                    }
-                },
-                # Validated principal context only: never grants, never
-                # approves. Invalid principals fail closed at the gate.
-                principal=action.get("principal"),
-            )
+                policy_eval = evaluate_capability_request(
+                    subject=workspace_subject(ws_str, session.session_id),
+                    capability=capability,
+                    resource=norm_resource,
+                    context={
+                        "timestamp": int(time.time()),
+                        "network_origin": "local",
+                        "device_trust": 100,
+                        "attributes": {
+                            "action": action.get("action", ""),
+                            "mode": cfg.mode,
+                        }
+                    },
+                    # Validated principal context only: never grants, never
+                    # approves. Invalid principals fail closed at the gate.
+                    principal=action.get("principal"),
+                )
 
-        if not policy_eval["allowed"]:
-            entry = {"step": step, "action": action, "action_id": action_id,
-                      "validation_ok": True, "approved": True, "approval": verdict,
-                      "executed": False,
-                      "result": {"ok": False, "error": f"Policy denied: {policy_eval['reason']}"},
-                      "kind": "POLICY_DENIED", "role": role}
-            history.append(entry)
-            memory.record("failed", {"step": step, "kind": "POLICY_DENIED",
-                                      "action": action, "reason": policy_eval["reason"]})
-            session.errors += 1
-            consecutive_failures += 1
-            logger.human(f"STEP {step} POLICY-DENIED {policy_eval['reason']}")
-            logger.event(event="step", step=step, action=action, action_id=action_id,
-                         validation="ok", approval=verdict, policy=policy_eval, executed=False,
-                         kind="POLICY_DENIED", role=role)
-            messages += [{"role": "assistant", "content": raw},
-                         {"role": "user", "content":
-                           f"DENIED (POLICY): {policy_eval['reason']}. "
-                           "Choose a safe in-workspace alternative or finish."}]
-            if loop_guard.note(f"POLICY_DENIED:{act}") >= cfg.repeat_threshold:
-                session.status = FAILED
-                _cx_abort("repeated policy denials", [act])
-                _restore_sigint()
-                return {"ok": False, "error": "repeated policy denials",
-                        "kind": "POLICY_DENIED", "steps": step,
-                        "session_id": session.session_id, "status": FAILED, "history": history}
-            continue
-
-        # ---- git snapshot (pre-mutation, bridge files only) ----
-        if act in MUTATING_ACTIONS and act not in ("shell", "test"):
-            for rel in _targets_of(action):
-                if not rel:
-                    continue
-                try:
-                    tp = executor._resolve(rel)
-                    if tp == executor.workspace:
-                        continue
-                    rel_norm = executor._rel(tp)
-                    existed = tp.exists()
-                    orig = tp.read_bytes() if (existed and tp.is_file()) else None
-                    git.snapshot_file(label, rel_norm, existed, orig)
-                except Exception:
-                    pass
-
-        # ---- execute ----
-        if _cancel["flag"]:
-            return _cancelled_outcome()
-        from owner import emergency_active as _estop_check
-        _stopped, _why = _estop_check()
-        if _stopped:
-            session.status = FAILED
-            _persist(terminal=True)
-            _restore_sigint()
-            return {"ok": False, "error": f"EMERGENCY_STOPPED: {_why}",
-                    "kind": EMERGENCY_STOPPED, "steps": step,
-                    "session_id": session.session_id, "status": FAILED,
-                    "task_result": _tr(FAILED, "emergency stop", False),
-                    "history": history}
-        if act in ("shell", "test"):
-            session.status = TESTING if act == "test" else EXECUTING
-        bus.emit(EXECUTION_STARTED, {"step": step, "action": action,
-                                     "action_id": action_id, "role": role})
-        override = bool(verdict.get("risk") == "RISKY")
-        if act in MUTATING_ACTIONS:
-            # First substantive unit opens EXECUTING; read-only recon never
-            # reaches here. Fail-closed: without a plan this raises and the
-            # step is refused before dispatch.
-            try:
-                _cx_before_execute()
-            except ExecutionPolicyViolation as _cx_e:
+            if not policy_eval["allowed"]:
                 entry = {"step": step, "action": action, "action_id": action_id,
-                         "validation_ok": True, "approved": True,
-                         "executed": False,
-                         "result": {"ok": False,
-                                    "error": f"{_cx_e.reason}: {_cx_e.detail}"},
-                         "kind": "EXECUTION_POLICY_VIOLATION", "role": role}
+                          "validation_ok": True, "approved": True, "approval": verdict,
+                          "executed": False,
+                          "result": {"ok": False, "error": f"Policy denied: {policy_eval['reason']}"},
+                          "kind": "POLICY_DENIED", "role": role}
                 history.append(entry)
-                logger.human(f"STEP {step} CONTRACT-REFUSED {_cx_e.reason}")
+                memory.record("failed", {"step": step, "kind": "POLICY_DENIED",
+                                          "action": action, "reason": policy_eval["reason"]})
+                session.errors += 1
+                consecutive_failures += 1
+                logger.human(f"STEP {step} POLICY-DENIED {policy_eval['reason']}")
+                logger.event(event="step", step=step, action=action, action_id=action_id,
+                             validation="ok", approval=verdict, policy=policy_eval, executed=False,
+                             kind="POLICY_DENIED", role=role)
                 messages += [{"role": "assistant", "content": raw},
                              {"role": "user", "content":
-                              f"REFUSED ({_cx_e.reason}): {_cx_e.detail}. "
-                              "Reply with EXACTLY ONE JSON action."}]
+                               f"DENIED (POLICY): {policy_eval['reason']}. "
+                               "Choose a safe in-workspace alternative or finish."}]
+                if loop_guard.note(f"POLICY_DENIED:{act}") >= cfg.repeat_threshold:
+                    session.status = FAILED
+                    _cx_abort("repeated policy denials", [act])
+                    _restore_sigint()
+                    return {"ok": False, "error": "repeated policy denials",
+                            "kind": "POLICY_DENIED", "steps": step,
+                            "session_id": session.session_id, "status": FAILED, "history": history}
                 continue
-        result = executor.dispatch(action, approval_override=override, action_id=action_id)
-        # An approval authorizes one effect. Revoke the single-action grant as
-        # soon as the dispatch returns so "approve once" cannot become a
-        # standing capability for the rest of the session.
-        for res_ref in _issued:
-            revoke_approved_action_grant(session.session_id, ws_str, act_name,
-                                         res_ref)
+
+            # ---- git snapshot (pre-mutation, bridge files only) ----
+            if act in MUTATING_ACTIONS and act not in ("shell", "test"):
+                for rel in _targets_of(action):
+                    if not rel:
+                        continue
+                    try:
+                        tp = executor._resolve(rel)
+                        if tp == executor.workspace:
+                            continue
+                        rel_norm = executor._rel(tp)
+                        existed = tp.exists()
+                        orig = tp.read_bytes() if (existed and tp.is_file()) else None
+                        git.snapshot_file(label, rel_norm, existed, orig)
+                    except Exception:
+                        pass
+
+            # Request is not authorization, execution, launch or verified effect.
+            bus.emit("dispatch.requested", {"step": step, "action_id": action_id, "role": role})
+            # ---- execute ----
+            if _cancel["flag"]:
+                return _cancelled_outcome()
+            from owner import emergency_active as _estop_check
+            _stopped, _why = _estop_check()
+            if _stopped:
+                session.status = FAILED
+                _persist(terminal=True)
+                _restore_sigint()
+                return {"ok": False, "error": f"EMERGENCY_STOPPED: {_why}",
+                        "kind": EMERGENCY_STOPPED, "steps": step,
+                        "session_id": session.session_id, "status": FAILED,
+                        "task_result": _tr(FAILED, "emergency stop", False),
+                        "history": history}
+            if act in ("shell", "test"):
+                session.status = TESTING if act == "test" else EXECUTING
+            override = bool(verdict.get("risk") == "RISKY")
+            if act in MUTATING_ACTIONS:
+                # First substantive unit opens EXECUTING; read-only recon never
+                # reaches here. Fail-closed: without a plan this raises and the
+                # step is refused before dispatch.
+                try:
+                    _cx_before_execute()
+                except ExecutionPolicyViolation as _cx_e:
+                    entry = {"step": step, "action": action, "action_id": action_id,
+                             "validation_ok": True, "approved": True,
+                             "executed": False,
+                             "result": {"ok": False,
+                                        "error": f"{_cx_e.reason}: {_cx_e.detail}"},
+                             "kind": "EXECUTION_POLICY_VIOLATION", "role": role}
+                    history.append(entry)
+                    logger.human(f"STEP {step} CONTRACT-REFUSED {_cx_e.reason}")
+                    messages += [{"role": "assistant", "content": raw},
+                                 {"role": "user", "content":
+                                  f"REFUSED ({_cx_e.reason}): {_cx_e.detail}. "
+                                  "Reply with EXACTLY ONE JSON action."}]
+                    continue
+            executor.execution_observer = lambda name, facts: bus.emit(
+                name, {"step": step, "action_id": action_id, "role": role, **facts})
+            result = executor.dispatch(action, approval_override=override, action_id=action_id)
+        finally:
+            # Revoke even when the dispatch/contract/early-exit path raises.
+            for res_ref in _issued:
+                revoke_approved_action_grant(session.session_id, ws_str, act_name,
+                                             res_ref)
         dur_ms = int((time.monotonic() - step_t0) * 1000)
         kind = None if result.get("ok") else (
-            TEST_FAILURE if act == "test" else _failure_kind(result))
+            result["kind"] if result.get("kind") in _DENIAL_KINDS else
+            TEST_FAILURE if act == "test" and result.get("command_launched") is True
+            else _failure_kind(result))
         history.append({"step": step, "action": action, "action_id": action_id,
                         "validation_ok": True, "approved": True, "approval": verdict,
-                        "executed": True, "result": result, "kind": kind,
+                        "dispatch_attempted": True,
+                        "authorization_granted": result.get("authorization_granted"),
+                        "execution_started": result.get("execution_started") is True,
+                        "command_launched": result.get("command_launched") is True,
+                        "effect_verified": result.get("effect_verified") is True,
+                        "executed": result.get("executed"), "result": result, "kind": kind,
                         "duration_ms": dur_ms, "role": role, "called_as": gen_role,
                         # The model that actually ran this step, which is
                         # not always the model that was configured for the

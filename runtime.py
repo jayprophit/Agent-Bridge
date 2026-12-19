@@ -326,7 +326,8 @@ class Session:
                 if h.get("executed"):
                     self.metrics["executed"] += 1
                 elif h.get("kind") in ("APPROVAL_DENIED", "VALIDATION_ERROR",
-                                       "MODEL_OUTPUT_ERROR"):
+                                       "MODEL_OUTPUT_ERROR", "POLICY_DENIED",
+                                       "SANDBOX_VIOLATION", "EXECUTION_POLICY_VIOLATION"):
                     self.metrics["blocked"] += 1
                 self.metrics["actions"] += 1
             self.runtime.metrics["tasks_completed"] += 1

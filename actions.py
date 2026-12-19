@@ -340,6 +340,17 @@ def map_action_outcome(session, task_id: str, action_id: str,
                 "approvals": result.get("approvals", [])})
             return out
         task_result = result.get("task_result", result)
+        succeeded = task_result.get("operation_succeeded")
+        if succeeded is not True:
+            out = dict(base)
+            out.update({"outcome": "FAILED" if succeeded is False else "UNKNOWN_OUTCOME",
+                        "status": rec.status, "effect_achieved": effected,
+                        "denied_actions": denied, "blocked": bool(result.get("blocked", False)),
+                        "error": "operation failed" if succeeded is False else
+                                 "completed loop has no operation-success evidence",
+                        "output": {k: task_result.get(k, []) for k in
+                                   ("files_created", "files_modified", "files_deleted", "commands_executed")}})
+            return out
         out = dict(base)
         out.update({
             "outcome": "SUCCEEDED", "status": rec.status,
