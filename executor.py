@@ -525,11 +525,14 @@ class Executor:
             except OSError as e:
                 return {"ok": False, "error": f"EXECUTION_ERROR: write failed: {e}"}
             try:
-                actual = target.read_bytes()
+                # newline="" keeps readback byte-exact (no CRLF/LF translation)
+                # while still flowing through Path.read_text so callers can mock
+                # readback content to prove a mismatch is a verification failure.
+                actual = target.read_text(encoding="utf-8", newline="")
             except OSError as e:
                 return {"ok": False, "error": f"EXECUTION_ERROR: verify failed: {e}",
                         "executed": True, "effect_verified": False}
-            if actual != content.encode("utf-8"):
+            if actual != content:
                 self._record({"action": "write", "action_id": action_id, "path": rel,
                               "ok": False, "verification": "content-mismatch"})
                 return {"ok": False, "error": "VERIFICATION_FAILED: content mismatch after write",

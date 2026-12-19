@@ -156,6 +156,14 @@ class TestM1CRealExecutor(Fixture):
                 self.assertEqual(self.ex.journal[-1]['bytes'],len(text.encode('utf-8')))
                 policy.revoke_approved_action_grant(self.sid,str(self.ws),'write','bytes.txt')
 
+    def test_mocked_readback_mismatch_is_not_verified_success(self):
+        self.grant('write','mismatch.txt')
+        with patch.object(Path,'read_text',return_value='corrupt'):
+            r=self.ex.dispatch({'action':'write','path':'mismatch.txt','content':'expected'})
+        self.assertFalse(r['ok']);self.assertEqual(r['kind'],'VERIFICATION_FAILED')
+        self.assertIs(r['executed'],True);self.assertIs(r['effect_verified'],False)
+        self.assertIs(r['verified'],False)
+
     def test_portable_escape_names_are_not_posix_filenames(self):
         from executor import SandboxViolation
         for raw in ('..\\\\outside','sub\\\\..\\\\..\\\\outside','C:/Windows/outside',
