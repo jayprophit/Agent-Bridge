@@ -3,7 +3,7 @@
   "verified_implementation_commit": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
   "verified_implementation_tree": "2b7bb93d9922834cb979bd3858134e4e910334bf",
   "path_count_excluding_this_manifest": 42,
-  "total_bytes_excluding_this_manifest": 1230084,
+  "total_bytes_excluding_this_manifest": 1230218,
   "original_test_or_assertion_paths_modified": [],
   "existing_ci_or_lock_paths_modified": [],
   "files": [
@@ -122,9 +122,9 @@
     {
       "path": "docs/m1c/REPORT.md",
       "category": "documentation_or_sanitized_evidence",
-      "bytes": 8843,
-      "sha256": "dde21ecd840d97cb768c6df981bf5c12d0e910f63dbb5f6a59c30508e553665a",
-      "git_blob_sha": "013c86630c37101b570f2e57180d2da83003eb12"
+      "bytes": 8977,
+      "sha256": "41d10f0007f0740bf660b70bb178e276633202994eef696cb56040fa8463eaac",
+      "git_blob_sha": "8e24b922562a184d61945f927929b31e017fc875"
     },
     {
       "path": "docs/m1c/SOURCE_VERIFICATION.json",

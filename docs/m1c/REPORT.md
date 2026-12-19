@@ -115,7 +115,7 @@ Additional limitations:
 - Production diff SHA-256: `7dc02afbf3588a3ad231159b8463163430e2bbc5358f5dfc6498ca8ba3461ffa` (42,523 bytes).
 - Complete annotation packets were reconstructed only after chunk-count and packet SHA-256 verification; they are retained under `docs/m1c/evidence/attempt-3-*.json`.
 - Four GitHub artifacts, IDs/digests/expiry in `ARTIFACTS.json`, retain the same sanitized evidence through 2027-01-09.
-- Original IDE commit `14c3315bb04c3f62eaf1f54208a22a1910a3e2cd`, integration tree `65454c006de82e92b9977ceb536c8800d956ebf3`, exact 48 identities and working Python source hashes were checked unchanged by every native row.
+- Original IDE commit `14c3315bb04c3f62eaf1f54208a22a1910a3e2cd`, integration tree `65454c006de82e92b9977ceb536c8800d956ebf3`, expected-case manifest and working Python source hashes were checked unchanged on every native row. Complete collected 48-identity equality was established on the three completed rows and is unavailable on the timed-out macOS row.
 - No original Agent-Bridge test/assertion, dependency lock or existing CI workflow was changed. Added test/harness/workflow files are phase-specific.
 - All failed attempts remain committed; no result was overwritten or relabeled.
 
