@@ -1,0 +1,61 @@
+{
+  "implementation_commit": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+  "tree": "2b7bb93d9922834cb979bd3858134e4e910334bf",
+  "parent": "fad55d6551f0f25ef6a98af8209918c2da975701",
+  "all_30_changed_or_added_paths_exact_remote_bytes": true,
+  "total_verified_bytes": 792807,
+  "production_diff_sha256": "7dc02afbf3588a3ad231159b8463163430e2bbc5358f5dfc6498ca8ba3461ffa",
+  "production_diff_bytes": 42523,
+  "files": {
+    "aether_policy_bridge.py": {
+      "bytes": 30459,
+      "sha256": "86612febbf875e1dfd3ea5d9f7a4eefc69c5e64e9755a3cebd1376d7439eaf38",
+      "git_blob_sha": "d5e07c2c1d3253b2b8407f8a5526975f7ba2371c"
+    },
+    "executor.py": {
+      "bytes": 73985,
+      "sha256": "c421c210d7a5c6422beca9df3843c4c5686d8d1b5425871e41785f5331c27350",
+      "git_blob_sha": "64bb5ed297e41a4f0934eaecd94bed40bca68a8b"
+    },
+    "bridge.py": {
+      "bytes": 110303,
+      "sha256": "75224469daca2a614803aff8574723e543ac0f0639172c2d4c19b4a00cc19458",
+      "git_blob_sha": "e20c9f601d69703933e7c335ccffb22a3ce5e161"
+    },
+    "actions.py": {
+      "bytes": 24902,
+      "sha256": "9243437fae7e8a7ae1b74ff3f67f2182f60513998ea450154a1c84319f6b6ea2",
+      "git_blob_sha": "23e77f661f9f9bbbf8564bf150449eeee27440ea"
+    },
+    "runtime.py": {
+      "bytes": 60372,
+      "sha256": "102026a8e737cc5a872f537cda2c6c6c84567e1ff2e84c90e9b625e6286bdb0b",
+      "git_blob_sha": "6c7b0f16c2dcf0e7ffd0df69c5ded9671c255ed1"
+    },
+    "tests/test_m1c_policy_evidence.py": {
+      "bytes": 23284,
+      "sha256": "39667801c958abd8d856450faaafe3b8a27ab5d35d7b47bffb09865a4a155b2b",
+      "git_blob_sha": "f30cf6f30792873ff68a990b8d806d637ac1c30c"
+    },
+    "ci/m1c_verify.py": {
+      "bytes": 9065,
+      "sha256": "7a7e1d693d4e0dc142aa03184b432c49fdf582b4cd10c2b78e89da75ff8840a3",
+      "git_blob_sha": "b8fa183ae4f93409b9e2bd98197453094c32274a"
+    },
+    "ci/m1c_expected_ide_cases.json": {
+      "bytes": 4107,
+      "sha256": "037a3dcffece4cf5352229ba4852534e24d35cb4a76290064fb4f80d06ccdd0b",
+      "git_blob_sha": "e4c32c2d01de6dce8611120174c4e4684347c0a3"
+    },
+    ".github/workflows/m1c-verification.yml": {
+      "bytes": 2573,
+      "sha256": "e1d9e5e929fabaf700189be2f7d55cc171d15fdb0321dddd73bec765e58ffc06",
+      "git_blob_sha": "daf8792ad216f74cd2845d82d2004bf8668c4d6c"
+    },
+    "ci/m1c_progress.py": {
+      "bytes": 935,
+      "sha256": "6568fd71ca7cb728f00b26c96191abbb8fc4cb641d0593aeff4230ea604b072e",
+      "git_blob_sha": "071efc6ba4a244302d678d1540b7caccff84c994"
+    }
+  }
+}
