@@ -105,7 +105,7 @@ Additional limitations:
 - no native iPad subprocess execution; local checks were standard-library policy/filesystem checks in the app sandbox only
 - no physical-device/mobile terminal/remote worker execution
 - macOS full 48-case completion unavailable under the current bound
-- commits are unsigned
+- the three implementation commits are unsigned; the GitHub-generated documentation commits are platform-signed
 - review here is assistant self-review, not independent human security approval
 - executor output is truncated after capture and timeout kills the direct child; streaming output bounds and full process-tree termination remain suitable M1D hardening items
 
