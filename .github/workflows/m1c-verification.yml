@@ -10,6 +10,8 @@ on:
       - 'runtime.py'
       - 'tests/test_m1c_policy_evidence.py'
       - 'ci/m1c_verify.py'
+      - 'ci/m1c_progress.py'
+      - 'ci/m1c_expected_ide_cases.json'
       - '.github/workflows/m1c-verification.yml'
 permissions:
   contents: read

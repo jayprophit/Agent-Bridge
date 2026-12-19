@@ -146,6 +146,29 @@ class TestM1CRealExecutor(Fixture):
         self.assertEqual(hashlib.sha256(data).hexdigest(),hashlib.sha256(text.encode()).hexdigest())
         self.assertEqual(self.ex.journal[-1]['path'],'gate.txt')
 
+    def test_utf8_and_newlines_preserve_exact_requested_bytes(self):
+        for text in ('unicode \u03b1\n','crlf\r\n','carriage\rreturn'):
+            with self.subTest(text=repr(text)):
+                self.grant('write','bytes.txt')
+                r=self.ex.dispatch({'action':'write','path':'bytes.txt','content':text})
+                self.assertTrue(r['verified']);self.assertTrue(r['effect_verified'])
+                self.assertEqual((self.ws/'bytes.txt').read_bytes(),text.encode('utf-8'))
+                self.assertEqual(self.ex.journal[-1]['bytes'],len(text.encode('utf-8')))
+                policy.revoke_approved_action_grant(self.sid,str(self.ws),'write','bytes.txt')
+
+    def test_portable_escape_names_are_not_posix_filenames(self):
+        from executor import SandboxViolation
+        for raw in ('..\\\\outside','sub\\\\..\\\\..\\\\outside','C:/Windows/outside',
+                    'Z:relative','\\\\\\\\m1c-fixture-host\\\\share\\\\escape'):
+            with self.subTest(path=raw):
+                with self.assertRaises(SandboxViolation):self.ex.sandbox.resolve(raw)
+
+    def test_authorized_backslash_alias_resolves_to_same_file(self):
+        self.grant('write','sub/gate.txt')
+        r=self.ex.dispatch({'action':'write','path':'sub\\\\gate.txt','content':'same effect'})
+        self.assertTrue(r['ok'])
+        self.assertEqual((self.ws/'sub/gate.txt').read_bytes(),b'same effect')
+
     def test_neighbor_refused_before_execution_and_no_journal(self):
         self.grant('write','gate.txt'); seen=[];self.ex.execution_observer=lambda n,f:seen.append(n)
         r=self.ex.dispatch({'action':'write','path':'neighbor.txt','content':'no'})
@@ -335,6 +358,25 @@ class TestM1CLiveApproval(unittest.TestCase):
         from client import ClientError
         with self.assertRaises(ClientError):self.c.approve(r['session_id'],r['approval_id'])
         self.assertFalse(Executor(self.svc.ws,session_id=r['session_id'])._check_policy('write','one.txt')['allowed'])
+
+    def test_approval_id_is_consumed_before_worker_can_drain(self):
+        r=self.pending('atomic');session=self.svc.rt.get_session(r['session_id'])
+        # This is the real session RLock, not a timing guess or fake executor.
+        # Hold it so the awakened worker cannot remove the pending entry for us.
+        with session.lock:
+            session.resolve_approval(r['approval_id'],'approve-once')
+            self.assertNotIn(r['approval_id'],session.pending_approvals)
+            with self.assertRaises(KeyError):session.resolve_approval(r['approval_id'],'deny')
+        self.assertEqual(self.wait('atomic')['outcome'],'SUCCEEDED')
+        self.assertEqual((self.svc.ws/'atomic.txt').read_bytes(),b'atomic')
+
+    def test_resolved_deny_is_not_listed_as_waiting(self):
+        r=self.pending('denied');session=self.svc.rt.get_session(r['session_id'])
+        with session.lock:
+            session.resolve_approval(r['approval_id'],'deny')
+            self.assertNotIn(r['approval_id'],session.pending_approvals)
+        self.assertEqual(self.wait('denied')['outcome'],'DENIED')
+        self.assertFalse((self.svc.ws/'denied.txt').exists())
 
     def test_live_cancel_waiting_approval_has_no_effect(self):
         r=self.pending('cancelled');self.c.cancel(r['session_id'],r['task_id'])

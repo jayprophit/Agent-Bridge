@@ -506,7 +506,9 @@ class Session:
         if decision not in (DECIDE_APPROVE_ONCE, DECIDE_APPROVE_SESSION, DECIDE_DENY):
             raise ValueError(f"bad decision: {decision!r}")
         with self.lock:
-            evt = self.pending_approvals.get(approval_id)
+            # Consume atomically before waking the worker. A resolved event
+            # must not remain listable/re-resolvable while the worker drains.
+            evt = self.pending_approvals.pop(approval_id, None)
             if not evt:
                 raise KeyError(f"unknown approval: {approval_id}")
             evt["decision"] = decision

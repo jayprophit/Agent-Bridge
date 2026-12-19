@@ -87,7 +87,16 @@ class Sandbox:
             if (dec.startswith("/") or re.match(r"^[a-zA-Z]:", dec)
                     or dec.startswith("//")):
                 raise SandboxViolation(f"blocked: encoded absolute path: {user_path!r}")
-        p = Path(s)
+        # Policy paths use forward slashes on every host. Never turn a foreign
+        # drive/UNC absolute name or backslash traversal into a POSIX filename.
+        normalized = s.replace("\\", "/")
+        if (re.match(r"^[a-zA-Z]:(?!/)", normalized)
+                or (os.name != "nt" and
+                    (re.match(r"^[a-zA-Z]:", normalized) or normalized.startswith("//")))):
+            raise SandboxViolation("blocked: foreign or drive-relative absolute path")
+        p = Path(normalized)
+        if os.name == "nt" and p.drive and p.drive.lower() != self.workspace.drive.lower():
+            raise SandboxViolation("blocked: foreign drive or UNC share")
         candidate = p.resolve() if p.is_absolute() else (self.workspace / p).resolve()
         try:
             rel = candidate.relative_to(self.workspace)
@@ -227,7 +236,7 @@ def atomic_write_text(target: Path, content: str, mode: int | None = None) -> No
     fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".bridge-tmp-",
                                suffix=".part")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
@@ -516,11 +525,11 @@ class Executor:
             except OSError as e:
                 return {"ok": False, "error": f"EXECUTION_ERROR: write failed: {e}"}
             try:
-                actual = target.read_text(encoding="utf-8")
+                actual = target.read_bytes()
             except OSError as e:
                 return {"ok": False, "error": f"EXECUTION_ERROR: verify failed: {e}",
                         "executed": True, "effect_verified": False}
-            if actual != content:
+            if actual != content.encode("utf-8"):
                 self._record({"action": "write", "action_id": action_id, "path": rel,
                               "ok": False, "verification": "content-mismatch"})
                 return {"ok": False, "error": "VERIFICATION_FAILED: content mismatch after write",
@@ -528,7 +537,7 @@ class Executor:
                         "executed": True, "effect_verified": False}
             self._cache_invalidate(path)
             self._record({"action": "write", "action_id": action_id, "path": rel,
-                          "existed": existed, "backup": original, "bytes": len(content)})
+                          "existed": existed, "backup": original, "bytes": len(content.encode("utf-8"))})
         return {"ok": True, "path": rel, "bytes": target.stat().st_size,
                 "verified": True, "executed": True, "effect_verified": True}
 
