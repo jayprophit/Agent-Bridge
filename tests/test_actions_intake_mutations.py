@@ -262,8 +262,7 @@ MUTATIONS = [
      "            self.dir.mkdir(parents=True, exist_ok=True)",
      "        if True:  # MUTATED: no lock, no merge\n"
      "            self.dir.mkdir(parents=True, exist_ok=True)",
-     ["test_concurrent_snapshots_keep_every_file",
-      "test_every_surviving_backup_is_actually_restorable"]),
+     ["test_stale_cross_process_snapshots_merge_deterministically"]),
 ]
 
 
@@ -317,7 +316,11 @@ class MutationSensitivity(unittest.TestCase):
         failures: list[str] = []
         records: list[dict] = []
         evidence_path = os.environ.get("M1F_MUTATION_EVIDENCE", "")
-        for label, rel, old, new, expect in MUTATIONS:
+        mutation_filter = os.environ.get("M1F_MUTATION_FILTER", "")
+        selected = [m for m in MUTATIONS if not mutation_filter or m[0] == mutation_filter]
+        if mutation_filter and not selected:
+            self.fail(f"unknown M1F_MUTATION_FILTER: {mutation_filter!r}")
+        for label, rel, old, new, expect in selected:
             with self.subTest(mutation=label):
                 started = time.monotonic()
                 record = {"mutation": label, "target": rel,
