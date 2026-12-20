@@ -1,0 +1,245 @@
+# Agent-Bridge — Independent security / code review handoff (M1C–M1H)
+
+**Status: PREPARED FOR INDEPENDENT HUMAN REVIEW — NOT INDEPENDENTLY APPROVED.**
+This package was assembled by the assistant from verified GitHub state, CI
+logs and repository evidence. It is review input, not an approval, not a
+merge authorization, and not a release recommendation. No merge, deploy,
+release, training, live-provider call or mobile-execution enablement is
+authorized by anything in this document.
+
+---
+
+## 1. Scope and commit chain (all stacked on `main`)
+
+`main` (unchanged): `fda42f3f52115df1c8080ecaa84c005ee904af14`
+
+| Phase | Branch | Head | Commits (oldest → newest) | Draft PR |
+|---|---|---|---|---|
+| M1C | `fix/m1c-bridge-policy-and-evidence` | `3277c036b5c17ea6b58ab09bd0267bc08dbe98e8` | `a5069827`, `fad55d65`, `48b67f60`, docs `3a37b795`, `fe2af6b1`, `3277c036` | #1 (draft) |
+| M1D | `investigation/m1d-verification-gates` | `10d100a3bc5ebd421e7946a4e21ac176c3170edc` | `094c8459`, `f45c38d9`, `10d100a3` | #2 (draft) |
+| M1E | `fix/m1e-grant-mutation-verification` | `807ab222b0308010c93cfcead2b534c3129c7836` | `8d37c4c0`, `807ab222` | none |
+| M1F | `verification/m1f-intake-mutation-proof` | `cb4785693aefd5d94cf0a871722c36b062f0d9e1` | `f5356ca8`, `08967aa5`, `cb478569` | none |
+| M1G | `fix/m1g-realtime-and-recovery-reliability` | `8a01c502b02bc22f57a9fb24b5c2a953d3b092d4` | `3a9c4d35`, `523e6b82`, `8a01c502` | none |
+| M1H | `investigation/m1h-cross-platform-assurance` | `641e3706…` + docs commit | `641e3706`, docs commit | none |
+
+M1H is investigation-only; it changed no production code, original assertion
+or existing workflow. The M1C–M1G stack is what needs independent security
+review; M1H adds the cross-platform portability findings in §7.
+
+## 2. Exact production source changes (M1C–M1G)
+
+Only these production files differ from `main` across M1C–M1G (line counts
+from the GitHub commits API; exact text via
+`git diff main...8a01c502b02bc22f57a9fb24b5c2a953d3b092d4 -- <path>` or the
+GitHub compare view):
+
+| File | Commits | + / − | Change summary |
+|---|---|---|---|
+| `actions.py` | M1C `a5069827` | +11 / −0 | canonical action validation / payload slot conflict handling (D5) |
+| `aether_policy_bridge.py` | M1C `a5069827` | +28 / −6 | policy-bridge alignment |
+| `bridge.py` | M1C `a5069827`, `fad55d65` | +169 / −126 | approval/grant lifecycle, execution evidence honesty, recovery loader rejection of uncheckable records, fenced untrusted text, idempotency store merge/lock, request cancel |
+| `executor.py` | M1C `a5069827`, `fad55d65`, `48b67f60` | +103 / −30 | authority/approval enforcement, effect verification, byte-exact write verification (mockable), protected-prefix path checks, single-use grants |
+| `runtime.py` | M1C `a5069827`, `fad55d65` | +5 / −2 | runtime wiring for the above |
+| `voice/realtime.py` | M1G `3a9c4d35` | +10 / −3 | `TurnEvidence.latencies_ms` keeps full float-ms precision (was `round(v,2)` which zeroed 1–26 µs TTFT); explicit `None` checks keep missing measurement `0.0`; budget check still on measured values |
+
+M1D, M1E, M1F and M1H: no production source change (M1E repaired a mutation
+anchor in `tests/test_approved_grant_mutations.py`; M1F hardened
+`tests/test_actions_intake_mutations.py`; M1G changed
+`tests/test_realtime.py` +6 precision regressions and
+`tests/test_recovery_privacy.py` listener-safe shutdown checks + restart-cycle
+test; M1H adds `ci/m1h_triage.py`, `.github/workflows/m1h-triage.yml` and
+`docs/m1h/**`). New CI/harness files: `ci/m1c_verify.py`,
+`ci/m1c_progress.py`, `ci/m1c_expected_ide_cases.json`, `ci/m1d_*`,
+`ci/m1e_proof.py`, `ci/m1f_proof.py`, `ci/m1f_realtime_probe.py`,
+`ci/m1g_proof.py`, `ci/m1g_repro.py`, `ci/m1h_triage.py`, workflows
+`m1c-verification.yml`, `m1d-diagnostics.yml`, `m1d-offline-proof.yml`,
+`m1e-verify.yml`, `m1f-verify.yml`, `m1f-baseline-diag.yml`, `m1g-verify.yml`,
+`m1h-triage.yml`. Tests: `tests/test_m1c_policy_evidence.py` (+400),
+`tests/test_approved_grant_mutations.py` (+122/−16),
+`tests/test_actions_intake_mutations.py` (+116/−10),
+`tests/test_realtime.py` (+106), `tests/test_recovery_privacy.py` (+139/−14).
+Nothing else in the tree differs from `main` except docs/evidence
+(`docs/m1c/**`, `docs/m1d/**`, `docs/m1e/**`, `docs/m1f/**`, `docs/m1g/**`,
+`docs/m1h/**`).
+
+## 3. Authorization and trust boundaries (as verified)
+
+- Authority never comes from payload: `owner_mode`, `principal`, `approval`
+  and profile escalation are validated against runtime configuration
+  (M1C tests); owner activation requires both profile selection and explicit
+  `owner_authorized` flag.
+- Workspace containment: canonical workspace-root resolution; payload path
+  cannot override the validated resource (D5); escapes/globs/absolute refs
+  refused (400); `.bridge` internal audit paths protected.
+- Action identity: opaque action ids; collisions across fingerprints →
+  409; task/session scoping of ids; idempotency requires action fingerprint
+  and effect verification before reuse; forged/uncheckable records cannot
+  certify an effect and are dropped at recovery.
+- Approvals: single-use approval ids, atomic consumption, standing-grant
+  revocation across normal/denied/cancelled/exception paths (M1E anchor
+  repair verified 8/8 mutations); ASK fail-closed when non-interactive.
+- Truthful outcome semantics: `SUCCEEDED / DENIED / FAILED / CANCELLED /
+  WAITING_APPROVAL`, blocked-vs-success distinction, verification recomputed
+  from the world (not from worker claims); conservative task outcomes; no
+  invented success after restart (404 unknown action id).
+- Journal/privacy: payload values redacted to SHA-256 digests at persistence
+  boundaries; live approval events intentionally carry the content for the
+  human decider; verified with canaries across results, events, exports,
+  manifests, scorecards, timelines, status and disk.
+- Transport/service: `/v1` bound to loopback unless explicitly approved;
+  node HTTPS transport verifies certificates (dev-CA fixture only in tests);
+  no mTLS requirement by default; verification failures rejected.
+- Platform-bounded capabilities (declared in `docs/REPRODUCIBLE_SETUP.md`):
+  Windows UAC admin gate (`owner.requires_admin` False on POSIX), WinRT OCR
+  (Windows-only, honest NOT_INSTALLED elsewhere), WSL probing (win32 hosts),
+  SAPI TTS/Edge CDP (Windows-only). M1H flags that POSIX owner mode has no
+  `ADMIN_REQUIRED` path guard and relies on OS DAC — reviewer judgment
+  requested (see §9 Q1).
+
+## 4. Execution / effect evidence semantics
+
+- Outcome states distinguish request, authorization, method entry, execution,
+  verified effect and replay. `executed` / `effect_verified` /
+  `authorization_granted` / `execution_started` are recorded per action.
+- Writes verified byte-exact against expected UTF-8 bytes (mockable
+  verification hook); forged/absent effect claims refused; recorded
+  success re-checked against the world before idempotent reuse; unverifiable
+  records audited/rejected; shell records not replayable.
+- Realtime latency evidence (`voice/realtime.py`): measured `model_ttft_ms`,
+  `first_phrase_ms`, `turn_ms` keep full float millisecond precision; `0.0`
+  now means absent/zero measurement, never "rounded down"; `LatencyBudget.check`
+  still compares unrounded measured values; budget targets unchanged.
+- Recovery/lifecycle evidence (`tests/test_recovery_privacy.py` POSIX/Windows
+  listener checks): no longer uses raw `bind()` (TIME_WAIT is not a listener);
+  asserts thread termination, closed listening socket (`fileno() == -1`) and
+  absence of listeners via POSIX connect-refused or Windows OS TCP table;
+  keeps 404-not-invented and persisted-effect assertions; adds repeated
+  restart-cycle coverage.
+
+## 5. Security regression coverage (preserved, verified)
+
+| Suite | Result | Where |
+|---|---|---|
+| 48/48 IDE integration (Linux, Windows, macOS; macOS reproduced twice) | preserved (M1C/M1D evidence; not rerun in M1H — files untouched) | `docs/m1c/`, `docs/m1d/` |
+| 40 M1C policy/evidence regressions (`tests/test_m1c_policy_evidence.py`) | 40/40 on ubuntu/windows/macos (M1C/M1D/M1E); part of the 65 baseline | M1C run 50463516973; M1D 50518228865 |
+| 25 approval tests (`tests/test_external_approvals.py`) | pass | M1F/M1G baselines |
+| 65 security baseline (25 + 40) | success on ubuntu/windows/macos in M1G run 50587577380 (65 PASS at M1F) | M1G jobs 156094145129 / 156094144903 / 156094145201 |
+| 8/8 approved-grant mutation proof | 8/8 caught after anchor repair (M1E) | M1E `docs/m1e/` |
+| 23/23 intake mutation proof | 23/23 caught on M1F base (twice, run 50525302954 & 50527639521) and on corrected M1G candidate (run 50587577380 job 156094145089); harness requires exact-one anchor, applied+compiled mutation, inner rc=1, expected tests among FAILED nodeids, no error/skip substitution | `docs/m1f/`, `docs/m1g/` |
+| 108/108 intake baseline (6 files) | 108 PASS / 0 FAIL on ubuntu/windows/macos (M1G run 50587577380) | M1G report |
+| Realtime precision | 21 tests × 10 declared runs clean on all 3 OS (30/30); base reproduced 5/5 fail ubuntu+macOS, local iPadOS fail→pass | `docs/m1g/` |
+| Recovery lifecycle | 11 tests × 5 declared runs clean on all 3 OS (15/15; 75 restart-cycle listener checks); base reproduced 5/5 fail ubuntu+macOS; Windows helper defect from run 50585437418 preserved and fixed in 523e6b82 | `docs/m1g/` |
+| Existing `ci` Windows fast gate | success on M1G head (50587577378), M1G docs (50589121169), M1H head (50594685286); fast suite windows 2253 PASS / 0 FAIL / 109 SKIP / 55 deselected | runs above |
+| Historical failures preserved | 50585437418 (M1G run 1: Windows listener helper failure), 50585437294 (ci fail), 50587577380 (overall fail: 2 pre-existing non-Windows fast-suite jobs), M1F/M1E failures | GitHub runs |
+
+## 6. Outstanding risk register (for reviewer)
+
+1. **POSIX owner mode has no admin/system-path guard** (UAC is Windows-only;
+   `owner.requires_admin` False on POSIX; `resolve_owner_path` drive guard
+   inert because `Path.drive == ""`). Owner mode relies on OS DAC. Decide
+   whether a POSIX warning/guard contract is required.
+2. **Windows-only CI gate**: `ci.yml` fast gate runs on windows-latest only;
+   non-Windows fast suites are red (10 Linux / 16 macOS) and are not gates.
+3. **Portability defects found in M1H** (no fixes authorized yet; §7):
+   hardware profiler macOS `cpu_freq` AttributeError; `proc` POSIX zombie/
+   reaping; `progress.normalize_error` host-dependent basename (also retains
+   path text on POSIX); `sysinfo.inventory` empty drives on POSIX;
+   `net.http_get` `duration_s` rounded to 0.0 for sub-ms loopback responses.
+4. **Test-contract/fixture/race issues**: Windows-only capability tests run
+   everywhere (OCR, UAC admin, WSL mock, Windows-seed app registry); exec-env
+   fixture omits OS platform; dev TLS cert fixture lacks AKI/SKI and depends on
+   host OpenSSL CLI version; supervised-worker kill test races on fast hosts.
+5. **Host OpenSSL variation** (Python ssl 3.5.5 Linux vs 3.5.9 macOS; CLI
+   3.5.5 vs 4.1.1) changes test fixture behaviour — fixture conformance must
+   not mask real TLS verification (it did not: verification correctly failed).
+6. **Unprovisioned release proofs/prerequisites**: full/slow suite NOT RUN;
+   MAT checkout and real Ollama model inventory absent (persistent skips);
+   mutation proofs run on ubuntu-3.13 only; macOS `/health` probe coupling
+   noted in M1D remains optional follow-up review work.
+7. **Trust boundary notes**: `/v1` loopback binding with explicit public-bind
+   guard; token/owner flags flow only from runtime configuration; no live
+   provider calls performed in any phase; IDE integration and approval-grant
+   harnesses unaffected by M1G/M1H.
+
+## 7. Known portability defects & M1H triage summary
+
+Full matrix, evidence, root causes, classifications, patch proposals and
+per-test regression requirements: `docs/m1h/REPORT.md` and
+`docs/m1h/evidence/VERIFICATION.json`; evidence artifacts preserved 21 days
+from runs `50594685353` (triage) and `50587577380` (M1G).
+
+- 26 failing platform results → **16 distinct tests**, **12 root causes**.
+- **6 genuine product portability defects** (indices 5 `proc` zombie/reaping;
+  6 `sysinfo` drives; 7 `progress.normalize_error`; 10+11 hardware profiler
+  macOS `cpu_freq`; 14 `net.http_get` duration rounding).
+- **10 test-side issues** (Windows-only capability assertions gated by
+  documented contract: OCR ×2, UAC admin ×2, WSL mock, app-registry Windows
+  seed; fixture OS field; TLS dev-cert AKI/SKI; supervised-worker kill race).
+- **No failure introduced by M1G**; all 16 fail on the unchanged M1F baseline
+  under equivalent runners/dependencies/node selection (two outcomes flip
+  with timing: indices 14, 15).
+
+## 8. Diff, hashes and reproducible commands
+
+- Branch heads/commits: §1. Production diff:
+  `git diff main...8a01c502b02bc22f57a9fb24b5c2a953d3b092d4 -- <path>`.
+- M1H preserved source hashes (sha256): `ci/m1h_triage.py` 10 612 B
+  `6976cf3255798459fd4e36b6a07e30effa1bbd004a4a0d480375138ef273b5cf`;
+  `.github/workflows/m1h-triage.yml` 2 541 B
+  `61c753352defa60a08c9f7847744d9de22a1072ddfeab8decc081ffb1c05a4bc`;
+  `docs/m1h/evidence/VERIFICATION.json` 42 613 B
+  `3acf164567749d1e7f1eeb2fb55b58edbf34124ab1ae978080e2ffc4782b0b48`.
+- M1G source hashes are in `docs/m1g/evidence/VERIFICATION.json` and
+  `docs/m1g/REPORT.md` (e.g. `voice/realtime.py` sha256
+  `7d98734a3fcbd623fb06589923819a4f3c375b591d36b15dbe67bd6f8959e883`).
+- Reproduce any triaged failure individually:
+  `python -m pytest "<node id>" -q --no-header -p no:cacheprovider --tb=long`
+- Reproduce triage matrix: `python ci/m1h_triage.py --label native --bound-s 300`
+- Baseline comparison: checkout target head, then
+  `git checkout cb4785693aefd5d94cf0a871722c36b062f0d9e1 -- .` followed by
+  `python ci/m1h_triage.py --label m1f_baseline --bound-s 300`.
+- M1G verification: `python ci/m1g_proof.py --label <label> --repeat <N> <targets>`;
+  mutation proof: `python ci/m1f_proof.py --expect-mutations 23 --bound-s 3300 tests/test_actions_intake_mutations.py`.
+- Windows fast gate command (unchanged `ci.yml`):
+  `python -m pytest tests -m "not slow" -q --no-header -p no:cacheprovider`.
+
+## 9. Questions requiring independent human judgment
+
+1. Is POSIX owner mode without a path-based admin/root guard (Windows UAC
+   semantics cannot apply) acceptable under OS DAC, and is the inert
+   `cand.drive` check in `resolve_owner_path` acceptable or should it be
+   replaced by an explicit POSIX scope guard?
+2. Should `expand_record_paths` expand `%VAR%` placeholders on POSIX (dual
+   syntax) or is the workstation seed contractually Windows-only with gated
+   tests?
+3. Is explicit platform gating (with honest NOT_INSTALLED/UNKNOWN/False
+   cross-platform assertions and explicit skip accounting) acceptable for the
+   Windows-only capability tests (WinRT OCR, UAC admin, WSL)? Any objection to
+   reporting those as skips in a future non-Windows gate?
+4. For WSL and execution-environment tests, is gating to Windows sufficient or
+   should WSL parsers / environment discovery be refactored to be host-
+   independent and covered on every runner?
+5. Should `norm_error`-style signature changes (R6) be accepted given they
+   alter historical recurrence grouping while reducing path text retained?
+6. Is a raw-float / µs precision policy acceptable for latency/duration
+   evidence (`voice/realtime.py`, `net.http_get`) — consistent evidence
+   precision across the product?
+7. Should the non-Windows fast suites become blocking CI gates once these 16
+   issues are corrected, and on which OS/Python matrix (Linux 3.13, macOS
+   arm64 3.13, Windows 3.13)?
+8. Is the dev TLS fixture AKI/SKI correction sufficient, or should node
+   transport tests use a pinned programmatic certificate generator instead of
+   host `openssl` CLI?
+9. For the supervised-worker race: is hardening the test (larger workload +
+   explicit precondition) sufficient, or is any change to `check_health`
+   DONE-over-dead-process semantics desired?
+10. Are the proposed `proc` reaping changes acceptable from a security
+    standpoint (waitpid scope, signal targeting exact pid, no group kills)?
+11. Should the 23-mutation intake proof be required beyond ubuntu-3.13 (e.g.
+    Windows) before a release decision?
+12. What further authorization (if any) is required for M1I fixes, and should
+    PR #1 / PR #2 remain drafts until this review completes?
+
+*Prepared for independent review — not independently approved. No merge,
+deployment, release, training, live-provider call or mobile execution is
+authorized by this package.*
