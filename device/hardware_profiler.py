@@ -49,30 +49,42 @@ class HardwareProfiler:
         except Exception:
             pass
         
-        # Try to get more detailed info
+        # Try to get more detailed info. psutil is an optional dependency and
+        # individual probes can be unavailable per platform (e.g. cpu_freq is
+        # not exposed on macOS) or fail on restricted hosts. Each optional
+        # probe degrades to its honest default (0.0 = unknown); a frequency is
+        # never guessed and a probe failure never takes down capability
+        # discovery (HardwareProfilerHonestyTests).
         try:
             import psutil
-            
-            # CPU count
-            cpu_info.physical_cores = psutil.cpu_count(logical=False) or 0
-            cpu_info.logical_cores = psutil.cpu_count(logical=True) or 0
-            
-            # CPU frequency
-            freq_info = psutil.cpu_freq()
-            if freq_info:
-                cpu_info.frequency_mhz = int(freq_info.max)
-            
+        except ImportError:
+            # psutil not available, use basic platform info
+            cpu_info.logical_cores = os.cpu_count() or 0
+            cpu_info.physical_cores = cpu_info.logical_cores  # Assume same
+        else:
+            try:
+                cpu_info.physical_cores = psutil.cpu_count(logical=False) or 0
+                cpu_info.logical_cores = psutil.cpu_count(logical=True) or 0
+            except Exception:
+                cpu_info.logical_cores = os.cpu_count() or 0
+                cpu_info.physical_cores = cpu_info.logical_cores
+
+            # CPU frequency (optional: absent on some platforms, may raise)
+            freq_fn = getattr(psutil, "cpu_freq", None)
+            if callable(freq_fn):
+                try:
+                    freq_info = freq_fn()
+                    if freq_info:
+                        cpu_info.frequency_mhz = int(freq_info.max)
+                except Exception:
+                    pass
+
             # CPU info (vendor/model)
             try:
                 cpu_info.vendor = self._detect_cpu_vendor()
                 cpu_info.model = self._detect_cpu_model()
             except Exception:
                 pass
-                
-        except ImportError:
-            # psutil not available, use basic platform info
-            cpu_info.logical_cores = os.cpu_count() or 0
-            cpu_info.physical_cores = cpu_info.logical_cores  # Assume same
         
         # Windows-specific: try to get better model name via wmic
         if platform.system() == "Windows" and (not cpu_info.model or "Family" in cpu_info.model):
