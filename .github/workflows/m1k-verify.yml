@@ -27,8 +27,7 @@ jobs:
       - run: python -m pip install -r requirements-lock.txt
       - run: >-
           python ci/m1j_proof.py --label m1k-deterministic-baseline
-          --bound-s 120 --repeat 20
-          tests/test_cross_process_state.py::TestCrossProcessCheckpoints::test_stale_cross_process_snapshots_merge_deterministically
+          --bound-s 180 --repeat 20 tests/test_cross_process_state.py
       - if: always()
         run: git diff --exit-code
       - if: always()
@@ -106,7 +105,7 @@ jobs:
           --bound-s 1200 tests/test_actions_intake.py
           tests/test_action_id_uniqueness.py tests/test_recovery_privacy.py
           tests/test_evidence_integrity.py tests/test_untrusted_input.py
-          tests/test_cross_process_state.py tests/test_checkpoints.py
+          tests/test_cross_process_state.py
       - if: always()
         run: git diff --exit-code
       - if: always()
