@@ -1,0 +1,66 @@
+=== UNMODIFIED M1F base tests/test_realtime.py on iPadOS 3.14.7 (before fix) ===
+test_actions (tests.test_realtime.BackpressureTests.test_actions) ... ok
+test_all_within_budget_ok (tests.test_realtime.BudgetTests.test_all_within_budget_ok) ... ok
+test_exceeded_component_reported (tests.test_realtime.BudgetTests.test_exceeded_component_reported) ... ok
+test_coordinator_emits_incrementally (tests.test_realtime.ChunkerTests.test_coordinator_emits_incrementally) ... ok
+test_streams_phrases_without_full_response (tests.test_realtime.ChunkerTests.test_streams_phrases_without_full_response) ... ok
+test_bounded_drops_oldest (tests.test_realtime.JitterBufferTests.test_bounded_drops_oldest) ... ok
+test_flush_returns_count (tests.test_realtime.JitterBufferTests.test_flush_returns_count) ... ok
+test_underrun_counted (tests.test_realtime.JitterBufferTests.test_underrun_counted) ... ok
+test_barge_in_flushes_and_counts (tests.test_realtime.PipelineTests.test_barge_in_flushes_and_counts) ... ok
+test_streaming_starts_tts_before_full_response (tests.test_realtime.PipelineTests.test_streaming_starts_tts_before_full_response) ... FAIL
+test_interactive_lane_reserved_first (tests.test_realtime.SchedulerTests.test_interactive_lane_reserved_first) ... ok
+test_barge_in_from_speaking (tests.test_realtime.TurnCoordinatorTests.test_barge_in_from_speaking) ... ok
+test_barge_in_outside_speaking_raises (tests.test_realtime.TurnCoordinatorTests.test_barge_in_outside_speaking_raises) ... ok
+test_happy_path (tests.test_realtime.TurnCoordinatorTests.test_happy_path) ... ok
+test_illegal_jump_raises (tests.test_realtime.TurnCoordinatorTests.test_illegal_jump_raises) ... ok
+
+======================================================================
+FAIL: test_streaming_starts_tts_before_full_response (tests.test_realtime.PipelineTests.test_streaming_starts_tts_before_full_response)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/var/mobile/Containers/Data/Application/2F2F31F8-D142-4247-B7DD-478EC1A13B25/Documents/sessions/52/workspace/mobile-m1d/repo/tests/test_realtime.py", line 143, in test_streaming_starts_tts_before_full_response
+    self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0.0 not greater than 0.0
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.006s
+
+FAILED (failures=1)
+
+
+=== UNMODIFIED M1F base tests/test_recovery_privacy.py::TestRestartBoundary on iPadOS 3.14.7 (before fix) ===
+test_restarted_service_does_not_invent_outcomes (tests.test_recovery_privacy.TestRestartBoundary.test_restarted_service_does_not_invent_outcomes) ... [2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build START workspace=/private/var/mobile/Containers/Data/Application/2F2F31F8-D142-4247-B7DD-478EC1A13B25/tmp/intake_8j4xf4es/proj mode=build approval=AUTO_SAFE max_steps=16 revisions<=2 prompt=coder_v1+p1 collision=REQUIRE_APPROVAL roles={'default': 'hhao/qwen2.5-coder-tools:3b', 'roles': {'planner': 'hhao/qwen2.5-coder-tools:3b', 'coder': 'hhao/qwen2.5-coder-tools:3b', 'reviewer': 'hhao/qwen2.5-coder-tools:3b', 'general': 'hhao/qwen2.5-coder-tools:3b'}} task='directed action rc-1: write rc.txt (BridgeActionRequest intake; no model involved)'
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build PROVIDER models_available=['directed-action']
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build STEP 1 [coder] RAW '{"action": "write", "content": "v", "path": "rc.txt"}'
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build STEP 1 [coder/hhao/qwen2.5-coder-tools:3b] EXECUTED write ok=True id=a-s-491749979b-t-3ddc288728-1-1 result={"ok": true, "path": "rc.txt", "bytes": 1, "verified": true, "executed": true, "effect_verified": true, "dispatch_requested": true, "authorization_granted": true, "execution_started": true, "command_launched": false}
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build STEP 2 [coder] RAW '{"action":"finish","message":"directed action complete"}'
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build REVIEW started (model hhao/qwen2.5-coder-tools:3b; shared model for all roles (low-resource mode))
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build REVIEW unparseable (reviewer did not return a valid verdict object); proceeding on execution evidence
+[2026-12-20T05:16:27] session=s-491749979b model=hhao/qwen2.5-coder-tools:3b mode=build END completed (reviewer approved)
+ERROR
+
+======================================================================
+ERROR: test_restarted_service_does_not_invent_outcomes (tests.test_recovery_privacy.TestRestartBoundary.test_restarted_service_does_not_invent_outcomes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/var/mobile/Containers/Data/Application/2F2F31F8-D142-4247-B7DD-478EC1A13B25/Documents/sessions/52/workspace/mobile-m1d/repo/tests/test_recovery_privacy.py", line 52, in test_restarted_service_does_not_invent_outcomes
+    s.bind(("127.0.0.1", port))
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 48] Address already in use
+
+----------------------------------------------------------------------
+Ran 1 test in 1.019s
+
+FAILED (errors=1)
+
+
+=== Loopback socket semantics probe on iPadOS 3.14.7 (after server shutdown) ===
+http 200 b'{"ok": true}'
+http 200 b'{"ok": true}'
+thread_alive: False fileno: -1 port: 49487
+plain_bind: OSError 48 '[Errno 48] Address already in use'
+connect: ConnectionRefusedError 61 '[Errno 61] Connection refused'
+rebind_allow_reuse_address: ('127.0.0.1', 49487)
+
