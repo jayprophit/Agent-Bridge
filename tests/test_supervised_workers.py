@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
+import time
 import unittest
 import urllib.request
 from pathlib import Path
@@ -68,16 +69,23 @@ class TestSupervisedLifecycle(unittest.TestCase):
     def test_killed_worker_is_detected_reconciled_and_retried_to_verified(self):
         # Long enough that the kill provably lands mid-run: with a short task
         # the worker could finish before terminate() runs, and the test would
-        # pass for the wrong reason.
+        # pass for the wrong reason. 2,000,000 lines cannot finish inside the
+        # heartbeat-observation window even on a fast hosted runner.
         task = SupervisedTask(self.root, "t-kill")
-        task.assign(make_input(300000))
+        task.assign(make_input(2_000_000))
         try:
             task.spawn()
             # Let the worker genuinely start and heartbeat before killing it.
-            deadline = __import__("time").time() + 30.0
-            while task.heartbeat() is None and __import__("time").time() < deadline:
-                __import__("time").sleep(0.05)
+            deadline = time.time() + 60.0
+            while task.heartbeat() is None and time.time() < deadline:
+                time.sleep(0.05)
             self.assertIsNotNone(task.heartbeat(), "the worker never heartbeated before the kill")
+            # Prove the worker is actually running before terminating it.
+            self.assertTrue(task.alive(), "worker exited before the kill landed")
+            self.assertFalse((task.task_dir / "result.json").exists(),
+                             "worker finished before the kill landed")
+            self.assertEqual(task.check_health(), "RUNNING",
+                             "worker was not mid-run at the kill point")
             task.terminate()  # a real kill, not a simulated failure
             self.assertFalse(task.alive())
             self.assertEqual(task.check_health(), "STALLED")

@@ -365,5 +365,28 @@ class TlsFixtureConformanceTests(unittest.TestCase):
         self.assertIn("x509v3 authority key identifier", srv_text)
 
 
+class RegistryPlaceholderContractTests(unittest.TestCase):
+    """M1H R1 (Batch B): Windows workstation seed stays truthful per host."""
+
+    def test_windows_seed_stores_no_personal_path(self):
+        from app_registry import seed_workstation_registry
+        kicad = seed_workstation_registry().get("kicad")
+        self.assertIn("%LOCALAPPDATA%", kicad.executable)
+        self.assertNotIn("C:/Users", kicad.executable + kicad.install_path)
+        self.assertTrue(kicad.executable.endswith("kicad-cli.exe"))
+
+    def test_expand_record_paths_uses_host_environment(self):
+        from app_registry import (expand_record_paths,
+                                  seed_workstation_registry)
+        kicad = seed_workstation_registry().get("kicad")
+        expanded = expand_record_paths(kicad).executable
+        if os.name == "nt":
+            # %VAR% is host-native syntax on Windows: it resolves.
+            self.assertNotIn("%LOCALAPPDATA%", expanded)
+        else:
+            # POSIX expandvars does not expand %VAR%; never fake it.
+            self.assertIn("%LOCALAPPDATA%", expanded)
+
+
 if __name__ == "__main__":
     unittest.main()
