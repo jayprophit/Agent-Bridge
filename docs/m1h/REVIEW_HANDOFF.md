@@ -243,3 +243,166 @@ from runs `50594685353` (triage) and `50587577380` (M1G).
 *Prepared for independent review — not independently approved. No merge,
 deployment, release, training, live-provider call or mobile execution is
 authorized by this package.*
+
+---
+
+## 10. M1I candidate addendum — cross-platform corrections (SELF-REVIEW ONLY)
+
+**Status: prepared for independent human review; NOT independently approved.**
+Assistant findings below are self-review only. Independent human security
+approval remains NOT DONE and open review decisions remain open (POSIX
+privilege contract, process ownership, command execution, identity, TLS,
+release authorization). This addendum extends the M1C–M1H handoff above; the
+M1H risk register, guarantees and reviewer questions remain in force unless
+superseded here. No merge, deployment, release, training, live-provider call
+or mobile execution is authorized by M1I evidence.
+
+### 10.1 M1I scope and commit chain
+
+Branch `fix/m1i-cross-platform-portability` (isolated, based on M1H head
+`60b0cf4e7c4a311311f97c5751c5fa7c4a0c3b7b`):
+
+- `a25e8274364958df5a27cd169f8a727aaad8504f` — **Batch A**: corrections for
+the five genuine product-defect roots from M1H (R4 `proc`, R5 `sysinfo`,
+R6 `progress`, R9 `hardware_profiler`, R10 `net`) plus the R11 TLS
+fixture-conformance change, focused regressions, `ci/m1i_proof.py` and
+`.github/workflows/m1i-verify.yml`.
+- `d5dda1ec45e4c0f0f8ba47d27fa6fc31fcf152a6` — **Batch B**: test-side
+platform contracts/fixtures (R1 app-registry seed, R2 WinRT OCR, R3 Windows
+UAC tests, R7 WSL mock, R8 execution-env fixture, R12 supervised-worker kill
+race). No production source changed in Batch B.
+- Docs commit: `docs/m1i/REPORT.md`, `docs/m1i/evidence/VERIFICATION.json`,
+this addendum. No new PR created; PR #1/#2 unchanged drafts.
+
+### 10.2 M1I production source changes (Batch A)
+
+| File | Change | Security note |
+|---|---|---|
+| `device/hardware_profiler.py` (`profile_cpu`) | optional psutil probes guarded (`getattr(psutil,"cpu_freq",None)`, per-probe try/except); absent/failing probe leaves honest default `frequency_mhz = 0` | no fabricated values; capability reporting only |
+| `proc.py` | POSIX child registry retaining only `Popen` handles this module spawned; `waitid(WNOWAIT)` peek distinguishing `running` / `exited_unreaped` / `exited`; `Popen.poll()` reap for own children; bounded `_REAPED` tombstone (OrderedDict, 1024) for PID-reuse false negatives; `terminate` signals the verified child handle with bounded wait/kill+reap; untracked PIDs keep original behaviour and are never reaped; `wait_for` bounded 0.1 s poll; Windows tasklist/taskkill paths unchanged | no new signal targets (handle-based for own children; exact PID for untracked owner-authorized path); no privilege change; no arbitrary child reaped |
+| `progress.py` | new `_error_location_basename` treats `/` and `\` as separators on every host, strips Windows drive/UNC/directory parts, returns only filename, rejects separator-only/`.`/`..`; `normalize_error` uses it (error category, numeric redaction, exit code, 200-char bound unchanged) | reduces path disclosure on POSIX; signature format changes for Windows-style paths on POSIX (historical grouping impact documented) |
+| `sysinfo.py` | drives enumeration portable: Windows keeps `str(Path)` drive/home entries; POSIX reports deduplicated root anchor `/` (no home path, no fabricated devices) | no secrets added; no-secret regex unchanged |
+| `net.py` | `_elapsed_s` returns raw float seconds for success and HTTPError responses (no ms rounding to 0.0, no artificial minimum); timeout/cancel/max_bytes/header-security behaviour unchanged | evidence precision only |
+
+### 10.3 M1I test/fixture changes (Batch A + Batch B)
+
+- Batch A: `tests/test_node_transport.py:_make_dev_certs` now emits RFC 5280
+  conformant disposable CA/leaf (SKI+AKI on both, CA:FALSE, keyUsage,
+  serverAuth EKU, SAN). Verification remains strict; no `verify=False`, no
+  trust-store change; `test_unverified_client_rejected` retained. New
+  `tests/test_m1i_portability.py`: fake-psutil honesty, path/UNC/malformed
+  signature cases, drives, net 41 µs boundary + 25 loopback repeats +
+  limits/security checks, POSIX real-subprocess lifecycle/reaping/PID-reuse
+  tests (class skipped on Windows with explicit reason), TLS fixture extension
+  conformance, registry placeholder contract.
+- Batch B: `tests/test_app_registry.py` keeps placeholder hygiene and asserts
+  platform-honest `%LOCALAPPDATA%` expansion (±isabs);
+  `tests/test_ocr_stt_image.py` gates the two WinRT engine tests to win32 and
+  adds `OcrUnsupportedPlatformContractTests`; `tests/test_owner_activation.py`
+  gates the two UAC denial tests to win32 and adds a POSIX
+  `ADMIN_UNKNOWN`/`requires_admin` False contract test;
+  `tests/test_v090_phase1.py` gates the WSL mock to win32, adds a non-Windows
+  no-`wsl`-probe contract test, and sets `machine.os = OSInfo(platform="Windows")`
+  in the WSL fixture; `tests/test_supervised_workers.py` kill test uses a
+  2,000,000-line workload and asserts `alive()`, no `result.json` and
+  `check_health() == "RUNNING"` before the real `terminate()` (interruption,
+  recovery and verified-retry assertions preserved).
+- Newly introduced SKIPs (all reported by `ci/m1i_proof.py` with identity and
+  reason): Linux/macOS = 5 (`WindowsOcrTests::test_engine_available`,
+  `test_fixture_roundtrip`; `TestAdminAndEstop::test_admin_required_without_elevation`,
+  `test_admin_gate_end_to_end`; `TestMachineProfile::test_wsl_detection_mock`).
+  Windows = 8 (the 4 `ProcPosixLifecycleTests` POSIX-only tests; the 2
+  `OcrUnsupportedPlatformContractTests`; `test_posix_admin_state_is_unknown_and_not_faked`;
+  `test_wsl_probe_is_not_attempted_on_non_windows_hosts`). No module was
+  disabled; every gated capability has an explicit honest cross-platform
+  contract check and a declared Windows-only product contract.
+
+### 10.4 M1I verification evidence (run on candidate `d5dda1ec`)
+
+- Workflow run `50602328119` (“M1I cross-platform corrections verification”):
+  **all 16 jobs success**. Windows `ci` fast gate run `50602328179`: **success**
+  (full/slow job skipped — NOT RUN).
+- Full fast suite (`pytest tests -m "not slow"`, `ci/m1i_proof.py`, sources
+  unchanged before/after): ubuntu **2277 PASS / 0 FAIL / 0 ERROR / 112 SKIP /
+  55 deselected** (2389 cases, 197.5 s); macOS arm64 **2277 / 0 / 0 / 112 / 55**
+  (599.3 s); windows **2272 / 0 / 0 / 117 / 55** (387.4 s).
+- 108-test intake baseline: success on ubuntu/windows/macos (108 PASS, 0 SKIP).
+- 65-test security baseline (25 approval + 40 M1C regressions): success on all
+  three OS (65 PASS).
+- Realtime precision: 21 tests × 10 declared repetitions clean on all three OS.
+- Recovery lifecycle: 11 tests × 5 declared repetitions clean on all three OS.
+- 23-mutation intake proof (M1F harness unchanged): success on Batch A
+  (`156135337213`, 08:31:58Z) and on the final Batch B candidate
+  (`156139883088`, 08:46:54Z), ubuntu 3.13, `--expect-mutations 23` exit 0.
+- Preserved M1C–M1G evidence (retained, not rerun — no M1I commit touches the
+  corresponding files/harnesses): 48/48 IDE integration (Linux/Windows/macOS),
+  8/8 approved-grant mutation proof (M1E; `docs/m1e/`), M1F/M1G intake
+  mutation records, M1G realtime/recovery records.
+- Historical intermediate failures retained: Batch A run `50600893638`
+  (ubuntu fast suite 7 FAIL / 2269 PASS / 107 SKIP; macOS fast suite 8 FAIL /
+  2268 PASS / 107 SKIP — exactly the Batch B-pending tests; windows fast suite
+  success 2269 PASS / 113 SKIP; 23-mutation job success) and `ci` run
+  `50600893550` failure (one unrelated `tests/test_terminal_api.py::TerminalRouteTests::test_create_list_get`
+  `ConnectionAbortedError [WinError 10053]`; 1 failed / 2269 passed / 113 skipped).
+- Artifacts (21-day retention, ~2027-01-10) from run `50602328119`: fast-suite
+  ubuntu `17356303025` sha256 `c61d4aff…e2c3`; windows `17356457670` `7fe46bfa…0a227b`;
+  macos `17357100244` `41ff612d…1d07`; intake-mutations `17357250911`
+  `8b77946d…aa8e`; intake baseline `17356198177`/`17356770283`/`17355429493`;
+  security baseline `17356765317`/`17355728367`/`17356386016`; realtime
+  `17355849760`/`17355932937`/`17355519067`; recovery
+  `17356630801`/`17356675579`/`17355579282`. Full digests in
+  `docs/m1i/evidence/VERIFICATION.json`.
+
+### 10.5 Residual risks / open questions after M1I (self-review only)
+
+1. **POSIX privilege contract remains OPEN (unchanged by M1I):** POSIX owner
+   mode has no `ADMIN_REQUIRED` path guard and `resolve_owner_path`’s
+   `cand.drive` check is inert on POSIX; OS DAC is relied on. M1I only gates
+   the Windows-UAC tests and adds an explicit POSIX `ADMIN_UNKNOWN` contract
+   test. No product authorization semantics were changed. Independent human
+   decision required.
+2. **Process ownership semantics:** POSIX `spawn` now retains child handles
+   and reaps only its own children; `terminate` on a tracked child uses the
+   verified Popen handle; **untracked** PIDs keep the original owner-authorized
+   `os.kill(pid, SIGTERM)` behaviour (existence-checked by the OS, not
+   identity-verified beyond PID) — unchanged from before M1I, flagged for
+   reviewer judgment. `_REAPED` tombstones are bounded (1024).
+3. **Progress signature format change:** on POSIX, Windows-style paths in
+   errors now normalize to `@ filename` (previously drive/dir text retained).
+   This restores Windows/POSIX signature equality and reduces disclosure, but
+   changes historical recurrence grouping for such logs.
+4. **Duration precision policy:** `net.http_get` now returns raw float seconds
+   (success and HTTPError), consistent with M1G `voice/realtime.py`; consumers
+   examined are display/report only (`resultkit` prints it; `tools/router` has
+   its own independent rounding). No artificial minimum added.
+5. **TLS fixture only:** dev certificates are RFC 5280 conformant; production
+   TLS verification, trust policy and negative tests are unchanged.
+6. **Observed Windows flake (not caused by M1I code, not fixed):** `test_terminal_api.py::TerminalRouteTests::test_create_list_get`
+   failed once on Batch A (`ConnectionAbortedError [WinError 10053]`) and
+   passed on Batch A windows fast suite and on final Batch B fast suite and
+   `ci`. Likely a pre-existing Windows RST race: the test client sends a body
+   on GET while the HTTP/1.0 `Connection: close` server never drains it.
+   Recorded honestly; candidate for separate reviewed work.
+7. **Not rerun / not executed:** full/slow release proof NOT RUN; MAT checkout
+   and real Ollama inventory absent (persistent skips); IDE 48/48 and 8/8
+   approved-grant mutation evidence retained by source-equivalence (no M1I
+   commit touches those files/harnesses) rather than rerun; mutation proof still
+   ubuntu-3.13 only; independent human approval NOT DONE.
+8. **New skip accounting:** skip totals rose only by declared platform
+   contracts (Linux/macOS 107→112; Windows 109→117, where Windows 109 already
+   included the 2 pre-existing “running elevated” admin skips). Skips are
+   never presented as passes.
+
+### 10.6 Updated reviewer questions
+
+In addition to §9 above: (a) accept the POSIX owner-mode privilege contract
+as-is (OS DAC; no ADMIN_REQUIRED) or authorize a separately reviewed POSIX
+guard? (b) accept handle-based termination for spawned children and unchanged
+PID-only termination for untracked PIDs? (c) accept the POSIX error-signature
+format change? (d) accept raw-float duration precision as the product
+convention? (e) should any non-Windows CI job become blocking after M1I
+(ubuntu/macos fast suite are green in `m1i-verify` but `ci.yml` still gates on
+Windows only)? (f) should the `test_terminal_api` GET-body/Connection-close
+race be fixed in M1J as a separate reviewed test/route change? (g) release
+and integration authorization remains withheld pending independent review and
+the full/slow proof.
