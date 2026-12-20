@@ -4,6 +4,8 @@ on:
     branches: [verification/m1k-cross-os-evidence]
     paths:
       - '.github/workflows/m1k-crossos.yml'
+      - 'ci/m1j_proof.py'
+      - 'ci/m1f_proof.py'
   workflow_dispatch:
 permissions:
   contents: read

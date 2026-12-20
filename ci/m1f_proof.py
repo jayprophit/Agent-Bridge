@@ -37,24 +37,33 @@ VERIFIED = [
 
 
 def _stop(proc: subprocess.Popen) -> None:
+    # Do not signal an already-exited/reaped PID. On macOS a reused PID/group
+    # can raise PermissionError and mask the real test outcome.
+    if proc.poll() is not None:
+        return
     if os.name == "nt":
-        if proc.poll() is None:
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=10, check=False)
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=10, check=False)
     else:
         try:
             os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        except (ProcessLookupError, PermissionError):
+            try:
+                proc.terminate()
+            except ProcessLookupError:
+                pass
     try:
         proc.wait(timeout=5)
     except subprocess.TimeoutExpired:
         if os.name != "nt":
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            except (ProcessLookupError, PermissionError):
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
         else:
             proc.kill()
         proc.wait(timeout=5)
