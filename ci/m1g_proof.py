@@ -65,11 +65,17 @@ def _stop(proc: subprocess.Popen) -> None:
 def _parse_junit(xml: Path) -> list[dict]:
     out = []
     for case in ET.parse(xml).getroot().iter("testcase"):
-        status = "FAIL" if case.find("failure") is not None else \
-                 "ERROR" if case.find("error") is not None else \
-                 "SKIP" if case.find("skipped") is not None else "PASS"
+        failed = case.find("failure")
+        errored = case.find("error")
+        status = ("FAIL" if failed is not None else
+                  "ERROR" if errored is not None else
+                  "SKIP" if case.find("skipped") is not None else "PASS")
         node = f"{case.get('classname', '')}::{case.get('name', '')}"
-        out.append({"node": node, "status": status,
+        message = ""
+        if failed is not None or errored is not None:
+            message = ((failed if failed is not None else errored)
+                       .get("message") or "")[:300]
+        out.append({"node": node, "status": status, "message": message,
                     "time_s": round(float(case.get("time") or 0.0), 3)})
     return out
 
@@ -129,6 +135,8 @@ def main() -> int:
         unchanged = before == _hashes() and _hashes() == initial
         failed_cases = [c["node"] for c in cases if c["status"] == "FAIL"]
         error_cases = [c["node"] for c in cases if c["status"] == "ERROR"]
+        failure_messages = {c["node"]: c["message"] for c in cases
+                            if c["status"] in ("FAIL", "ERROR")}
         text = raw.read_text(errors="replace") if raw.exists() else ""
         lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
         tail = lines[-1][:400] if lines else ""
@@ -140,6 +148,7 @@ def main() -> int:
                      "counts": counts if cases else None,
                      "sources_unchanged": unchanged, "ok": ok_run,
                      "failed_cases": failed_cases + error_cases,
+                     "failure_messages": failure_messages,
                      "raw_tail": tail})
         try:
             xml.unlink()

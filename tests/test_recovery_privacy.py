@@ -12,7 +12,9 @@ reading.
 """
 from __future__ import annotations
 
+import os
 import socket
+import subprocess
 import threading
 import time
 import unittest
@@ -30,17 +32,48 @@ def _shutdown(srv, thread) -> None:
     thread.join(timeout=10)
 
 
+def _netstat_listeners(output: str, port: int) -> list[str]:
+    """LISTENING TCP rows for ``port`` in ``netstat -ano -p tcp`` output."""
+    listeners: list[str] = []
+    for line in output.splitlines():
+        parts = line.split()
+        if (len(parts) >= 4 and parts[0].upper() == "TCP"
+                and parts[3].upper() == "LISTENING"
+                and parts[1].rsplit(":", 1)[-1] == str(port)):
+            listeners.append(line.strip())
+    return listeners
+
+
+def _os_listeners(port: int) -> list[str]:
+    """Return OS-reported TCP listeners on 127.0.0.1:port (Windows only).
+
+    Windows does not refuse a connect to a closed loopback port: the SYN
+    is retried and connect() times out (so connect-refused is not usable
+    there). The TCP table is authoritative and independent of TIME_WAIT.
+    """
+    out = subprocess.run(["netstat", "-ano", "-p", "tcp"],
+                         capture_output=True, text=True, timeout=30).stdout
+    return _netstat_listeners(out, port)
+
+
 def _assert_no_listener(test: unittest.TestCase, port: int) -> None:
     """Assert that nothing listens on 127.0.0.1:port.
 
     A raw bind() is not a valid listener check: after the service closes
     its connections, those 4-tuples sit in TIME_WAIT on the port, and a
     plain bind() (no address reuse) fails with EADDRINUSE on Linux/macOS
-    even though no socket is listening.  A TCP connect to loopback gets
-    ECONNREFUSED (ConnectionRefusedError) on Linux, Windows and macOS
-    exactly when no listener accepts; stale TIME_WAIT entries do not
-    answer a fresh SYN.
+    even though no socket is listening.
+
+    On POSIX, a TCP connect to the closed loopback port is refused
+    (ConnectionRefusedError) even with TIME_WAIT entries present. On
+    Windows a closed loopback port makes connect() time out instead, so
+    the OS TCP table is queried for LISTENING sockets on the port.
     """
+    if os.name == "nt":
+        listeners = _os_listeners(port)
+        test.assertEqual(listeners, [],
+                         f"a socket is still LISTENING on port {port}")
+        return
     deadline = time.monotonic() + 5.0
     last: OSError | None = None
     while time.monotonic() < deadline:
@@ -50,7 +83,7 @@ def _assert_no_listener(test: unittest.TestCase, port: int) -> None:
                 s.connect(("127.0.0.1", port))
             except ConnectionRefusedError:
                 return
-            except OSError as exc:  # timeout/transient: inconclusive, retry
+            except OSError as exc:  # transient: inconclusive, retry
                 last = exc
             else:
                 test.fail(f"a listener is still accepting on port {port}")
