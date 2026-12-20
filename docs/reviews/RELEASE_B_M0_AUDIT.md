@@ -5,6 +5,12 @@ were made to the Pi-Agent repository. Findings require owner/maintainer
 confirmation before editing its README/spec/tracker.** Independent human review
 is NOT DONE.
 
+> **Scope correction (Kai review, 2026-12-20):** this audit inspected Pi-Agent's
+> default `main` branch only. It must not be used to conclude that newer
+> `foundation-hardening` interface/identity work is absent. See
+> `RELEASE_B_M0_AUDIT_ADDENDUM_FOUNDATION_HARDENING.md` for the newer-branch
+> audit and corrected status.
+
 ## 1. Scope and method
 
 - Repository inspected read-only: `jayprophit/Pi-Agent`, default branch `main`
