@@ -85,13 +85,26 @@ def _make_dev_certs(tmpdir):
     srv_csr = os.path.join(tmpdir, "server.csr")
     srv_crt = os.path.join(tmpdir, "server.crt")
     ext = os.path.join(tmpdir, "server.ext")
+    # RFC 5280 conformant throwaway chain: CA has SKI/AKI + CA:TRUE/keyCertSign,
+    # server leaf has CA:FALSE, serverAuth EKU, SAN and its own SKI/AKI that
+    # matches the CA. Newer OpenSSL builds (3.2+) reject missing AKI, so the
+    # fixture must be conformant rather than verification being relaxed.
     with open(ext, "w", encoding="utf-8") as f:
-        f.write("subjectAltName=DNS:localhost,IP:127.0.0.1")
+        f.write("\n".join([
+            "subjectAltName=DNS:localhost,IP:127.0.0.1",
+            "basicConstraints=critical,CA:FALSE",
+            "keyUsage=critical,digitalSignature,keyEncipherment",
+            "extendedKeyUsage=serverAuth",
+            "subjectKeyIdentifier=hash",
+            "authorityKeyIdentifier=keyid,issuer",
+            ""]))
     _sp.run([ossl, "req", "-x509", "-newkey", "rsa:2048",
              "-keyout", ca_key, "-out", ca_crt, "-days", "2", "-nodes",
              "-subj", "/CN=agent-bridge-dev-ca",
              "-addext", "basicConstraints=critical,CA:TRUE",
-             "-addext", "keyUsage=critical,keyCertSign,cRLSign"],
+             "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+             "-addext", "subjectKeyIdentifier=hash",
+             "-addext", "authorityKeyIdentifier=keyid:always"],
             check=True, capture_output=True, timeout=60)
     _sp.run([ossl, "req", "-newkey", "rsa:2048",
              "-keyout", srv_key, "-out", srv_csr, "-nodes",

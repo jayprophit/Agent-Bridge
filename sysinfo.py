@@ -60,12 +60,21 @@ def inventory() -> dict[str, Any]:
         tls = True
     except ImportError:
         tls = False
+    # Roots the owner-mode runtime can reach. Windows keeps the existing
+    # drive/home entries (str(Path) e.g. "C:\\"); POSIX has no drive letters,
+    # so report the mount root anchor ("/") rather than an empty list or a
+    # user home path. Deduplicated; no devices are fabricated.
+    drives: list[str] = []
+    for d in machine_roots():
+        label = str(d) if d.drive else (d.anchor or str(d))
+        if label and label not in drives:
+            drives.append(label)
     return {
         "windows": platform.platform(),
         "admin": admin_state(),
         "cpu": platform.machine() or os.cpu_count(),
         "ram_mb": ram_mb,
-        "drives": [str(d) for d in machine_roots() if d.drive],
+        "drives": drives,
         "tools": tools,
         "browsers": browsers,
         "tls": tls,

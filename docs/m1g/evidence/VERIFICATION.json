@@ -1,0 +1,386 @@
+{
+ "phase": "M1G",
+ "branch": "fix/m1g-realtime-and-recovery-reliability",
+ "base_m1f_head": "cb4785693aefd5d94cf0a871722c36b062f0d9e1",
+ "commits": [
+  {
+   "oid": "3a9c4d354aa25da620f443aa9a0a9adc73c1e426",
+   "tree": "eda94535386db5c5519b2b5b1cf7aa3b382aac92",
+   "parent": "cb4785693aefd5d94cf0a871722c36b062f0d9e1",
+   "headline": "fix: preserve realtime latency precision and make recovery test listener-safe"
+  },
+  {
+   "oid": "523e6b82f88547df643bce0a271ba90b00fe89ac",
+   "tree": "7d32a6f1500829b1ccacfb897e5d1fa81e7b3563",
+   "parent": "3a9c4d354aa25da620f443aa9a0a9adc73c1e426",
+   "headline": "fix: Windows-safe no-listener check in recovery test; record failure messages"
+  }
+ ],
+ "changed_files": {
+  "voice/realtime.py": {
+   "sha256": "7d98734a3fcbd623fb06589923819a4f3c375b591d36b15dbe67bd6f8959e883",
+   "bytes": 14666
+  },
+  "tests/test_realtime.py": {
+   "sha256": "b18d5ffcd32eedf8dd95aa9b3fcc28e3a6d59e9f47462bc73a3b50a968c899cc",
+   "bytes": 11343
+  },
+  "tests/test_recovery_privacy.py": {
+   "sha256": "f699dfa78b259cce927240d409f9f0f738ed0bf569b46313aea7301da05b8878",
+   "bytes": 13563
+  },
+  "ci/m1g_proof.py": {
+   "sha256": "ce1891cf803f988156729a24d6ebf7f3bd576cb93704111ca863479221e0a066",
+   "bytes": 7580
+  },
+  "ci/m1g_repro.py": {
+   "sha256": "1540ee049c8e75d7b233be78a61e447b14858b81106d3d4dd15a21c0a8db8dda",
+   "bytes": 7493
+  },
+  ".github/workflows/m1g-verify.yml": {
+   "sha256": "64a870e2880925d7f881b1de659b2a3dbd092a82302fe7a802d566a25b432679",
+   "bytes": 8788
+  }
+ },
+ "root_causes": {
+  "realtime_precision": {
+   "file": "voice/realtime.py",
+   "old_line": 373,
+   "old_code": "TurnEvidence(latencies_ms={k: round(v, 2) for k, v in lat.items()}, ...)",
+   "explanation": "The fixture-driven streaming TTFT is genuinely positive but microsecond-scale (raw 0.000958-0.0258 ms across Linux/Windows/macOS/iPadOS probes; 0/1600 exact zeros). round(v, 2) turned any raw < 0.005 ms into 0.0, so assertGreater(ev.latencies_ms['model_ttft_ms'], 0.0) at tests/test_realtime.py:143 failed intermittently.",
+   "fix": "model_ttft_ms / first_phrase_ms use explicit None checks (missing stays 0.0); TurnEvidence.latencies_ms keeps measured floats at full precision (dict(lat)); zero stays 0.0 (no fabricated minimum/delay). LatencyBudget.check still compares measured unrounded values."
+  },
+  "recovery_raw_bind": {
+   "file": "tests/test_recovery_privacy.py",
+   "old_line": 52,
+   "old_code": "with socket.socket() as s: s.bind(('127.0.0.1', port))  # after srv shutdown/server_close",
+   "explanation": "The HTTP server closes connections first (Connection: close), so closed 4-tuples remain in TIME_WAIT on the port. A plain bind() without address reuse fails with EADDRINUSE on Linux (errno 98) and macOS/iPadOS (errno 48) although no socket is listening; TIME_WAIT is not a listener. Observed base reproduction 5/5 failures on Linux and macOS and 1.0s failure locally. Windows plain bind succeeded (0/5 failures): different socket semantics.",
+   "fix": "Removed the raw bind. Shutdown now joins the serve thread, asserts srv.socket.fileno() == -1, and asserts no listener: POSIX connect to loopback must raise ConnectionRefusedError; Windows (where closed loopback connect times out instead of RST) queries the OS TCP table (netstat -ano -p tcp) and requires zero LISTENING rows for the port. Recovery semantics retained (404 for old in-memory action, persisted file effect), plus new repeated restart-cycle test."
+  }
+ },
+ "local_ipados_reproduction": {
+  "python": "3.14.7",
+  "pytest": "9.1.1 (installed locally into a separate target dir, not committed)",
+  "base_realtime": "15 tests, 1 failed (AssertionError: 0.0 not greater than 0.0 at tests/test_realtime.py:143); reproduced twice",
+  "base_recovery": "TestRestartBoundary: OSError [Errno 48] Address already in use at tests/test_recovery_privacy.py:52",
+  "socket_probe": {
+   "plain_bind": "OSError errno=48",
+   "connect": "ConnectionRefusedError errno=61",
+   "rebind_with_allow_reuse_address": "OK"
+  },
+  "post_fix_local": "pytest tests/test_realtime.py tests/test_recovery_privacy.py -> 32 passed (21+11), repeated twice (8.18 s, 8.57 s). m1g_proof/m1g_repro spawn subprocesses and cannot run on iOS; they run only on GitHub runners.",
+  "evidence_file": "docs/m1g/evidence/repro_ipados.txt"
+ },
+ "base_reproduction_ci": {
+  "run": 50585437418,
+  "run_conclusion": "failure",
+  "method": "checkout head then git checkout cb4785693aefd5d94cf0a871722c36b062f0d9e1 -- voice/realtime.py tests/test_realtime.py tests/test_recovery_privacy.py",
+  "linux": {
+   "job": 156087544239,
+   "realtime_failed_of_5": 5,
+   "recovery_failed_of_5": 5,
+   "plain_bind": "OSError errno=98 Address already in use",
+   "connect": "ConnectionRefusedError errno=111",
+   "rebind_with_allow_reuse_address": "OK",
+   "artifact": 17349218307,
+   "artifact_digest": "sha256:6273e32da91acf76126b1d64ce88b610d7fd697ecc96c901b30ce52119d3bea1"
+  },
+  "windows": {
+   "job": 156087544241,
+   "realtime_failed_of_5": 0,
+   "recovery_failed_of_5": 0,
+   "plain_bind": "OK",
+   "connect": "TimeoutError (closed loopback port does not RST; SYN retried)",
+   "rebind_with_allow_reuse_address": "OK",
+   "artifact": 17349845385,
+   "artifact_digest": "sha256:98f8874fa36faf79d7544f73663336d3abbaa995f26fda99692b562cbe08d199",
+   "note": "Both defects are timing/rounding-dependent; neither failed in these five base runs on the Windows runner (plain bind works with TIME_WAIT there; the base realtime test did not hit a sub-0.005 ms raw TTFT in those runs). Ubuntu and macOS reproduced 5/5."
+  },
+  "macos": {
+   "job": 156087544157,
+   "realtime_failed_of_5": 5,
+   "recovery_failed_of_5": 5,
+   "plain_bind": "OSError errno=48 Address already in use",
+   "connect": "ConnectionRefusedError errno=61",
+   "rebind_with_allow_reuse_address": "OK",
+   "artifact": 17350025465,
+   "artifact_digest": "sha256:d1058183f66a876506e06c68a328d127d4bb1f6070fd8abdbf06ed420a6929b0"
+  }
+ },
+ "run1_fixed_attempt_preserved_failure": {
+  "head": "3a9c4d354aa25da620f443aa9a0a9adc73c1e426",
+  "m1g_verify_run": 50585437418,
+  "conclusion": "failure",
+  "failed_jobs": {
+   "recovery_x5_windows": {
+    "job": 156087544167,
+    "counts": {
+     "PASS": 9,
+     "FAIL": 2,
+     "ERROR": 0,
+     "SKIP": 0
+    },
+    "runs_completed": 1,
+    "failed": [
+     "tests.test_recovery_privacy.TestRestartBoundary::test_restarted_service_does_not_invent_outcomes",
+     "tests.test_recovery_privacy.TestRestartCycles::test_repeated_restart_cycles_release_each_listener"
+    ],
+    "message": "AssertionError: port <n> did not refuse connections: TimeoutError('timed out')",
+    "cause": "Windows closed loopback connect times out instead of ECONNREFUSED; helper fixed in commit 523e6b82"
+   },
+   "intake_baseline_windows": {
+    "job": 156087544127,
+    "cause": "cascade of the two Windows recovery test failures"
+   },
+   "fast_suite_ubuntu": {
+    "job": 156087544285,
+    "counts": {
+     "PASS": 2244,
+     "FAIL": 11,
+     "ERROR": 0,
+     "SKIP": 107
+    },
+    "deselected": 55,
+    "raw_tail": "11 failed, 2244 passed, 107 skipped, 55 deselected in 207.97s"
+   },
+   "fast_suite_windows": {
+    "job": 156087544087,
+    "cause": "cascade of the two Windows recovery test failures (2 failed, 2251 passed, 109 skipped, 55 deselected)"
+   },
+   "fast_suite_macos": {
+    "job": 156087544326,
+    "cause": "pre-existing platform-dependent tests (same class as run2)"
+   }
+  },
+  "succeeded_jobs_run1": [
+   "23 mutations 23/23 (job 156087543924)",
+   "realtime x10 ubuntu/windows/macos",
+   "recovery x5 ubuntu/macos",
+   "intake baseline ubuntu/macos",
+   "65 security baseline ubuntu/windows/macos",
+   "base reproduction all 3"
+  ],
+  "ci_run": {
+   "run": 50585437294,
+   "conclusion": "failure",
+   "job": 156087543423,
+   "summary": "2 failed, 2251 passed, 109 skipped, 55 deselected, 367.45s",
+   "failed": [
+    "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes - AssertionError: port 61741 did not refuse connections: TimeoutError('timed out')",
+    "tests/test_recovery_privacy.py::TestRestartCycles::test_repeated_restart_cycles_release_each_listener - AssertionError: port 61753 did not refuse connections: TimeoutError('timed out')"
+   ]
+  },
+  "branch_creation_ci_on_cb478569": {
+   "run": 50585430394,
+   "conclusion": "success"
+  }
+ },
+ "run2_corrected_candidate": {
+  "head": "523e6b82f88547df643bce0a271ba90b00fe89ac",
+  "m1g_verify_run": 50587577380,
+  "conclusion": "failure",
+  "note": "Only the two pre-existing non-Windows fast-suite jobs failed; every targeted, baseline, mutation, baseline-reproduction and Windows fast-suite job succeeded.",
+  "jobs": {
+   "base_reproduction_ubuntu": {
+    "job": 156094145114,
+    "conclusion": "success",
+    "artifact": 17349914211,
+    "artifact_digest": "sha256:a17d3060b62ce107ec36272c18b65d1c687ca0a04c1f6b153c70dc022afdcdb7"
+   },
+   "base_reproduction_windows": {
+    "job": 156094145115,
+    "conclusion": "success",
+    "artifact": 17350167619,
+    "artifact_digest": "sha256:04a543ccf77d01a4459f524e10b31de904125c02953541d0d915bbf85826f8ba"
+   },
+   "base_reproduction_macos": {
+    "job": 156094145140,
+    "conclusion": "success",
+    "artifact": 17350645933,
+    "artifact_digest": "sha256:33cba3a8d06eb5409c2869b990f49fbc2fac902fd9cd52cc182691d6ce928b49"
+   },
+   "realtime_x10_ubuntu": {
+    "job": 156094145191,
+    "conclusion": "success",
+    "artifact": 17350421643,
+    "artifact_digest": "sha256:1f5dc4d2a6b6bc458fa67d9b5f3703529a55399fdd26fd1929fa9095cdad03f1"
+   },
+   "realtime_x10_windows": {
+    "job": 156094145160,
+    "conclusion": "success",
+    "artifact": 17349808379,
+    "artifact_digest": "sha256:58f8031b9645b0bdddada67bb19dbd926454c10329857dec8a94e771cbc8e956"
+   },
+   "realtime_x10_macos": {
+    "job": 156094145110,
+    "conclusion": "success",
+    "artifact": 17349983879,
+    "artifact_digest": "sha256:16bb4e55f5e45658e57207a736fd316c7545483952b99ab6ba2959bed2f3a7f7"
+   },
+   "recovery_x5_ubuntu": {
+    "job": 156094145179,
+    "conclusion": "success",
+    "artifact": 17350227611,
+    "artifact_digest": "sha256:2e2ce489af9ad22f1c8aad631069e4254bf3ae907607905ac6a8a7c80a742b79"
+   },
+   "recovery_x5_windows": {
+    "job": 156094145207,
+    "conclusion": "success",
+    "artifact": 17350002683,
+    "artifact_digest": "sha256:1b77b10665be476ccaac64417e8b5aba8b54f9c16a54d1f1ca53bdaf7eb2729d"
+   },
+   "recovery_x5_macos": {
+    "job": 156094145123,
+    "conclusion": "success",
+    "artifact": 17350009519,
+    "artifact_digest": "sha256:bdc2c1c7db387274dc42fa783e9f7c39f17b6860e4f7d72c81910c67955114b7"
+   },
+   "intake_baseline_ubuntu": {
+    "job": 156094145180,
+    "conclusion": "success",
+    "artifact": 17350700994,
+    "artifact_digest": "sha256:58ff2a03e6f9a60acc7e6eaa47ac02b85b91fad03bb26b0ba9ef21494e9154c9"
+   },
+   "intake_baseline_windows": {
+    "job": 156094145079,
+    "conclusion": "success",
+    "artifact": 17349748809,
+    "artifact_digest": "sha256:8519a30e83f5700c385b293768e2583f44adb5410fe9fa5054007315a5bc8812"
+   },
+   "intake_baseline_macos": {
+    "job": 156094145040,
+    "conclusion": "success",
+    "artifact": 17350790264,
+    "artifact_digest": "sha256:efd67cbdcdbfd590636b31f334f414acfce86ee184d95e7859ae105246e0ead4"
+   },
+   "security_baseline_ubuntu": {
+    "job": 156094145129,
+    "conclusion": "success",
+    "artifact": 17350117861,
+    "artifact_digest": "sha256:20e6914fee059a2763ae1fbcf8c320539f02379eaeda2959400556d4be395765"
+   },
+   "security_baseline_windows": {
+    "job": 156094144903,
+    "conclusion": "success",
+    "artifact": 17350277381,
+    "artifact_digest": "sha256:8207c79542f8a4013567aab32c222326bd61cea754efb0235f98684a405a9b60"
+   },
+   "security_baseline_macos": {
+    "job": 156094145201,
+    "conclusion": "success",
+    "artifact": 17349718991,
+    "artifact_digest": "sha256:da6616180d782aedd5460150ba249d778b3ada94992f178bc6f835d402716387"
+   },
+   "intake_mutations_ubuntu": {
+    "job": 156094145089,
+    "conclusion": "success",
+    "window": "05:46:18Z -> 06:00:15Z",
+    "artifact": 17350438904,
+    "artifact_digest": "sha256:199b78a830c87fa39a806171abf31882327d4143700a5333ff451a100fe2e8d5",
+    "detail": "ci/m1f_proof.py --expect-mutations 23 exited 0: outer pytest rc 0, sources unchanged, 23 records each anchor_match_count=1, applied, compiled, returncode=1, detected, no missing expected tests, no unexpected errors/skips (M1F harness unchanged)."
+   },
+   "fast_suite_windows": {
+    "job": 156094145166,
+    "conclusion": "success",
+    "window": "05:46:09Z -> 05:52:51Z",
+    "counts": {
+     "PASS": 2253,
+     "FAIL": 0,
+     "SKIP": 109
+    },
+    "deselected": 55,
+    "artifact": 17350087919,
+    "artifact_digest": "sha256:4f19ff8495298d4906b33bab5355d3c444e553bad57522115992ea4f6a92e81c"
+   },
+   "fast_suite_ubuntu": {
+    "job": 156094145064,
+    "conclusion": "failure",
+    "counts": {
+     "PASS": 2245,
+     "FAIL": 10,
+     "ERROR": 0,
+     "SKIP": 107
+    },
+    "deselected": 55,
+    "raw_tail": "10 failed, 2245 passed, 107 skipped, 55 deselected in 218.09s",
+    "artifact": 17350306781,
+    "artifact_digest": "sha256:2594f5894ef86bc10c6bd8f50d66709b1dc14bf84ee23c3eb2666152a7e4d972",
+    "failed_cases": [
+     "tests.test_app_registry.WorkstationSeedTests::test_records_store_placeholders_not_personal_paths",
+     "tests.test_ocr_stt_image.WindowsOcrTests::test_engine_available",
+     "tests.test_ocr_stt_image.WindowsOcrTests::test_fixture_roundtrip",
+     "tests.test_owner_activation.TestAdminAndEstop::test_admin_gate_end_to_end",
+     "tests.test_owner_activation.TestAdminAndEstop::test_admin_required_without_elevation",
+     "tests.test_owner_tools.TestProc::test_spawn_status_kill",
+     "tests.test_owner_tools.TestSysinfo::test_inventory_no_secrets",
+     "tests.test_progress_semantic.TestProgressTracker::test_normalize_stable",
+     "tests.test_v090_phase1.TestMachineProfile::test_wsl_detection_mock",
+     "tests.test_v090_phase1.TestExecutionEnvironments::test_windows_paths_conversion"
+    ],
+    "classification": "pre-existing platform-specific expectations (Windows-only admin/OCR/win paths etc.), none in voice/realtime or recovery/privacy; run1 had 11 failures incl. network-dependent test_owner_tools.TestNet::test_get_real (passed in run2)"
+   },
+   "fast_suite_macos": {
+    "job": 156094145141,
+    "conclusion": "failure",
+    "counts": {
+     "PASS": 2239,
+     "FAIL": 16,
+     "ERROR": 0,
+     "SKIP": 107
+    },
+    "deselected": 55,
+    "raw_tail": "16 failed, 2239 passed, 107 skipped, 55 deselected in 626.64s",
+    "artifact": 17350885738,
+    "artifact_digest": "sha256:8c9b5fd100ce1e00e10f63b7c05be1b0ac2987d6542621a53e60d66b3bc0d30c",
+    "failed_cases": [
+     "tests.test_app_registry.WorkstationSeedTests::test_records_store_placeholders_not_personal_paths",
+     "tests.test_hardware_profiler.HardwareProfilerHonestyTests::test_probes_degrade_instead_of_raising",
+     "tests.test_node_routing.NodeRegistryLocalNodeTests::test_local_owner_node_from_device_profile",
+     "tests.test_node_transport.HttpsLoopbackTests::test_https_handshake_pairing_delegation",
+     "tests.test_node_transport.HttpsLoopbackTests::test_tls_version_and_security_mode",
+     "tests.test_ocr_stt_image.WindowsOcrTests::test_engine_available",
+     "tests.test_ocr_stt_image.WindowsOcrTests::test_fixture_roundtrip",
+     "tests.test_owner_activation.TestAdminAndEstop::test_admin_gate_end_to_end",
+     "tests.test_owner_activation.TestAdminAndEstop::test_admin_required_without_elevation",
+     "tests.test_owner_tools.TestNet::test_get_real",
+     "tests.test_owner_tools.TestProc::test_spawn_status_kill",
+     "tests.test_owner_tools.TestSysinfo::test_inventory_no_secrets",
+     "tests.test_progress_semantic.TestProgressTracker::test_normalize_stable",
+     "tests.test_supervised_workers.TestSupervisedLifecycle::test_killed_worker_is_detected_reconciled_and_retried_to_verified",
+     "tests.test_v090_phase1.TestMachineProfile::test_wsl_detection_mock",
+     "tests.test_v090_phase1.TestExecutionEnvironments::test_windows_paths_conversion"
+    ],
+    "classification": "pre-existing platform-specific expectations (psutil.cpu_freq absent on macOS, Windows OCR/powershell, macOS TLS Authority Key Identifier verification, Windows drive paths, node transport TLS, etc.), none in voice/realtime or recovery/privacy"
+   }
+  },
+  "ci_run": {
+   "run": 50587577378,
+   "conclusion": "success",
+   "workflow": "ci",
+   "job": "the fast gate (windows-latest)",
+   "command": "python -m pytest tests -m \"not slow\" -q --no-header -p no:cacheprovider"
+  },
+  "ci_full_slow_job": "skipped (workflow event condition); NOT RUN"
+ },
+ "fast_suite_followups": {
+  "run_after_docs_commit": "see commit/ci verification reported in the M1G handoff; docs commit carries no code/test/workflow change"
+ },
+ "protected_refs": {
+  "main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+  "m1c_branch": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+  "m1d_branch": "10d100a3bc5ebd421e7946a4e21ac176c3170edc",
+  "m1e_branch": "807ab222b0308010c93cfcead2b534c3129c7836",
+  "m1f_branch": "cb4785693aefd5d94cf0a871722c36b062f0d9e1",
+  "pr_1": "draft, untouched",
+  "pr_2": "draft, untouched"
+ },
+ "limitations": [
+  "independent human security review NOT DONE (assistant self-review only)",
+  "full/slow release proof NOT RUN (ci full job skipped)",
+  "23-mutation proof run on ubuntu 3.13 only",
+  "pre-existing platform-dependent fast-suite failures on ubuntu (10) and macOS (16) observed and recorded; NOT fixed (out of M1G scope); repository fast CI runs on windows only",
+  "MAT checkout and local Ollama model inventory still absent (pre-existing skips remain)",
+  "Windows base reproduction did not fail the defects in 5 runs (rounding / TIME_WAIT binding semantics differ there); Linux and macOS reproduced 5/5; local iPadOS reproduced both",
+  "48/48 IDE integration and 8/8 approved-grant mutation proof not re-run (neither harness touches the changed files); preserved from M1C/M1E"
+ ]
+}

@@ -1,0 +1,320 @@
+{
+ "phase": "M1E",
+ "base_head": "10d100a3bc5ebd421e7946a4e21ac176c3170edc",
+ "branch": "fix/m1e-grant-mutation-verification",
+ "code_commit": {
+  "sha": "8d37c4c0271d1de02684f4104ba2cc645d643380",
+  "parent": "10d100a3bc5ebd421e7946a4e21ac176c3170edc",
+  "files": {
+   "tests/test_approved_grant_mutations.py": {
+    "status": "modified",
+    "blob": "6d63a16f033138b6cebe42e1e71d37679765fb67",
+    "additions": 122,
+    "deletions": 16
+   },
+   "ci/m1e_proof.py": {
+    "status": "added",
+    "blob": "566bd28c486a7a23d73f4d4d8fa817ffc13eb923",
+    "additions": 175,
+    "deletions": 0
+   },
+   ".github/workflows/m1e-verify.yml": {
+    "status": "added",
+    "blob": "895df0070b673662e84ffbd8d3d0ea6648183e0a",
+    "additions": 66,
+    "deletions": 0
+   }
+  }
+ },
+ "local_static_check": {
+  "mutations": 8,
+  "anchors_match_exactly_once": 8,
+  "all_applied": true,
+  "all_compiled": true
+ },
+ "anchor_repair": {
+  "mutation": "approval grant is never revoked (standing capability)",
+  "target": "bridge.py",
+  "stale_anchor_count": 0,
+  "current_anchor_count": 1,
+  "before_snippet": "for res_ref in _issued:\\n            revoke_approved_action_grant(...,\\n                                         res_ref)",
+  "after_snippet": "            for res_ref in _issued:\\n                revoke_approved_action_grant(...,\\n                                             res_ref)",
+  "mutation_snippet": "            for res_ref in []:\\n                revoke_approved_action_grant(...,\\n                                             res_ref)"
+ },
+ "m1e_run": {
+  "run": 50523337627,
+  "head": "8d37c4c0271d1de02684f4104ba2cc645d643380",
+  "jobs": {
+   "mutation_ubuntu": 155893347034,
+   "baseline_ubuntu": 155893347329,
+   "baseline_windows": 155893347379,
+   "baseline_macos": 155893347516
+  },
+  "all_success": true,
+  "artifacts": {
+   "m1e-mutations-ubuntu-50523337627": {
+    "id": 17324046772,
+    "sha256": "d37bb80c03db9ba7138707c457b78b3e24ef6f400d011565d088b2786844d215",
+    "bytes": 2787,
+    "expires": "2027-01-09T18:28:03Z"
+   },
+   "m1e-baseline-ubuntu-latest-50523337627": {
+    "id": 17324300977,
+    "sha256": "708288c40e6cd946bc2d8e9869fccc2dc41c7132000860b5bfa3be572bb05838",
+    "bytes": 495,
+    "expires": "2027-01-09T18:25:32Z"
+   },
+   "m1e-baseline-windows-latest-50523337627": {
+    "id": 17324325857,
+    "sha256": "8dab1a8b80f47c25224f42c62ee9c3d3094c20268494d2f5778e7e6026a25615",
+    "bytes": 506,
+    "expires": "2027-01-09T18:25:44Z"
+   },
+   "m1e-baseline-macos-latest-50523337627": {
+    "id": 17323718564,
+    "sha256": "0ee75b57f09f84b6dfb508cdf773996398e9d4caf5b16ddd7044e7988fd87140",
+    "bytes": 493,
+    "expires": "2027-01-09T18:26:10Z"
+   }
+  }
+ },
+ "baseline": {
+  "ubuntu": {
+   "elapsed_s": 14.795,
+   "counts": {
+    "PASS": 65,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0
+   },
+   "raw_tail": "65 passed, 18 subtests passed in 14.54s",
+   "sources_unchanged": true
+  },
+  "windows": {
+   "elapsed_s": 16.559,
+   "counts": {
+    "PASS": 65,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0
+   },
+   "raw_tail": "65 passed, 18 subtests passed in 16.22s",
+   "sources_unchanged": true
+  },
+  "macos": {
+   "elapsed_s": 51.497,
+   "counts": {
+    "PASS": 65,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0
+   },
+   "raw_tail": "65 passed, 18 subtests passed in 51.21s",
+   "sources_unchanged": true
+  },
+  "breakdown": "tests/test_external_approvals.py (25 tests) + tests/test_m1c_policy_evidence.py (40 tests) = 65"
+ },
+ "mutations": {
+  "outer": {
+   "PASS": 1,
+   "FAIL": 0,
+   "ERROR": 0,
+   "SKIP": 0,
+   "elapsed_s": 163.842,
+   "raw_tail": "1 passed, 8 subtests passed in 163.46s (0:02:43)"
+  },
+  "records": [
+   {
+    "mutation": "grant ignores glob characters",
+    "target": "aether_policy_bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_glob_resources_are_never_granted",
+     "test_a_glob_filename_would_not_become_a_workspace_grant"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_a_glob_filename_would_not_become_a_workspace_grant",
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_glob_resources_are_never_granted"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.098
+   },
+   {
+    "mutation": "grant accepts absolute/namespaced references",
+    "target": "aether_policy_bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_absolute_and_namespaced_references_are_refused"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_absolute_and_namespaced_references_are_refused",
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_workspace_escape_is_never_granted"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.079
+   },
+   {
+    "mutation": "grant accepts workspace escapes",
+    "target": "aether_policy_bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_workspace_escape_is_never_granted"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_workspace_escape_is_never_granted"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.083
+   },
+   {
+    "mutation": "approval grant is never revoked (standing capability)",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_approval_does_not_leave_a_standing_grant"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_approval_does_not_leave_a_standing_grant"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.087
+   },
+   {
+    "mutation": "executor stops gating the second resource of move/copy",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_executor_gates_every_touched_resource",
+     "test_approved_move_cannot_carry_an_unchecked_destination"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_approved_move_cannot_carry_an_unchecked_destination",
+     "tests/test_external_approvals.py::TestApprovedActionGrantIsNarrow::test_executor_gates_every_touched_resource"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.088
+   },
+   {
+    "mutation": "served sessions are always non-interactive (D1 returns)",
+    "target": "runtime.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_ask_pauses_and_surfaces_pending_approval",
+     "test_approve_executes_the_bounded_action",
+     "test_deny_is_enforced_and_reported_as_no_effect"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_approval_does_not_leave_a_standing_grant",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_approve_executes_the_bounded_action",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_ask_pauses_and_surfaces_pending_approval",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_bad_decision_refused",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_cancellation_ends_a_waiting_approval",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_deny_is_enforced_and_reported_as_no_effect",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_deny_then_approve_still_refuses",
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_token_enforced_on_the_approval_channel"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 92.609
+   },
+   {
+    "mutation": "interactive sessions allowed without the owner switch",
+    "target": "runtime.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_interactive_session_refused_when_channel_disabled"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestChannelIsOptIn::test_interactive_session_refused_when_channel_disabled"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.073
+   },
+   {
+    "mutation": "effect truth always claims success",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_deny_is_enforced_and_reported_as_no_effect"
+    ],
+    "failed_tests": [
+     "tests/test_external_approvals.py::TestExternalApprovalOverHTTP::test_deny_is_enforced_and_reported_as_no_effect"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 10.081
+   }
+  ],
+  "all_applied_compiled_detected_without_errors_or_skips": true
+ },
+ "ci": {
+  "run_8d37c4c0": {
+   "run": 50523337568,
+   "job": 155893346828,
+   "conclusion": "success",
+   "summary": "2246 passed, 109 skipped, 55 deselected, 47 warnings, 36 subtests passed in 400.32s (0:06:40)",
+   "full_slow_job": 155893348476,
+   "full_slow_conclusion": "skipped",
+   "full_slow_status": "NOT RUN"
+  },
+  "branch_creation_run_10d100a3": {
+   "run": 50523197949,
+   "job": 155892915619,
+   "conclusion": "success",
+   "full_slow_job": 155892917675,
+   "full_slow_conclusion": "skipped"
+  }
+ },
+ "protected_unchanged": {
+  "bridge_main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+  "bridge_m1c_branch": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+  "m1d_branch": "10d100a3bc5ebd421e7946a4e21ac176c3170edc",
+  "pr_1": "untouched (draft; head 3277c036)",
+  "pr_2": "untouched (draft; head 10d100a3)"
+ },
+ "limitations": [
+  "independent human review NOT DONE (assistant self-review only)",
+  "full/slow suite NOT RUN",
+  "23-mutation intake proof NOT RUN",
+  "MAT checkout and local Ollama model inventory still absent (two persistent skips)",
+  "mutation proof executed on ubuntu only; baselines on ubuntu/windows/macos"
+ ]
+}

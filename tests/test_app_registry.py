@@ -6,6 +6,8 @@ measured state (not aspirations), and the seed round-trips through disk.
 """
 from __future__ import annotations
 
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -73,12 +75,20 @@ class WorkstationSeedTests(unittest.TestCase):
 
     def test_records_store_placeholders_not_personal_paths(self):
         from app_registry import expand_record_paths
-        import os
         kicad = self.reg.get("kicad")
         self.assertNotIn("C:/Users", kicad.executable + kicad.install_path)
         expanded = expand_record_paths(kicad)
-        self.assertNotIn("%LOCALAPPDATA%", expanded.executable)
-        self.assertTrue(os.path.isabs(expanded.executable))
+        # The workstation seed is a measured Windows machine
+        # (docs/REPRODUCIBLE_SETUP.md) and uses %LOCALAPPDATA%, which
+        # os.path.expandvars only expands on Windows. Assert the honest
+        # behaviour on each platform instead of pretending a Windows
+        # placeholder resolves on POSIX (M1H R1).
+        if sys.platform == "win32":
+            self.assertNotIn("%LOCALAPPDATA%", expanded.executable)
+            self.assertTrue(os.path.isabs(expanded.executable))
+        else:
+            self.assertIn("%LOCALAPPDATA%", expanded.executable)
+            self.assertFalse(os.path.isabs(expanded.executable))
 
     def test_seed_round_trips_through_disk(self):
         with tempfile.TemporaryDirectory(prefix="appreg_") as tmp:

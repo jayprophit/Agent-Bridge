@@ -1,0 +1,35 @@
+{
+  "run_id": 50463516973,
+  "head_sha": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+  "artifacts": [
+    {
+      "id": 17300475069,
+      "name": "m1c-ubuntu-latest-py3.14-50463516973",
+      "size_in_bytes": 27983,
+      "digest": "sha256:23cb48f3c74b5650f55ba569c14959dbf5345b64ae14630708e54af1e1afa576",
+      "expires_at": "2027-01-09T08:11:12Z"
+    },
+    {
+      "id": 17300415409,
+      "name": "m1c-windows-latest-py3.13-50463516973",
+      "size_in_bytes": 27047,
+      "digest": "sha256:3d3f75e39bedfcd2336fc2e510007420ddad1d9ec4549a16ad329a39ecc77f71",
+      "expires_at": "2027-01-09T08:12:19Z"
+    },
+    {
+      "id": 17299524731,
+      "name": "m1c-macos-latest-py3.13-50463516973",
+      "size_in_bytes": 23825,
+      "digest": "sha256:f3c1a9fdeed50a3385f925e939d58a495c75c447c1603b26b7c0ad607881e006",
+      "expires_at": "2027-01-09T08:14:43Z"
+    },
+    {
+      "id": 17299204034,
+      "name": "m1c-ubuntu-latest-py3.13-50463516973",
+      "size_in_bytes": 50175,
+      "digest": "sha256:9120bee75cdb87a59273c82a36ee52fadec5cde765020891619cd376f0252a01",
+      "expires_at": "2027-01-09T08:12:59Z"
+    }
+  ],
+  "note": "Complete sanitized evidence was independently reconstructed from checksum-protected GitHub annotations and committed under docs/m1c/evidence. Artifact digests are GitHub API metadata; artifact ZIP bytes were not independently downloaded on iPad."
+}

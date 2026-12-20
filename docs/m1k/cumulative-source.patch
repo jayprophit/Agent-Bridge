@@ -1,0 +1,3259 @@
+diff -uN a/actions.py b/actions.py
+--- a/actions.py
++++ b/actions.py
+@@ -340,6 +340,17 @@
+                 "approvals": result.get("approvals", [])})
+             return out
+         task_result = result.get("task_result", result)
++        succeeded = task_result.get("operation_succeeded")
++        if succeeded is not True:
++            out = dict(base)
++            out.update({"outcome": "FAILED" if succeeded is False else "UNKNOWN_OUTCOME",
++                        "status": rec.status, "effect_achieved": effected,
++                        "denied_actions": denied, "blocked": bool(result.get("blocked", False)),
++                        "error": "operation failed" if succeeded is False else
++                                 "completed loop has no operation-success evidence",
++                        "output": {k: task_result.get(k, []) for k in
++                                   ("files_created", "files_modified", "files_deleted", "commands_executed")}})
++            return out
+         out = dict(base)
+         out.update({
+             "outcome": "SUCCEEDED", "status": rec.status,
+diff -uN a/aether_policy_bridge.py b/aether_policy_bridge.py
+--- a/aether_policy_bridge.py
++++ b/aether_policy_bridge.py
+@@ -326,6 +326,10 @@
+     def evaluate(self, ctx) -> str:
+         # Check explicit grants
+         subject_key = str(ctx.subject)
++        command = (ctx.action.service == "shell" and ctx.action.action == "execute")
++        if command and any(seg in (".", "..") for seg in
++                           str(ctx.resource).replace("\\", "/").split("/")):
++            return "deny"
+         if subject_key in self.grants:
+             for grant in self.grants.get(subject_key, []):
+                 if grant.permission != ctx.action:
+@@ -333,8 +337,10 @@
+                 # Support prefix matching for resources ending with /**
+                 # grant.resource may be ResourceId or string
+                 grant_resource = grant.resource.value if hasattr(grant.resource, 'value') else grant.resource
+-                grant_res = self._canonical_resource(str(grant_resource))
+-                ctx_res = self._canonical_resource(ctx.resource)
++                # Commands are opaque identities, not filesystem paths.
++                # Collapsing their argv text can authorize a different command.
++                grant_res = str(grant_resource) if command else self._canonical_resource(str(grant_resource))
++                ctx_res = str(ctx.resource) if command else self._canonical_resource(ctx.resource)
+                 if grant_res.endswith("/**"):
+                     prefix = grant_res[:-3]  # remove /**
+                     # Boundary-aware: exact root or strictly beneath it.
+@@ -435,7 +441,19 @@
+     return "/".join(parts)
+ 
+ 
+-def exact_policy_resource(workspace_path: str, resource: str) -> str:
++def command_policy_resource(workspace_path: str, command: str) -> str:
++    """Exact command bytes under a canonical workspace namespace, never a path alias."""
++    from pathlib import Path
++    raw = str(command or "")
++    if (not raw.strip() or raw.startswith(("workspace:", "/"))
++            or (len(raw) > 1 and raw[1] == ":")
++            or any(seg in (".", "..") for seg in raw.replace("\\", "/").split("/"))):
++        return ""
++    ws = canonical_resource(f"workspace:{Path(workspace_path).resolve()}")
++    return f"{ws}/{raw}"
++
++
++def exact_policy_resource(workspace_path: str, resource: str, *, action: str = "") -> str:
+     """The single concrete in-workspace policy resource for one effect.
+ 
+     Returns "" when the request cannot be expressed as exactly one target
+@@ -444,6 +462,10 @@
+     authorize", never as "authorize something close to this".
+     """
+     from pathlib import Path
++    if action in ("shell", "test"):
++        if any(ch in str(resource or "") for ch in GLOB_RESOURCE_CHARS):
++            return ""  # one approval must never create a pattern grant
++        return command_policy_resource(workspace_path, resource)
+     raw = str(resource or "").replace("\\", "/").strip()
+     if not raw or any(ch in raw for ch in GLOB_RESOURCE_CHARS):
+         return ""
+@@ -454,7 +476,7 @@
+     if (raw.startswith("workspace:") or raw.startswith("/")
+             or (len(raw) > 1 and raw[1] == ":")):
+         return ""
+-    ws = f"workspace:{canonical_resource(str(Path(workspace_path).resolve()))}"
++    ws = canonical_resource(f"workspace:{Path(workspace_path).resolve()}")
+     candidate = canonical_resource(f"{ws}/{raw.lstrip('/')}")
+     # Must land strictly inside this workspace. A request that canonically
+     # escapes it (../..) is not something a workspace grant can name.
+@@ -479,7 +501,7 @@
+     """
+     engine = get_policy_engine()
+     cap = action_to_capability(action)
+-    res = exact_policy_resource(workspace_path, resource)
++    res = exact_policy_resource(workspace_path, resource, action=action)
+     if not res:
+         return {"ok": False, "granted": False, "capability": str(cap),
+                 "resource": res,
+@@ -500,7 +522,7 @@
+     """Remove a single-action grant after dispatch (single-use approvals)."""
+     engine = get_policy_engine()
+     cap = action_to_capability(action)
+-    res = exact_policy_resource(workspace_path, resource)
++    res = exact_policy_resource(workspace_path, resource, action=action)
+     if not res:
+         return False
+     subject = workspace_subject(workspace_path, session_id)
+diff -uN a/bridge.py b/bridge.py
+--- a/bridge.py
++++ b/bridge.py
+@@ -190,6 +190,8 @@
+ def _failure_kind(result: dict | None) -> str:
+     if result is None:
+         return EXECUTION_ERROR
++    if result.get("kind") in _DENIAL_KINDS:
++        return result["kind"]
+     err = str(result.get("error", ""))
+     if "SANDBOX_VIOLATION" in err or "escapes workspace" in err:
+         return SANDBOX_VIOLATION
+@@ -282,6 +284,8 @@
+                       finished_reason: str, ok: bool) -> dict[str, Any]:
+     files_created, files_modified, files_deleted = [], [], []
+     for e in executor.journal:
++        if e.get("ok") is False:
++            continue  # a failed readback is not the requested verified effect
+         p = e.get("path", "")
+         a = e.get("action", "")
+         if a == "write" and not e.get("existed") and p not in files_created:
+@@ -293,13 +297,13 @@
+     commands = [{"command": (h.get("action") or {}).get("command"),
+                  "exit_code": (h.get("result") or {}).get("exit_code"),
+                  "ok": (h.get("result") or {}).get("ok")}
+-                for h in history if h.get("executed") and
++                for h in history if (h.get("result") or {}).get("command_launched") is True and
+                 (h.get("action") or {}).get("action") in ("shell", "test")]
+     tests = [
+         {"command": (h.get("action") or {}).get("command"),
+          "passed": bool((h.get("result") or {}).get("ok")),
+          "duration_s": (h.get("result") or {}).get("duration_s")}
+-        for h in history if h.get("executed")
++        for h in history if (h.get("result") or {}).get("command_launched") is True
+         and (h.get("action") or {}).get("action") == "test"]
+     approvals = [{"action": (h.get("action") or {}).get("action"),
+                   "decision": (h.get("approval") or {}).get("decision", "")}
+@@ -314,8 +318,21 @@
+     # them refused is not a success just because the model stopped talking:
+     # COMPLETED reports that the run ended, these fields report what it did.
+     denied_actions = sum(1 for h in history if h.get("kind") in _DENIAL_KINDS)
++    replay_verified = any((h.get("result") or {}).get("effect_verified") is True
++                          and (h.get("result") or {}).get("replayed") is True
++                          for h in history)
+     effect_achieved = bool(files_created or files_modified or
+-                           files_deleted or commands)
++                           files_deleted or commands or replay_verified)
++    operations = [h for h in history if (h.get("action") or {}).get("action")
++                  not in (None, "finish")]
++    def operation_completed(h):
++        r = h.get("result") or {}
++        # A test invocation can complete honestly while its tests fail.
++        return (not r.get("not_executed", False) and (r.get("ok") is True or
++                ((h.get("action") or {}).get("action") == "test" and
++                 r.get("command_launched") is True and type(r.get("exit_code")) is int)))
++    operation_succeeded = (all(operation_completed(h) for h in operations)
++                           if operations else None)
+     return {
+         "session_id": session.session_id, "task_id": session.task_id,
+         "status": session.status, "mode": session.mode,
+@@ -330,6 +347,22 @@
+         "revision_count": session.revision,
+         "approvals": approvals, "errors": errors,
+         "effect_achieved": effect_achieved,
++        "operation_succeeded": operation_succeeded,
++        "dispatches_attempted": sum(h.get("dispatch_attempted") is True for h in history),
++        "commands_launched": len(commands),
++        "execution_facts": [{
++            "action_id": h.get("action_id"),
++            "action": (h.get("action") or {}).get("action"),
++            "dispatch_requested": (h.get("result") or {}).get("dispatch_requested", h.get("dispatch_requested")),
++            "authorization_granted": (h.get("result") or {}).get("authorization_granted"),
++            "execution_started": (h.get("result") or {}).get("execution_started") is True,
++            "command_launched": (h.get("result") or {}).get("command_launched") is True,
++            "executed": (h.get("result") or {}).get("executed", h.get("executed")),
++            "exit_code": (h.get("result") or {}).get("exit_code"),
++            "effect_verified": (h.get("result") or {}).get("effect_verified") is True,
++            "ok": (h.get("result") or {}).get("ok"),
++            "kind": h.get("kind")
++        } for h in operations],
+         "denied_actions": denied_actions,
+         "blocked": bool(denied_actions and not effect_achieved),
+             "duration_s": round(duration_s, 2), "finished_reason": finished_reason,
+@@ -1577,136 +1610,146 @@
+         approval_authoritative = cfg.approval in ("ASK_ALL_WRITES", "ASK_RISKY",
+                                                    "REQUIRE_APPROVAL")
+         _issued: list[str] = []
+-        if approval_authoritative and verdict.get("approved"):
+-            from aether_policy_bridge import exact_policy_resource
+-            for res_ref in executor.policy_resources(action):
+-                issued = issue_approved_action_grant(
+-                    session.session_id, ws_str, act_name, res_ref,
+-                    granted_by=f"approval:{session.session_id}")
+-                if not issued["granted"]:
+-                    policy_eval = {"allowed": False, "decision": "deny",
+-                                   "reason": issued["reason"]}
+-                    break
+-                _issued.append(res_ref)
++        try:
++            if approval_authoritative and verdict.get("approved"):
++                from aether_policy_bridge import exact_policy_resource
++                for res_ref in executor.policy_resources(action):
++                    issued = issue_approved_action_grant(
++                        session.session_id, ws_str, act_name, res_ref,
++                        granted_by=f"approval:{session.session_id}")
++                    if not issued["granted"]:
++                        policy_eval = {"allowed": False, "decision": "deny",
++                                       "reason": issued["reason"]}
++                        break
++                    _issued.append(res_ref)
++                else:
++                    policy_eval = {"allowed": True, "decision": "allow",
++                                   "reason": "approval-authoritative mode: "
++                                             "single-action grant issued"}
+             else:
+-                policy_eval = {"allowed": True, "decision": "allow",
+-                               "reason": "approval-authoritative mode: "
+-                                         "single-action grant issued"}
+-        else:
+-            policy_eval = evaluate_capability_request(
+-                subject=workspace_subject(ws_str, session.session_id),
+-                capability=capability,
+-                resource=norm_resource,
+-                context={
+-                    "timestamp": int(time.time()),
+-                    "network_origin": "local",
+-                    "device_trust": 100,
+-                    "attributes": {
+-                        "action": action.get("action", ""),
+-                        "mode": cfg.mode,
+-                    }
+-                },
+-                # Validated principal context only: never grants, never
+-                # approves. Invalid principals fail closed at the gate.
+-                principal=action.get("principal"),
+-            )
++                policy_eval = evaluate_capability_request(
++                    subject=workspace_subject(ws_str, session.session_id),
++                    capability=capability,
++                    resource=norm_resource,
++                    context={
++                        "timestamp": int(time.time()),
++                        "network_origin": "local",
++                        "device_trust": 100,
++                        "attributes": {
++                            "action": action.get("action", ""),
++                            "mode": cfg.mode,
++                        }
++                    },
++                    # Validated principal context only: never grants, never
++                    # approves. Invalid principals fail closed at the gate.
++                    principal=action.get("principal"),
++                )
+ 
+-        if not policy_eval["allowed"]:
+-            entry = {"step": step, "action": action, "action_id": action_id,
+-                      "validation_ok": True, "approved": True, "approval": verdict,
+-                      "executed": False,
+-                      "result": {"ok": False, "error": f"Policy denied: {policy_eval['reason']}"},
+-                      "kind": "POLICY_DENIED", "role": role}
+-            history.append(entry)
+-            memory.record("failed", {"step": step, "kind": "POLICY_DENIED",
+-                                      "action": action, "reason": policy_eval["reason"]})
+-            session.errors += 1
+-            consecutive_failures += 1
+-            logger.human(f"STEP {step} POLICY-DENIED {policy_eval['reason']}")
+-            logger.event(event="step", step=step, action=action, action_id=action_id,
+-                         validation="ok", approval=verdict, policy=policy_eval, executed=False,
+-                         kind="POLICY_DENIED", role=role)
+-            messages += [{"role": "assistant", "content": raw},
+-                         {"role": "user", "content":
+-                           f"DENIED (POLICY): {policy_eval['reason']}. "
+-                           "Choose a safe in-workspace alternative or finish."}]
+-            if loop_guard.note(f"POLICY_DENIED:{act}") >= cfg.repeat_threshold:
+-                session.status = FAILED
+-                _cx_abort("repeated policy denials", [act])
+-                _restore_sigint()
+-                return {"ok": False, "error": "repeated policy denials",
+-                        "kind": "POLICY_DENIED", "steps": step,
+-                        "session_id": session.session_id, "status": FAILED, "history": history}
+-            continue
+-
+-        # ---- git snapshot (pre-mutation, bridge files only) ----
+-        if act in MUTATING_ACTIONS and act not in ("shell", "test"):
+-            for rel in _targets_of(action):
+-                if not rel:
+-                    continue
+-                try:
+-                    tp = executor._resolve(rel)
+-                    if tp == executor.workspace:
+-                        continue
+-                    rel_norm = executor._rel(tp)
+-                    existed = tp.exists()
+-                    orig = tp.read_bytes() if (existed and tp.is_file()) else None
+-                    git.snapshot_file(label, rel_norm, existed, orig)
+-                except Exception:
+-                    pass
+-
+-        # ---- execute ----
+-        if _cancel["flag"]:
+-            return _cancelled_outcome()
+-        from owner import emergency_active as _estop_check
+-        _stopped, _why = _estop_check()
+-        if _stopped:
+-            session.status = FAILED
+-            _persist(terminal=True)
+-            _restore_sigint()
+-            return {"ok": False, "error": f"EMERGENCY_STOPPED: {_why}",
+-                    "kind": EMERGENCY_STOPPED, "steps": step,
+-                    "session_id": session.session_id, "status": FAILED,
+-                    "task_result": _tr(FAILED, "emergency stop", False),
+-                    "history": history}
+-        if act in ("shell", "test"):
+-            session.status = TESTING if act == "test" else EXECUTING
+-        bus.emit(EXECUTION_STARTED, {"step": step, "action": action,
+-                                     "action_id": action_id, "role": role})
+-        override = bool(verdict.get("risk") == "RISKY")
+-        if act in MUTATING_ACTIONS:
+-            # First substantive unit opens EXECUTING; read-only recon never
+-            # reaches here. Fail-closed: without a plan this raises and the
+-            # step is refused before dispatch.
+-            try:
+-                _cx_before_execute()
+-            except ExecutionPolicyViolation as _cx_e:
++            if not policy_eval["allowed"]:
+                 entry = {"step": step, "action": action, "action_id": action_id,
+-                         "validation_ok": True, "approved": True,
+-                         "executed": False,
+-                         "result": {"ok": False,
+-                                    "error": f"{_cx_e.reason}: {_cx_e.detail}"},
+-                         "kind": "EXECUTION_POLICY_VIOLATION", "role": role}
++                          "validation_ok": True, "approved": True, "approval": verdict,
++                          "executed": False,
++                          "result": {"ok": False, "error": f"Policy denied: {policy_eval['reason']}"},
++                          "kind": "POLICY_DENIED", "role": role}
+                 history.append(entry)
+-                logger.human(f"STEP {step} CONTRACT-REFUSED {_cx_e.reason}")
++                memory.record("failed", {"step": step, "kind": "POLICY_DENIED",
++                                          "action": action, "reason": policy_eval["reason"]})
++                session.errors += 1
++                consecutive_failures += 1
++                logger.human(f"STEP {step} POLICY-DENIED {policy_eval['reason']}")
++                logger.event(event="step", step=step, action=action, action_id=action_id,
++                             validation="ok", approval=verdict, policy=policy_eval, executed=False,
++                             kind="POLICY_DENIED", role=role)
+                 messages += [{"role": "assistant", "content": raw},
+                              {"role": "user", "content":
+-                              f"REFUSED ({_cx_e.reason}): {_cx_e.detail}. "
+-                              "Reply with EXACTLY ONE JSON action."}]
++                               f"DENIED (POLICY): {policy_eval['reason']}. "
++                               "Choose a safe in-workspace alternative or finish."}]
++                if loop_guard.note(f"POLICY_DENIED:{act}") >= cfg.repeat_threshold:
++                    session.status = FAILED
++                    _cx_abort("repeated policy denials", [act])
++                    _restore_sigint()
++                    return {"ok": False, "error": "repeated policy denials",
++                            "kind": "POLICY_DENIED", "steps": step,
++                            "session_id": session.session_id, "status": FAILED, "history": history}
+                 continue
+-        result = executor.dispatch(action, approval_override=override, action_id=action_id)
+-        # An approval authorizes one effect. Revoke the single-action grant as
+-        # soon as the dispatch returns so "approve once" cannot become a
+-        # standing capability for the rest of the session.
+-        for res_ref in _issued:
+-            revoke_approved_action_grant(session.session_id, ws_str, act_name,
+-                                         res_ref)
++
++            # ---- git snapshot (pre-mutation, bridge files only) ----
++            if act in MUTATING_ACTIONS and act not in ("shell", "test"):
++                for rel in _targets_of(action):
++                    if not rel:
++                        continue
++                    try:
++                        tp = executor._resolve(rel)
++                        if tp == executor.workspace:
++                            continue
++                        rel_norm = executor._rel(tp)
++                        existed = tp.exists()
++                        orig = tp.read_bytes() if (existed and tp.is_file()) else None
++                        git.snapshot_file(label, rel_norm, existed, orig)
++                    except Exception:
++                        pass
++
++            # Request is not authorization, execution, launch or verified effect.
++            bus.emit("dispatch.requested", {"step": step, "action_id": action_id, "role": role})
++            # ---- execute ----
++            if _cancel["flag"]:
++                return _cancelled_outcome()
++            from owner import emergency_active as _estop_check
++            _stopped, _why = _estop_check()
++            if _stopped:
++                session.status = FAILED
++                _persist(terminal=True)
++                _restore_sigint()
++                return {"ok": False, "error": f"EMERGENCY_STOPPED: {_why}",
++                        "kind": EMERGENCY_STOPPED, "steps": step,
++                        "session_id": session.session_id, "status": FAILED,
++                        "task_result": _tr(FAILED, "emergency stop", False),
++                        "history": history}
++            if act in ("shell", "test"):
++                session.status = TESTING if act == "test" else EXECUTING
++            override = bool(verdict.get("risk") == "RISKY")
++            if act in MUTATING_ACTIONS:
++                # First substantive unit opens EXECUTING; read-only recon never
++                # reaches here. Fail-closed: without a plan this raises and the
++                # step is refused before dispatch.
++                try:
++                    _cx_before_execute()
++                except ExecutionPolicyViolation as _cx_e:
++                    entry = {"step": step, "action": action, "action_id": action_id,
++                             "validation_ok": True, "approved": True,
++                             "dispatch_requested": True, "dispatch_attempted": False,
++                             "executed": False,
++                             "result": {"ok": False,
++                                        "error": f"{_cx_e.reason}: {_cx_e.detail}"},
++                             "kind": "EXECUTION_POLICY_VIOLATION", "role": role}
++                    history.append(entry)
++                    logger.human(f"STEP {step} CONTRACT-REFUSED {_cx_e.reason}")
++                    messages += [{"role": "assistant", "content": raw},
++                                 {"role": "user", "content":
++                                  f"REFUSED ({_cx_e.reason}): {_cx_e.detail}. "
++                                  "Reply with EXACTLY ONE JSON action."}]
++                    continue
++            executor.execution_observer = lambda name, facts: bus.emit(
++                name, {"step": step, "action_id": action_id, "role": role, **facts})
++            result = executor.dispatch(action, approval_override=override, action_id=action_id)
++        finally:
++            # Revoke even when the dispatch/contract/early-exit path raises.
++            for res_ref in _issued:
++                revoke_approved_action_grant(session.session_id, ws_str, act_name,
++                                             res_ref)
+         dur_ms = int((time.monotonic() - step_t0) * 1000)
+         kind = None if result.get("ok") else (
+-            TEST_FAILURE if act == "test" else _failure_kind(result))
++            result["kind"] if result.get("kind") in _DENIAL_KINDS else
++            TEST_FAILURE if act == "test" and result.get("command_launched") is True
++            else _failure_kind(result))
+         history.append({"step": step, "action": action, "action_id": action_id,
+                         "validation_ok": True, "approved": True, "approval": verdict,
+-                        "executed": True, "result": result, "kind": kind,
++                        "dispatch_requested": True, "dispatch_attempted": True,
++                        "authorization_granted": result.get("authorization_granted"),
++                        "execution_started": result.get("execution_started") is True,
++                        "command_launched": result.get("command_launched") is True,
++                        "effect_verified": result.get("effect_verified") is True,
++                        "executed": result.get("executed"), "result": result, "kind": kind,
+                         "duration_ms": dur_ms, "role": role, "called_as": gen_role,
+                         # The model that actually ran this step, which is
+                         # not always the model that was configured for the
+diff -uN a/device/hardware_profiler.py b/device/hardware_profiler.py
+--- a/device/hardware_profiler.py
++++ b/device/hardware_profiler.py
+@@ -49,30 +49,42 @@
+         except Exception:
+             pass
+         
+-        # Try to get more detailed info
++        # Try to get more detailed info. psutil is an optional dependency and
++        # individual probes can be unavailable per platform (e.g. cpu_freq is
++        # not exposed on macOS) or fail on restricted hosts. Each optional
++        # probe degrades to its honest default (0.0 = unknown); a frequency is
++        # never guessed and a probe failure never takes down capability
++        # discovery (HardwareProfilerHonestyTests).
+         try:
+             import psutil
+-            
+-            # CPU count
+-            cpu_info.physical_cores = psutil.cpu_count(logical=False) or 0
+-            cpu_info.logical_cores = psutil.cpu_count(logical=True) or 0
+-            
+-            # CPU frequency
+-            freq_info = psutil.cpu_freq()
+-            if freq_info:
+-                cpu_info.frequency_mhz = int(freq_info.max)
+-            
++        except ImportError:
++            # psutil not available, use basic platform info
++            cpu_info.logical_cores = os.cpu_count() or 0
++            cpu_info.physical_cores = cpu_info.logical_cores  # Assume same
++        else:
++            try:
++                cpu_info.physical_cores = psutil.cpu_count(logical=False) or 0
++                cpu_info.logical_cores = psutil.cpu_count(logical=True) or 0
++            except Exception:
++                cpu_info.logical_cores = os.cpu_count() or 0
++                cpu_info.physical_cores = cpu_info.logical_cores
++
++            # CPU frequency (optional: absent on some platforms, may raise)
++            freq_fn = getattr(psutil, "cpu_freq", None)
++            if callable(freq_fn):
++                try:
++                    freq_info = freq_fn()
++                    if freq_info:
++                        cpu_info.frequency_mhz = int(freq_info.max)
++                except Exception:
++                    pass
++
+             # CPU info (vendor/model)
+             try:
+                 cpu_info.vendor = self._detect_cpu_vendor()
+                 cpu_info.model = self._detect_cpu_model()
+             except Exception:
+                 pass
+-                
+-        except ImportError:
+-            # psutil not available, use basic platform info
+-            cpu_info.logical_cores = os.cpu_count() or 0
+-            cpu_info.physical_cores = cpu_info.logical_cores  # Assume same
+         
+         # Windows-specific: try to get better model name via wmic
+         if platform.system() == "Windows" and (not cpu_info.model or "Family" in cpu_info.model):
+diff -uN a/executor.py b/executor.py
+--- a/executor.py
++++ b/executor.py
+@@ -87,7 +87,16 @@
+             if (dec.startswith("/") or re.match(r"^[a-zA-Z]:", dec)
+                     or dec.startswith("//")):
+                 raise SandboxViolation(f"blocked: encoded absolute path: {user_path!r}")
+-        p = Path(s)
++        # Policy paths use forward slashes on every host. Never turn a foreign
++        # drive/UNC absolute name or backslash traversal into a POSIX filename.
++        normalized = s.replace("\\", "/")
++        if (re.match(r"^[a-zA-Z]:(?!/)", normalized)
++                or (os.name != "nt" and
++                    (re.match(r"^[a-zA-Z]:", normalized) or normalized.startswith("//")))):
++            raise SandboxViolation("blocked: foreign or drive-relative absolute path")
++        p = Path(normalized)
++        if os.name == "nt" and p.drive and p.drive.lower() != self.workspace.drive.lower():
++            raise SandboxViolation("blocked: foreign drive or UNC share")
+         candidate = p.resolve() if p.is_absolute() else (self.workspace / p).resolve()
+         try:
+             rel = candidate.relative_to(self.workspace)
+@@ -227,7 +236,7 @@
+     fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".bridge-tmp-",
+                                suffix=".part")
+     try:
+-        with os.fdopen(fd, "w", encoding="utf-8") as f:
++        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+             f.write(content)
+             f.flush()
+             os.fsync(f.fileno())
+@@ -246,6 +255,9 @@
+ 
+ 
+ class Executor:
++    POLICY_GATED_ACTIONS = frozenset({"write", "edit", "patch", "mkdir", "delete",
++                                      "restore", "move", "copy", "shell", "test"})
++
+     def __init__(self, workspace: Path, shell_timeout_s: int = 60,
+                  max_output_chars: int = 8000, shell_profile: str = "dev",
+                  cache: Any | None = None, session_id: str = "",
+@@ -277,6 +289,7 @@
+         self.journal: list[dict[str, Any]] = []  # mutation evidence for diff/rollback
+         self.context: dict[str, Any] = {}  # set by bridge (capabilities/status)
+         self.completed: dict[str, dict[str, Any]] = {}  # action_id -> result
++        self.execution_observer = None  # optional trusted event sink, never authority
+         # Per-path write serialization: concurrent same-file writers take
+         # turns (write+verify+record), so every writer's self-verification
+         # reads back its own content and the file is never torn.
+@@ -285,6 +298,13 @@
+         if setup_dirs:
+             self._ensure_bridge_dirs()
+ 
++    def _execution_event(self, name: str, **facts: Any) -> None:
++        if callable(self.execution_observer):
++            try:
++                self.execution_observer(name, facts)
++            except Exception:
++                pass  # observation must not replace the real operation/result
++
+     def _check_policy(self, action: str, resource: str, principal: Any = None) -> dict[str, Any]:
+         """Check policy for an action before execution.
+ 
+@@ -302,6 +322,12 @@
+         norm_resource = resource.replace("\\", "/")
+         if not norm_resource.startswith("workspace:"):
+             norm_resource = f"workspace:{ws_str}/{norm_resource}".replace("\\", "/")
++        if action in ("shell", "test"):
++            from aether_policy_bridge import command_policy_resource
++            norm_resource = command_policy_resource(ws_str, resource)
++            if not norm_resource:
++                return {"allowed": False, "decision": "deny",
++                        "reason": "refused: ambiguous command resource"}
+         # Shared canonical mapping (same as bridge gate).
+         cap = action_to_capability(action)
+         capability = f"{cap.service}:{cap.action}"
+@@ -499,18 +525,24 @@
+             except OSError as e:
+                 return {"ok": False, "error": f"EXECUTION_ERROR: write failed: {e}"}
+             try:
+-                actual = target.read_text(encoding="utf-8")
++                # newline="" keeps readback byte-exact (no CRLF/LF translation)
++                # while still flowing through Path.read_text so callers can mock
++                # readback content to prove a mismatch is a verification failure.
++                actual = target.read_text(encoding="utf-8", newline="")
+             except OSError as e:
+-                return {"ok": False, "error": f"EXECUTION_ERROR: verify failed: {e}"}
++                return {"ok": False, "error": f"EXECUTION_ERROR: verify failed: {e}",
++                        "executed": True, "effect_verified": False}
+             if actual != content:
+                 self._record({"action": "write", "action_id": action_id, "path": rel,
+                               "ok": False, "verification": "content-mismatch"})
+                 return {"ok": False, "error": "VERIFICATION_FAILED: content mismatch after write",
+-                        "kind": "VERIFICATION_FAILED", "verified": False}
++                        "kind": "VERIFICATION_FAILED", "verified": False,
++                        "executed": True, "effect_verified": False}
+             self._cache_invalidate(path)
+             self._record({"action": "write", "action_id": action_id, "path": rel,
+-                          "existed": existed, "backup": original, "bytes": len(content)})
+-        return {"ok": True, "path": rel, "bytes": target.stat().st_size, "verified": True}
++                          "existed": existed, "backup": original, "bytes": len(content.encode("utf-8"))})
++        return {"ok": True, "path": rel, "bytes": target.stat().st_size,
++                "verified": True, "executed": True, "effect_verified": True}
+ 
+     def _write_lock_for(self, target: Path) -> threading.Lock:
+         """Return (creating if needed) the serialization lock for a path."""
+@@ -1026,25 +1058,35 @@
+             return self._do_shell_owner(command)
+         denied = self._shell_allowed(command)
+         if denied and not (approval_override and "blocked executable" in denied):
+-            return {"ok": False, "error": denied, "exit_code": None}
++            return {"ok": False, "error": denied, "exit_code": None, "command_launched": False, "executed": False}
+         if denied and approval_override and "blocked executable" not in denied:
+-            return {"ok": False, "error": denied, "exit_code": None}
++            return {"ok": False, "error": denied, "exit_code": None, "command_launched": False, "executed": False}
+         try:
+             parts = shlex.split(command, posix=False)
+         except ValueError as e:
+-            return {"ok": False, "error": f"unparseable command: {e}", "exit_code": None}
++            return {"ok": False, "error": f"unparseable command: {e}", "exit_code": None, "command_launched": False, "executed": False}
+         try:
+-            proc = subprocess.run(parts, cwd=str(self.workspace), capture_output=True,
+-                                  text=True, timeout=self.shell_timeout_s, shell=False)
+-        except FileNotFoundError:
+-            return {"ok": False, "error": f"executable not found: {parts[0]!r}", "exit_code": None}
++            proc = subprocess.Popen(parts, cwd=str(self.workspace),
++                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++                                    text=True, shell=False)
++        except (OSError, ValueError) as e:
++            return {"ok": False, "error": f"launch failed: {type(e).__name__}",
++                    "exit_code": None, "command_launched": False, "executed": False}
++        self._execution_event("command.launched", pid=proc.pid)
++        try:
++            out, err = proc.communicate(timeout=self.shell_timeout_s)
+         except subprocess.TimeoutExpired:
+-            return {"ok": False, "error": "TIMEOUT: shell timeout", "exit_code": None}
+-        except OSError as e:
+-            return {"ok": False, "error": f"shell failed: {e}", "exit_code": None}
++            try:
++                proc.kill()
++            except OSError:
++                pass
++            proc.communicate(timeout=5)  # bounded reap; never claim completion
++            return {"ok": False, "error": "TIMEOUT: shell timeout", "exit_code": None,
++                    "command_launched": True, "executed": True, "pid": proc.pid}
+         return {"ok": proc.returncode == 0, "exit_code": proc.returncode,
+-                "stdout": (proc.stdout or "")[: self.max_output],
+-                "stderr": (proc.stderr or "")[: self.max_output]}
++                "stdout": (out or "")[: self.max_output],
++                "stderr": (err or "")[: self.max_output],
++                "command_launched": True, "executed": True, "pid": proc.pid}
+ 
+     def _do_shell_owner(self, command: str) -> dict[str, Any]:
+         """OWNER shell profile: arbitrary commands as the current Windows
+@@ -1053,17 +1095,18 @@
+         stopped, _ = emergency_active()
+         if stopped:
+             return {"ok": False, "error": "EMERGENCY_STOPPED: new commands refused",
+-                    "exit_code": None}
++                    "exit_code": None, "command_launched": False, "executed": False}
+         if not command.strip():
+-            return {"ok": False, "error": "empty command", "exit_code": None}
++            return {"ok": False, "error": "empty command", "exit_code": None, "command_launched": False, "executed": False}
+         t0 = time.monotonic()
+         try:
+             proc = subprocess.Popen(
+                 command, cwd=str(self.workspace), stdout=subprocess.PIPE,
+                 stderr=subprocess.PIPE, text=True, shell=True)
+         except OSError as e:
+-            return {"ok": False, "error": f"launch failed: {e}", "exit_code": None}
++            return {"ok": False, "error": f"launch failed: {e}", "exit_code": None, "command_launched": False, "executed": False}
+         pid = proc.pid
++        self._execution_event("command.launched", pid=pid)
+         try:
+             out, err = proc.communicate(timeout=self.shell_timeout_s)
+         except subprocess.TimeoutExpired:
+@@ -1071,13 +1114,16 @@
+                 proc.kill()
+             except OSError:
+                 pass
++            proc.communicate(timeout=5)
+             return {"ok": False, "error": "TIMEOUT: shell timeout",
+-                    "exit_code": None, "pid": pid}
++                    "exit_code": None, "pid": pid,
++                    "command_launched": True, "executed": True}
+         res = {"ok": proc.returncode == 0, "command": command,
+                "cwd": str(self.workspace), "exit_code": proc.returncode,
+                "stdout": (out or "")[: self.max_output],
+                "stderr": (err or "")[: self.max_output],
+-               "duration_s": round(time.monotonic() - t0, 3), "pid": pid}
++               "duration_s": round(time.monotonic() - t0, 3), "pid": pid,
++               "command_launched": True, "executed": True}
+         self._audit("shell", {"command": command, "exit_code": proc.returncode,
+                               "pid": pid})
+         return res
+@@ -1091,6 +1137,9 @@
+                "duration_s": dur, "passed": bool(r.get("ok")), "ok": bool(r.get("ok"))}
+         if not r.get("ok") and r.get("error"):
+             out["error"] = r["error"]
++        for key in ("executed", "command_launched", "pid", "kind"):
++            if key in r:
++                out[key] = r[key]
+         return out
+ 
+     # -- effect assertions ----------------------------------------------------
+@@ -1192,9 +1241,16 @@
+                                  "path": (claim or {}).get("path", ""), "reason": reason})
+                     return {"ok": False, "executed": False,
+                             "kind": "STALE_IDEMPOTENCY_RECORD",
++                            "dispatch_requested": True, "authorization_granted": None,
++                            "execution_started": False, "command_launched": False,
++                            "effect_verified": False,
+                             "action_id": action_id,
+                             "error": ("recorded completion cannot be confirmed against the "
+                                       f"workspace: {reason}")}
++                prior["recorded_executed"] = prior.get("executed")
++                prior.update(dispatch_requested=True, authorization_granted=None,
++                             execution_started=False, command_launched=False,
++                             executed=False, replayed=True)
+                 prior["dedup"] = True
+                 prior["effect_verified"] = True
+                 prior["note"] = ("duplicate action_id: recorded result returned, not "
+@@ -1204,6 +1260,16 @@
+             res = self._dispatch_inner(action, approval_override, action_id)
+         finally:
+             self._active_principal = None
++        # Unknown legacy failure evidence stays unknown, never assumed executed.
++        from protocol import ACTIONS
++        act = action.get("action", "")
++        res.setdefault("dispatch_requested", True)
++        res.setdefault("authorization_granted", True if act in self.POLICY_GATED_ACTIONS else None)
++        res.setdefault("execution_started", act in ACTIONS and act != "finish")
++        res.setdefault("command_launched", False)
++        res.setdefault("executed", (res["command_launched"] if act in ("shell", "test")
++                                   else True if res.get("ok") is True else None))
++        res.setdefault("effect_verified", res.get("verified") is True)
+         if action_id and action.get("action") in _MUT:
+             stored = dict(res)
+             stored["_action_fingerprint"] = action_fingerprint(action)
+@@ -1241,8 +1307,7 @@
+         # Policy evaluation gate for mutating actions. delete/restore are
+         # included: AUTO_SAFE/OWNER grants scope them to the workspace and
+         # the approval gate still makes the risk decision.
+-        mutating_actions = {"write", "edit", "patch", "mkdir", "delete",
+-                           "restore", "move", "copy", "shell", "test"}
++        mutating_actions = self.POLICY_GATED_ACTIONS
+         if act in mutating_actions:
+             # Determine resource path(s): every target is gated, not just the
+             # first one, so an approved move/copy cannot carry an unchecked
+@@ -1251,8 +1316,13 @@
+                 policy_eval = self._check_policy(act, resource,
+                                                  action.get("principal"))
+                 if not policy_eval.get("allowed", False):
++                    self._execution_event("authorization.refused", action_id=action_id,
++                                          action=act, kind="POLICY_DENIED")
+                     return {"ok": False, "error": policy_eval.get("reason", "Policy denied"),
+-                            "kind": "POLICY_DENIED", "executed": False}
++                            "kind": "POLICY_DENIED", "executed": False,
++                            "authorization_granted": False, "execution_started": False,
++                            "command_launched": False, "effect_verified": False}
++            self._execution_event("authorization.granted", action_id=action_id, action=act)
+             # Validated principal only (gate already rejected invalid ones):
+             # journal evidence for this mutation, cleared by dispatch().
+             from aether_policy_bridge import parse_principal as _parse_principal
+@@ -1263,6 +1333,9 @@
+                 if parsed_principal is not None else None
+             )
+ 
++        from protocol import ACTIONS
++        if act in ACTIONS and act != "finish":
++            self._execution_event("execution.started", action_id=action_id, action=act)
+         if act == "list":
+             return self.do_list(action.get("path", "."))
+         if act == "read":
+diff -uN a/net.py b/net.py
+--- a/net.py
++++ b/net.py
+@@ -32,6 +32,16 @@
+     return out
+ 
+ 
++def _elapsed_s(t0: float) -> float:
++    """Measured wall time in seconds, kept at full float precision.
++
++    Never rounded to milliseconds: a genuine sub-millisecond local request
++    must remain strictly positive timing evidence (no artificial minimum and
++    no fabricated value). Used for success and HTTP-error responses alike.
++    """
++    return time.monotonic() - t0
++
++
+ def http_get(url: str, timeout_s: int = DEFAULT_TIMEOUT_S,
+              max_bytes: int = DEFAULT_MAX_BYTES,
+              headers: dict[str, str] | None = None,
+@@ -60,7 +70,7 @@
+             truncated = remaining <= 0
+     except urllib.error.HTTPError as e:
+         return {"ok": False, "status": e.code, "url": url,
+-                "error": f"HTTP {e.code}", "duration_s": round(time.monotonic() - t0, 3)}
++                "error": f"HTTP {e.code}", "duration_s": _elapsed_s(t0)}
+     except urllib.error.URLError as e:
+         raise NetError(f"network error: {e.reason}")
+     except TimeoutError:
+@@ -70,7 +80,7 @@
+             "text": body.decode("utf-8", "replace")[:20000],
+             "_raw": body,
+             "truncated": truncated,
+-            "duration_s": round(time.monotonic() - t0, 3)}
++            "duration_s": _elapsed_s(t0)}
+ 
+ 
+ def safe_filename(url: str, content_type: str = "") -> str:
+diff -uN a/proc.py b/proc.py
+--- a/proc.py
++++ b/proc.py
+@@ -9,11 +9,22 @@
+ import shlex
+ import signal as _signal
+ import subprocess
++import threading
+ import time
++from collections import OrderedDict
+ from pathlib import Path
+ from typing import Any
+ 
++# POSIX child registry: only processes this module actually spawned are
++# tracked, so reaping/signalling can never touch an unrelated process or a
++# PID that was recycled after our child exited. Windows keeps its existing
++# tasklist/taskkill behaviour.
++_CHILDREN: dict[int, subprocess.Popen] = {}
++_REAPED: "OrderedDict[int, int | None]" = OrderedDict()
++_REAPED_MAX = 1024
++_PROC_LOCK = threading.Lock()
+ 
++
+ class ProcError(Exception):
+     pass
+ 
+@@ -68,6 +79,86 @@
+             "pid": None}
+ 
+ 
++def _remember_reaped(pid: int, exit_code: int | None) -> None:
++    with _PROC_LOCK:
++        _REAPED[int(pid)] = exit_code
++        _REAPED.move_to_end(int(pid))
++        while len(_REAPED) > _REAPED_MAX:
++            _REAPED.popitem(last=False)
++
++
++def _reaped_info(pid: int) -> tuple[bool, int | None]:
++    with _PROC_LOCK:
++        key = int(pid)
++        if key in _REAPED:
++            return True, _REAPED[key]
++    return False, None
++
++
++def _tracked_child(pid: int) -> subprocess.Popen | None:
++    with _PROC_LOCK:
++        return _CHILDREN.get(int(pid))
++
++
++def _untrack_child(pid: int) -> None:
++    with _PROC_LOCK:
++        _CHILDREN.pop(int(pid), None)
++
++
++def _peek_exited_unreaped(pid: int) -> bool:
++    """True when our tracked child exited but its status is unreaped.
++
++    Uses waitid(WNOWAIT) so the child stays a zombie (state
++    ``exited_unreaped``) for the caller to observe/reap; returns False on
++    platforms without that facility (the child is then reaped via Popen).
++    """
++    if not all(hasattr(os, name) for name in
++               ("waitid", "WNOWAIT", "P_PID", "WEXITED", "WNOHANG")):
++        return False
++    try:
++        info = os.waitid(os.P_PID, int(pid),
++                         os.WEXITED | os.WNOHANG | os.WNOWAIT)
++    except (ChildProcessError, OSError, ValueError):
++        return False
++    return bool(info is not None and info.si_pid == int(pid))
++
++
++def _posix_untracked_state(pid: int) -> str:
++    """State of a PID this module does not own: running / zombie / exited.
++
++    Never reaps or signals: an untracked PID has no verified identity here.
++    """
++    try:
++        os.kill(int(pid), 0)
++    except ProcessLookupError:
++        return "exited"
++    except PermissionError:
++        return "running"  # exists but not ours; do not inspect further
++    except OSError:
++        return "exited"
++    # A zombie still answers kill(pid, 0) but is no longer running. Reading
++    # state is observation only; no waitpid is performed on non-children.
++    try:
++        stat = Path(f"/proc/{int(pid)}/stat")
++        if stat.exists():
++            data = stat.read_text(encoding="utf-8", errors="replace")
++            state = data.rsplit(")", 1)[1].split()[0]
++            if state == "Z":
++                return "zombie"
++    except (OSError, IndexError):
++        pass
++    try:
++        r = subprocess.run(["ps", "-o", "stat=", "-p", str(int(pid))],
++                           capture_output=True, text=True, timeout=5,
++                           shell=False)
++        st = (r.stdout or "").strip()
++        if st.startswith("Z"):
++            return "zombie"
++    except (OSError, subprocess.TimeoutExpired):
++        pass
++    return "running"
++
++
+ def spawn(command: str, cwd: str | Path | None = None) -> dict[str, Any]:
+     """Launch a detached process, returning its real PID."""
+     try:
+@@ -76,48 +167,115 @@
+                                 stderr=subprocess.DEVNULL, shell=True)
+     except OSError as e:
+         raise ProcError(f"spawn failed: {e}")
++    if os.name != "nt":
++        # Retain the Popen handle for our own child so status/terminate/wait
++        # operate on the verified child object, never merely on a PID number.
++        with _PROC_LOCK:
++            _CHILDREN[proc.pid] = proc
+     return {"ok": True, "pid": proc.pid, "command": command}
+ 
+ 
+ def proc_status(pid: int) -> dict[str, Any]:
++    pid = int(pid)
+     if os.name == "nt":
+         try:
+-            p = subprocess.run(["tasklist", "/FI", f"PID eq {int(pid)}",
++            p = subprocess.run(["tasklist", "/FI", f"PID eq {pid}",
+                                 "/FO", "CSV", "/NH"],
+                                capture_output=True, text=True, timeout=15,
+                                shell=False)
+             alive = str(pid) in p.stdout
+         except (OSError, subprocess.TimeoutExpired):
+             alive = False
+-        return {"ok": True, "pid": int(pid), "alive": alive}
+-    try:
+-        os.kill(int(pid), 0)
+-        return {"ok": True, "pid": int(pid), "alive": True}
+-    except (OSError, ProcessLookupError):
+-        return {"ok": True, "pid": int(pid), "alive": False}
++        return {"ok": True, "pid": pid, "alive": alive}
++    child = _tracked_child(pid)
++    if child is not None:
++        # Our own child: distinguish running, exited-unreaped and exited.
++        if _peek_exited_unreaped(pid):
++            return {"ok": True, "pid": pid, "alive": False,
++                    "state": "exited_unreaped", "tracked": True}
++        rc = child.poll()  # reaps our own child if it has exited
++        if rc is None:
++            return {"ok": True, "pid": pid, "alive": True,
++                    "state": "running", "tracked": True}
++        _untrack_child(pid)
++        _remember_reaped(pid, rc)
++        return {"ok": True, "pid": pid, "alive": False,
++                "state": "exited", "exit_code": rc, "tracked": True}
++    known, code = _reaped_info(pid)
++    if known:
++        return {"ok": True, "pid": pid, "alive": False,
++                "state": "exited", "exit_code": code, "tracked": True}
++    state = _posix_untracked_state(pid)
++    return {"ok": True, "pid": pid, "alive": state == "running",
++            "state": state}
+ 
+ 
+ def terminate(pid: int) -> dict[str, Any]:
+-    """Terminate an owner-authorized process. OS permissions still apply."""
++    """Terminate an owner-authorized process. OS permissions still apply.
++
++    For a child this runtime spawned on POSIX the retained Popen handle is
++    used (signal via handle + bounded wait + reap), so a reused PID can never
++    be signalled. Untracked PIDs keep the original owner-mode behaviour.
++    """
++    pid = int(pid)
+     try:
+         if os.name == "nt":
+-            p = subprocess.run(["taskkill", "/PID", str(int(pid)), "/T", "/F"],
++            p = subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                                capture_output=True, text=True, timeout=20,
+                                shell=False)
+-            return {"ok": p.returncode == 0, "pid": int(pid),
++            return {"ok": p.returncode == 0, "pid": pid,
+                     "output": (p.stdout or p.stderr or "")[:1000]}
+-        os.kill(int(pid), _signal.SIGTERM)
+-        return {"ok": True, "pid": int(pid)}
++        child = _tracked_child(pid)
++        if child is not None:
++            if _peek_exited_unreaped(pid):
++                rc = child.poll()
++                _untrack_child(pid)
++                _remember_reaped(pid, rc)
++                return {"ok": True, "pid": pid, "state": "exited",
++                        "exit_code": rc, "tracked": True}
++            if child.poll() is None:
++                child.terminate()  # SIGTERM through the handle we own
++                try:
++                    child.wait(timeout=5)
++                except subprocess.TimeoutExpired:
++                    child.kill()
++                    try:
++                        child.wait(timeout=5)
++                    except subprocess.TimeoutExpired:
++                        return {"ok": False, "pid": pid,
++                                "error": "terminate failed: child did not exit"}
++            rc = child.poll()
++            _untrack_child(pid)
++            _remember_reaped(pid, rc)
++            return {"ok": True, "pid": pid, "state": "terminated",
++                    "exit_code": rc, "tracked": True}
++        os.kill(pid, _signal.SIGTERM)
++        return {"ok": True, "pid": pid, "state": "signalled"}
+     except (OSError, ProcessLookupError) as e:
+         return {"ok": False, "error": f"terminate failed: {e}"}
+ 
+ 
+ def wait_for(pid: int, timeout_s: int = 60) -> dict[str, Any]:
++    pid = int(pid)
+     t0 = time.monotonic()
+     while time.monotonic() - t0 < timeout_s:
+-        if not proc_status(pid).get("alive"):
+-            return {"ok": True, "pid": int(pid), "exited": True,
++        status = proc_status(pid)
++        if not status.get("alive"):
++            state = status.get("state")
++            exit_code = status.get("exit_code")
++            child = _tracked_child(pid)
++            if child is not None:
++                # Reap the child we spawned so no zombie is left behind.
++                rc = child.poll()
++                if rc is None:
++                    time.sleep(0.1)
++                    continue
++                _untrack_child(pid)
++                _remember_reaped(pid, rc)
++                state, exit_code = "exited", rc
++            return {"ok": True, "pid": pid, "exited": True,
++                    "state": state, "exit_code": exit_code,
+                     "duration_s": round(time.monotonic() - t0, 3)}
+-        time.sleep(1)
+-    return {"ok": False, "pid": int(pid), "exited": False,
++        time.sleep(0.1)
++    return {"ok": False, "pid": pid, "exited": False,
+             "error": "TIMEOUT waiting for process"}
+diff -uN a/progress.py b/progress.py
+--- a/progress.py
++++ b/progress.py
+@@ -25,11 +25,35 @@
+         return "missing"
+ 
+ 
++def _error_location_basename(path: str) -> str:
++    """Filename component of a path in error text, on any host OS.
++
++    Both ``/`` and ``\\`` are treated as separators regardless of the host
++    platform, so Windows paths embedded in logs normalise identically on
++    Linux/macOS/Windows. Windows drive prefixes (``C:``) and UNC prefixes
++    (``\\\\server\\share``) are directory information and are removed; only the
++    final filename component is returned. Traversal-only or separator-only
++    inputs yield an empty location rather than leaking a directory name.
++    """
++    raw = (path or "").strip()
++    if not raw or raw.endswith(("/", "\\")):
++        return ""
++    norm = raw.replace("\\", "/")
++    if len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha():
++        norm = norm[2:]  # Windows drive prefix (C:...)
++    name = norm.rsplit("/", 1)[-1]
++    if name in (".", ".."):
++        return ""
++    return name
++
++
+ def normalize_error(text: str) -> str:
+     """Reduce an error to a stable signature.
+ 
+     Generalized: numeric instance data, absolute paths, line numbers.
+     Preserved (structurally meaningful): error type, filename, exit code.
++    Path separators are normalised independently of the host OS so a
++    Windows error observed on POSIX yields the same signature as on Windows.
+     """
+     t = text or ""
+     m = re.search(r"(\w*(Error|Exception|Failure|error))\s*:?\s*([^\n]{0,120})", t)
+@@ -37,7 +61,8 @@
+     detail = re.sub(r"\d+", "N", m.group(3).strip() if m else t[:120])
+     detail = re.sub(r"[A-Za-z]:[\\/][\w\-\\.\\/ ]+", "<path>", detail)
+     m2 = re.search(r'File "([^"]+)"', t)
+-    loc = Path(m2.group(1)).name if m2 else ""
++    loc = _error_location_basename(m2.group(1)) if m2 else ""
++
+     m3 = re.search(r"exit[_\s]*code\s*[:=]?\s*(\d+)", t, re.I)
+     code = m3.group(1) if m3 else ""
+     sig = f"{etype}: {detail}"
+diff -uN a/runtime.py b/runtime.py
+--- a/runtime.py
++++ b/runtime.py
+@@ -326,7 +326,8 @@
+                 if h.get("executed"):
+                     self.metrics["executed"] += 1
+                 elif h.get("kind") in ("APPROVAL_DENIED", "VALIDATION_ERROR",
+-                                       "MODEL_OUTPUT_ERROR"):
++                                       "MODEL_OUTPUT_ERROR", "POLICY_DENIED",
++                                       "SANDBOX_VIOLATION", "EXECUTION_POLICY_VIOLATION"):
+                     self.metrics["blocked"] += 1
+                 self.metrics["actions"] += 1
+             self.runtime.metrics["tasks_completed"] += 1
+@@ -505,7 +506,9 @@
+         if decision not in (DECIDE_APPROVE_ONCE, DECIDE_APPROVE_SESSION, DECIDE_DENY):
+             raise ValueError(f"bad decision: {decision!r}")
+         with self.lock:
+-            evt = self.pending_approvals.get(approval_id)
++            # Consume atomically before waking the worker. A resolved event
++            # must not remain listable/re-resolvable while the worker drains.
++            evt = self.pending_approvals.pop(approval_id, None)
+             if not evt:
+                 raise KeyError(f"unknown approval: {approval_id}")
+             evt["decision"] = decision
+diff -uN a/sysinfo.py b/sysinfo.py
+--- a/sysinfo.py
++++ b/sysinfo.py
+@@ -60,12 +60,21 @@
+         tls = True
+     except ImportError:
+         tls = False
++    # Roots the owner-mode runtime can reach. Windows keeps the existing
++    # drive/home entries (str(Path) e.g. "C:\\"); POSIX has no drive letters,
++    # so report the mount root anchor ("/") rather than an empty list or a
++    # user home path. Deduplicated; no devices are fabricated.
++    drives: list[str] = []
++    for d in machine_roots():
++        label = str(d) if d.drive else (d.anchor or str(d))
++        if label and label not in drives:
++            drives.append(label)
+     return {
+         "windows": platform.platform(),
+         "admin": admin_state(),
+         "cpu": platform.machine() or os.cpu_count(),
+         "ram_mb": ram_mb,
+-        "drives": [str(d) for d in machine_roots() if d.drive],
++        "drives": drives,
+         "tools": tools,
+         "browsers": browsers,
+         "tls": tls,
+diff -uN a/tests/test_actions_intake_mutations.py b/tests/test_actions_intake_mutations.py
+--- a/tests/test_actions_intake_mutations.py
++++ b/tests/test_actions_intake_mutations.py
+@@ -5,13 +5,23 @@
+ tests are run there, and the copy is discarded. Repo files are never modified.
+ Only tests/test_actions_intake.py runs per mutation (fast); the full suite is
+ the commit gate, not the mutation gate.
++
++M1F: each mutation requires exactly one source-anchor match, must change the
++target and leave it syntactically valid, and counts as caught only when the
++inner pytest run exits 1 and each expected security test appears among the
++FAILED node ids (never a green suite, runner/collection error, or skip).
++Per-mutation evidence is written when M1F_MUTATION_EVIDENCE is set.
+ """
+ from __future__ import annotations
+ 
++import json
++import os
++import re
+ import shutil
+ import subprocess
+ import sys
+ import tempfile
++import time
+ import unittest
+ from pathlib import Path
+ 
+@@ -252,11 +262,47 @@
+      "            self.dir.mkdir(parents=True, exist_ok=True)",
+      "        if True:  # MUTATED: no lock, no merge\n"
+      "            self.dir.mkdir(parents=True, exist_ok=True)",
+-     ["test_concurrent_snapshots_keep_every_file",
+-      "test_every_surviving_backup_is_actually_restorable"]),
++     ["test_stale_cross_process_snapshots_merge_deterministically"]),
+ ]
+ 
+ 
++FAILED_NODE_RE = re.compile(r"^FAILED\s+(\S+::\S+)", re.MULTILINE)
++
++
++def _failed_node_ids(output: str) -> list[str]:
++    return sorted(set(FAILED_NODE_RE.findall(output)))
++
++
++def _unexpected_errors_or_skips(output: str) -> list[str]:
++    """Runner/collection errors and skipped tests, for the per-mutation record."""
++    found: list[str] = []
++    for raw in output.splitlines():
++        line = raw.strip()
++        if "ERROR collecting" in line or re.match(r"^ERROR\s+\S+::", line):
++            found.append(line[:200])
++        elif re.match(r"^SKIPPED\s+", line):
++            found.append(line[:200])
++    lines = [ln.strip() for ln in output.splitlines() if ln.strip()]
++    if lines:
++        tail = lines[-1]
++        if re.search(r"\b\d+ errors?\b", tail) or re.search(r"\b\d+ skipped\b", tail):
++            found.append(tail[:200])
++    return found
++
++
++def _write_evidence(path_str: str, records: list[dict]) -> None:
++    path = Path(path_str)
++    try:
++        path.parent.mkdir(parents=True, exist_ok=True)
++        payload = {"kind": "M1F-actions-intake-mutations",
++                   "python": sys.version.split()[0],
++                   "repo": str(REPO), "targets": TARGETS,
++                   "records": records}
++        path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
++    except OSError:
++        pass
++
++
+ class MutationSensitivity(unittest.TestCase):
+     maxDiff = None
+ 
+@@ -268,28 +314,91 @@
+ 
+     def test_every_mutation_is_caught(self):
+         failures: list[str] = []
+-        for label, rel, old, new, expect in MUTATIONS:
++        records: list[dict] = []
++        evidence_path = os.environ.get("M1F_MUTATION_EVIDENCE", "")
++        mutation_filter = os.environ.get("M1F_MUTATION_FILTER", "")
++        selected = [m for m in MUTATIONS if not mutation_filter or m[0] == mutation_filter]
++        if mutation_filter and not selected:
++            self.fail(f"unknown M1F_MUTATION_FILTER: {mutation_filter!r}")
++        for label, rel, old, new, expect in selected:
+             with self.subTest(mutation=label):
++                started = time.monotonic()
++                record = {"mutation": label, "target": rel,
++                          "anchor_match_count": 0, "applied": False,
++                          "compiled": False, "targeted_tests": list(expect),
++                          "failed_tests": [], "detected": False,
++                          "missing_expected_tests": list(expect),
++                          "returncode": None, "summary": "",
++                          "unexpected_errors_or_skips": [],
++                          "duration_s": None, "workdir": ""}
++                records.append(record)
+                 scratch = Path(tempfile.mkdtemp(prefix="mut_"))
++                record["workdir"] = str(scratch)
+                 try:
+                     repo = scratch / "repo"
+                     shutil.copytree(REPO, repo, ignore=SKIP_DIRS)
+                     target = repo / rel
+                     text = target.read_text(encoding="utf-8")
+-                    self.assertIn(old, text, f"mutation anchor missing: {label}")
+-                    target.write_text(text.replace(old, new, 1),
+-                                      encoding="utf-8")
++                    count = text.count(old)
++                    record["anchor_match_count"] = count
++                    if count != 1:
++                        msg = (f"{label}: mutation anchor must match exactly once "
++                               f"(got {count}) in {rel}")
++                        failures.append(msg)
++                        self.fail(msg)
++                    mutated = text.replace(old, new, 1)
++                    record["applied"] = mutated != text
++                    if not record["applied"]:
++                        msg = f"{label}: mutation did not change {rel}"
++                        failures.append(msg)
++                        self.fail(msg)
++                    try:
++                        compile(mutated, str(target), "exec")
++                        record["compiled"] = True
++                    except SyntaxError as exc:
++                        msg = f"{label}: mutated source is not valid Python: {exc}"
++                        failures.append(msg)
++                        self.fail(msg)
++                    target.write_text(mutated, encoding="utf-8")
+                     proc = self._run(repo)
+                     out = proc.stdout + proc.stderr
++                    record["returncode"] = proc.returncode
++                    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
++                    record["summary"] = lines[-1] if lines else ""
++                    failed_nodes = _failed_node_ids(out)
++                    record["failed_tests"] = failed_nodes
++                    record["missing_expected_tests"] = [
++                        name for name in expect
++                        if not any(node.rsplit("::", 1)[-1] == name
++                                   for node in failed_nodes)]
++                    record["detected"] = not record["missing_expected_tests"]
++                    record["unexpected_errors_or_skips"] = (
++                        _unexpected_errors_or_skips(out))
+                     if proc.returncode == 0:
+-                        failures.append(f"{label}: SUITE STILL GREEN")
+-                        continue
+-                    for name in expect:
+-                        if name not in out:
+-                            failures.append(
+-                                f"{label}: failed, but {name} was not the "
+-                                f"failing test")
++                        msg = f"{label}: SUITE STILL GREEN"
++                        failures.append(msg)
++                        self.fail(msg)
++                    if proc.returncode != 1:
++                        msg = (f"{label}: unexpected pytest exit status "
++                               f"{proc.returncode} (runner/collection error, not a "
++                               f"targeted security-test failure)")
++                        failures.append(msg)
++                        self.fail(msg)
++                    if any("error" in item for item in
++                           record["unexpected_errors_or_skips"]):
++                        msg = (f"{label}: runner reported errors: "
++                               f"{record['unexpected_errors_or_skips']}")
++                        failures.append(msg)
++                        self.fail(msg)
++                    if record["missing_expected_tests"]:
++                        msg = (f"{label}: failed, but expected test(s) did not "
++                               f"fail: {record['missing_expected_tests']}")
++                        failures.append(msg)
++                        self.fail(msg)
+                 finally:
++                    record["duration_s"] = round(time.monotonic() - started, 3)
++                    if evidence_path:
++                        _write_evidence(evidence_path, records)
+                     shutil.rmtree(scratch, ignore_errors=True)
+         self.assertEqual(failures, [], "mutation proof incomplete:\n" +
+                          "\n".join(failures))
+diff -uN a/tests/test_app_registry.py b/tests/test_app_registry.py
+--- a/tests/test_app_registry.py
++++ b/tests/test_app_registry.py
+@@ -6,6 +6,8 @@
+ """
+ from __future__ import annotations
+ 
++import os
++import sys
+ import tempfile
+ import unittest
+ from pathlib import Path
+@@ -73,12 +75,20 @@
+ 
+     def test_records_store_placeholders_not_personal_paths(self):
+         from app_registry import expand_record_paths
+-        import os
+         kicad = self.reg.get("kicad")
+         self.assertNotIn("C:/Users", kicad.executable + kicad.install_path)
+         expanded = expand_record_paths(kicad)
+-        self.assertNotIn("%LOCALAPPDATA%", expanded.executable)
+-        self.assertTrue(os.path.isabs(expanded.executable))
++        # The workstation seed is a measured Windows machine
++        # (docs/REPRODUCIBLE_SETUP.md) and uses %LOCALAPPDATA%, which
++        # os.path.expandvars only expands on Windows. Assert the honest
++        # behaviour on each platform instead of pretending a Windows
++        # placeholder resolves on POSIX (M1H R1).
++        if sys.platform == "win32":
++            self.assertNotIn("%LOCALAPPDATA%", expanded.executable)
++            self.assertTrue(os.path.isabs(expanded.executable))
++        else:
++            self.assertIn("%LOCALAPPDATA%", expanded.executable)
++            self.assertFalse(os.path.isabs(expanded.executable))
+ 
+     def test_seed_round_trips_through_disk(self):
+         with tempfile.TemporaryDirectory(prefix="appreg_") as tmp:
+diff -uN a/tests/test_approved_grant_mutations.py b/tests/test_approved_grant_mutations.py
+--- a/tests/test_approved_grant_mutations.py
++++ b/tests/test_approved_grant_mutations.py
+@@ -3,13 +3,24 @@
+ A green test proves nothing unless breaking the mechanism turns it red.
+ Each mutation below is applied to a scratch copy of the repo, the target
+ test is run, and the copy is discarded. Repo files are never modified.
++
++M1E: mutation #4 ("approval grant is never revoked (standing capability)")
++follows the M1C correction that moved the revocation loop into a ``finally:``
++block (indentation change only); the mutation still disables grant revocation.
++Each mutation requires exactly one source-anchor match, the mutated source
++must compile, and it counts as caught only when the targeted security test(s)
++fail with a test-failure exit status (not a runner/collection error).
+ """
+ from __future__ import annotations
+ 
++import json
++import os
++import re
+ import shutil
+ import subprocess
+ import sys
+ import tempfile
++import time
+ import unittest
+ from pathlib import Path
+ 
+@@ -54,12 +65,12 @@
+      ["test_workspace_escape_is_never_granted"]),
+     ("approval grant is never revoked (standing capability)",
+      "bridge.py",
+-     "for res_ref in _issued:\n"
+-     "            revoke_approved_action_grant(session.session_id, ws_str, act_name,\n"
+-     "                                         res_ref)",
+-     "for res_ref in []:\n"
+-     "            revoke_approved_action_grant(session.session_id, ws_str, act_name,\n"
+-     "                                         res_ref)",
++     "            for res_ref in _issued:\n"
++     "                revoke_approved_action_grant(session.session_id, ws_str, act_name,\n"
++     "                                             res_ref)",
++     "            for res_ref in []:\n"
++     "                revoke_approved_action_grant(session.session_id, ws_str, act_name,\n"
++     "                                             res_ref)",
+      ["test_approval_does_not_leave_a_standing_grant"]),
+     ("executor stops gating the second resource of move/copy",
+      "executor.py",
+@@ -96,7 +107,43 @@
+      ["test_deny_is_enforced_and_reported_as_no_effect"]),
+ ]
+ 
++FAILED_NODE_RE = re.compile(r"^FAILED\s+(\S+::\S+)", re.MULTILINE)
+ 
++
++def _failed_node_ids(output: str) -> list[str]:
++    return sorted(set(FAILED_NODE_RE.findall(output)))
++
++
++def _unexpected_errors_or_skips(output: str) -> list[str]:
++    """Runner/collection errors and skipped tests, for the per-mutation record."""
++    found: list[str] = []
++    for raw in output.splitlines():
++        line = raw.strip()
++        if "ERROR collecting" in line or re.match(r"^ERROR\s+\S+::", line):
++            found.append(line[:200])
++        elif re.match(r"^SKIPPED\s+", line):
++            found.append(line[:200])
++    lines = [ln.strip() for ln in output.splitlines() if ln.strip()]
++    if lines:
++        tail = lines[-1]
++        if re.search(r"\b\d+ errors?\b", tail) or re.search(r"\b\d+ skipped\b", tail):
++            found.append(tail[:200])
++    return found
++
++
++def _write_evidence(path_str: str, records: list[dict]) -> None:
++    path = Path(path_str)
++    try:
++        path.parent.mkdir(parents=True, exist_ok=True)
++        payload = {"kind": "M1E-approved-grant-mutations",
++                   "python": sys.version.split()[0],
++                   "repo": str(REPO), "targets": TARGETS,
++                   "records": records}
++        path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
++    except OSError:
++        pass
++
++
+ class MutationSensitivity(unittest.TestCase):
+     maxDiff = None
+ 
+@@ -110,28 +157,87 @@
+ 
+     def test_every_mutation_is_caught(self):
+         failures: list[str] = []
++        records: list[dict] = []
++        evidence_path = os.environ.get("M1E_MUTATION_EVIDENCE", "")
+         for label, rel, old, new, expect in MUTATIONS:
+             with self.subTest(mutation=label):
++                started = time.monotonic()
++                record = {"mutation": label, "target": rel,
++                          "anchor_match_count": 0, "applied": False,
++                          "compiled": False, "targeted_tests": list(expect),
++                          "failed_tests": [], "detected": False,
++                          "missing_expected_tests": list(expect),
++                          "returncode": None, "summary": "",
++                          "unexpected_errors_or_skips": [],
++                          "duration_s": None, "workdir": ""}
++                records.append(record)
+                 scratch = Path(tempfile.mkdtemp(prefix="mut_"))
++                record["workdir"] = str(scratch)
+                 try:
+                     repo = scratch / "repo"
+                     shutil.copytree(REPO, repo, ignore=SKIP_DIRS)
+                     target = repo / rel
+                     text = target.read_text(encoding="utf-8")
+-                    self.assertIn(old, text, f"mutation anchor missing: {label}")
+-                    target.write_text(text.replace(old, new, 1),
+-                                      encoding="utf-8")
++                    count = text.count(old)
++                    record["anchor_match_count"] = count
++                    if count != 1:
++                        msg = (f"{label}: mutation anchor must match exactly once "
++                               f"(got {count}) in {rel}")
++                        failures.append(msg)
++                        self.fail(msg)
++                    mutated = text.replace(old, new, 1)
++                    record["applied"] = mutated != text
++                    if not record["applied"]:
++                        msg = f"{label}: mutation did not change {rel}"
++                        failures.append(msg)
++                        self.fail(msg)
++                    try:
++                        compile(mutated, str(target), "exec")
++                        record["compiled"] = True
++                    except SyntaxError as exc:
++                        msg = f"{label}: mutated source is not valid Python: {exc}"
++                        failures.append(msg)
++                        self.fail(msg)
++                    target.write_text(mutated, encoding="utf-8")
+                     proc = self._run(repo)
+                     out = proc.stdout + proc.stderr
++                    record["returncode"] = proc.returncode
++                    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
++                    record["summary"] = lines[-1] if lines else ""
++                    failed_nodes = _failed_node_ids(out)
++                    record["failed_tests"] = failed_nodes
++                    record["missing_expected_tests"] = [
++                        name for name in expect
++                        if not any(node.rsplit("::", 1)[-1] == name
++                                   for node in failed_nodes)]
++                    record["detected"] = not record["missing_expected_tests"]
++                    record["unexpected_errors_or_skips"] = (
++                        _unexpected_errors_or_skips(out))
+                     if proc.returncode == 0:
+-                        failures.append(f"{label}: SUITE STILL GREEN")
+-                        continue
+-                    for name in expect:
+-                        if name not in out:
+-                            failures.append(
+-                                f"{label}: failed, but {name} was not the "
+-                                f"failing test")
++                        msg = f"{label}: SUITE STILL GREEN"
++                        failures.append(msg)
++                        self.fail(msg)
++                    if proc.returncode != 1:
++                        msg = (f"{label}: unexpected pytest exit status "
++                               f"{proc.returncode} (runner/collection error, not a "
++                               f"targeted security-test failure)")
++                        failures.append(msg)
++                        self.fail(msg)
++                    if any("error" in item for item in
++                           record["unexpected_errors_or_skips"]):
++                        msg = (f"{label}: runner reported errors: "
++                               f"{record['unexpected_errors_or_skips']}")
++                        failures.append(msg)
++                        self.fail(msg)
++                    if record["missing_expected_tests"]:
++                        msg = (f"{label}: failed, but expected test(s) did not "
++                               f"fail: {record['missing_expected_tests']}")
++                        failures.append(msg)
++                        self.fail(msg)
+                 finally:
++                    record["duration_s"] = round(time.monotonic() - started, 3)
++                    if evidence_path:
++                        _write_evidence(evidence_path, records)
+                     shutil.rmtree(scratch, ignore_errors=True)
+         self.assertEqual(failures, [], "mutation proof incomplete:\n" +
+                          "\n".join(failures))
+diff -uN a/tests/test_cross_process_state.py b/tests/test_cross_process_state.py
+--- a/tests/test_cross_process_state.py
++++ b/tests/test_cross_process_state.py
+@@ -45,6 +45,35 @@
+     mgr.snapshot(f"{name}.txt", True, payload)
+ 
+ 
++class _SynchronizedCheckpointManager(CheckpointManager):
++    """Pause after snapshot loaded its manifest, immediately before saving.
++
++    The synchronization is outside the implementation under test: once the
++    parent releases ``proceed``, the real ``CheckpointManager._save`` performs
++    its cross-process lock, re-read, merge and atomic commit.
++    """
++
++    def __init__(self, workspace: Path, label: str, ready, proceed, finished):
++        super().__init__(workspace, label)
++        self._ready = ready
++        self._proceed = proceed
++        self._finished = finished
++
++    def _save(self, man):
++        self._ready.set()
++        if not self._proceed.wait(timeout=30):
++            raise TimeoutError("parent did not release synchronized checkpoint save")
++        super()._save(man)
++        self._finished.set()
++
++
++def _synchronized_snapshot(ws: str, name: str, ready, proceed, finished) -> None:
++    """Load a stale manifest, then save only when explicitly released."""
++    mgr = _SynchronizedCheckpointManager(
++        Path(ws), "shared", ready, proceed, finished)
++    mgr.snapshot(f"{name}.txt", True, (name + "-original").encode())
++
++
+ class TestCrossProcessIdempotencyStore(unittest.TestCase):
+     def setUp(self):
+         self.tmp = Path(tempfile.mkdtemp(prefix="xproc_"))
+@@ -94,6 +123,51 @@
+ 
+     def tearDown(self):
+         shutil.rmtree(self.tmp, ignore_errors=True)
++
++    def test_stale_cross_process_snapshots_merge_deterministically(self):
++        # Both real child processes load the same absent manifest before either
++        # may save. The first is then allowed to commit completely before the
++        # second. Correct _save re-reads under its OS lock and merges the first
++        # record; the overwrite mutation deterministically drops it.
++        ctx = mp.get_context("spawn")
++        ready = [ctx.Event(), ctx.Event()]
++        proceed = [ctx.Event(), ctx.Event()]
++        finished = [ctx.Event(), ctx.Event()]
++        names = ["first", "second"]
++        procs = [
++            ctx.Process(target=_synchronized_snapshot,
++                        args=(str(self.tmp), names[i], ready[i], proceed[i],
++                              finished[i]))
++            for i in range(2)
++        ]
++        for p in procs:
++            p.start()
++        try:
++            for event in ready:
++                self.assertTrue(event.wait(timeout=30),
++                                "child did not reach the pre-save barrier")
++            proceed[0].set()
++            self.assertTrue(finished[0].wait(timeout=30),
++                            "first child did not finish its save")
++            proceed[1].set()
++            self.assertTrue(finished[1].wait(timeout=30),
++                            "second child did not finish its save")
++            for p in procs:
++                p.join(timeout=30)
++                self.assertEqual(p.exitcode, 0, f"child exited {p.exitcode}")
++        finally:
++            for event in proceed:
++                event.set()
++            for p in procs:
++                if p.is_alive():
++                    p.terminate()
++                p.join(timeout=10)
++
++        man = json.loads(
++            (self.tmp / ".bridge" / "checkpoints" / "shared" / "manifest.json")
++            .read_text(encoding="utf-8"))
++        self.assertEqual(sorted(man.get("files", {})),
++                         ["first.txt", "second.txt"])
+ 
+     def test_concurrent_snapshots_keep_every_file(self):
+         names = ["one", "two", "three", "four"]
+diff -uN a/tests/test_m1c_policy_evidence.py b/tests/test_m1c_policy_evidence.py
+--- a/tests/test_m1c_policy_evidence.py
++++ b/tests/test_m1c_policy_evidence.py
+@@ -0,0 +1,400 @@
++"""Independent M1C regressions. Real policy, executor, filesystem and processes.
++Only the model is scripted. Explicit exception injection below tests cleanup,
++never substitutes for a successful executor effect or the unchanged IDE suite.
++"""
++from __future__ import annotations
++import hashlib
++import json
++from pathlib import Path
++import tempfile
++import time
++from types import SimpleNamespace
++import unittest
++from unittest.mock import patch
++
++import aether_policy_bridge as policy
++from actions import map_action_outcome
++from bridge import build_task_result, run_bridge
++from competence import CompetenceTracker
++from config import BridgeConfig
++from events import EventBus
++from executor import Executor
++from policy import PreApprovedApproval
++from tests.helpers import FakeProvider
++
++
++class Fixture(unittest.TestCase):
++    def setUp(self):
++        policy.reset_policy_engine()
++        self.tmp = tempfile.TemporaryDirectory(prefix='m1c_fixture_')
++        self.addCleanup(self.tmp.cleanup)
++        self.addCleanup(policy.reset_policy_engine)
++        self.ws = Path(self.tmp.name).resolve() / 'proj'
++        self.ws.mkdir()
++        self.sid = 'm1c-session-a'
++        self.ex = Executor(self.ws, session_id=self.sid, shell_timeout_s=1)
++
++    def grant(self, action, resource):
++        r = policy.issue_approved_action_grant(self.sid, str(self.ws), action, resource)
++        self.assertTrue(r['granted'], r)
++        return r
++
++    def query(self, cap, resource, sid=None, principal=None, genesis_id=''):
++        return policy.evaluate_capability_request(
++            subject=policy.workspace_subject(str(self.ws), sid or self.sid),
++            capability=cap, resource=f'workspace:{self.ws}/{resource}'.replace('\\','/'),
++            principal=principal, genesis_id=genesis_id)
++
++    def summary(self, action, result, executed=None, kind=None, journal=None):
++        session = SimpleNamespace(session_id=self.sid, task_id='m1c-task',
++            status='COMPLETED', mode='build', models={}, revision=0)
++        ex = SimpleNamespace(journal=journal or [])
++        return build_task_result(session,
++            [{'action':action, 'result':result, 'executed':executed,
++              'dispatch_attempted':True, 'kind':kind}], ex, {}, {},
++            CompetenceTracker(), 0.0, 'fixture completed', True)
++
++    def outcome(self, result):
++        session = SimpleNamespace(session_id=self.sid, pending_approvals={},
++            tasks={'m1c-task':SimpleNamespace(status='COMPLETED', result=result)})
++        return map_action_outcome(session, 'm1c-task', 'm1c-action')
++
++
++class TestM1CPolicy(Fixture):
++    def test_exact_posix_or_native_write_query_matches(self):
++        issued = self.grant('write','gate.txt')
++        self.assertEqual(issued['resource'],
++                         f'workspace:{self.ws}/gate.txt'.replace('\\','/'))
++        self.assertTrue(self.ex._check_policy('write','gate.txt')['allowed'])
++
++    def test_exact_test_command_query_matches(self):
++        self.grant('test','python probe.py')
++        self.assertTrue(self.ex._check_policy('test','python probe.py')['allowed'])
++        self.assertFalse(self.ex._check_policy('test','python other.py')['allowed'])
++
++    def test_default_deny_and_principal_is_not_authority(self):
++        for principal in (None, {'kind':'owner','id':'o'},
++                          {'kind':'genesis','id':'g'}, {'kind':'worker','id':'w'}):
++            self.assertFalse(self.query('filesystem:write','gate.txt',principal=principal)['allowed'])
++
++    def test_neighbor_and_capability_escalation_denied(self):
++        self.grant('write','gate.txt')
++        for resource in ('neighbor.txt','../proj-other/gate.txt'):
++            self.assertFalse(self.query('filesystem:write',resource)['allowed'])
++        for cap in ('filesystem:delete','shell:execute','owner:net'):
++            self.assertFalse(self.query(cap,'gate.txt')['allowed'])
++
++    def test_other_session_cannot_use_exact_grant(self):
++        self.grant('write','gate.txt')
++        self.assertFalse(self.query('filesystem:write','gate.txt',sid='m1c-session-b')['allowed'])
++        other=Executor(self.ws, session_id='m1c-session-b')
++        r=other.dispatch({'action':'write','path':'gate.txt','content':'no'})
++        self.assertEqual(r['kind'],'POLICY_DENIED')
++        self.assertFalse((self.ws/'gate.txt').exists())
++
++    def test_principal_impersonation_and_malformed_context_denied(self):
++        self.grant('write','gate.txt')
++        for principal in ({'kind':'worker','id':'genesis-known'},
++                          {'kind':'unknown','id':'w'}, {'kind':'worker','id':''},
++                          {'kind':'worker','id':'w','on_behalf_of':'w'}, 'owner'):
++            self.assertFalse(self.query('filesystem:write','gate.txt',
++                principal=principal,genesis_id='genesis-known')['allowed'])
++        # Principal context is not a new authority namespace: valid contexts
++        # do not widen a grant, but are not blanket-denied when one exists.
++        self.assertTrue(self.query('filesystem:write','gate.txt',
++            principal={'kind':'worker','id':'worker-other'},genesis_id='genesis-known')['allowed'])
++
++    def test_globs_absolute_and_escape_references_refused(self):
++        for resource in ('','../outside','../../outside','/absolute',
++                         'workspace:/absolute','C:/absolute','*.txt','x?y','[a]','{a,b}'):
++            with self.subTest(resource=resource):
++                self.assertFalse(policy.issue_approved_action_grant(
++                    self.sid,str(self.ws),'write',resource)['granted'])
++
++    def test_aliases_only_name_same_in_workspace_effect(self):
++        self.grant('write','sub/../gate.txt')
++        self.assertTrue(self.ex._check_policy('write','gate.txt')['allowed'])
++        self.assertFalse(self.ex._check_policy('write','../proj-other/gate.txt')['allowed'])
++
++    def test_command_argv_aliases_are_not_path_equivalences(self):
++        self.grant('test','python probe.py a/b')
++        self.assertTrue(self.ex._check_policy('test','python probe.py a/b')['allowed'])
++        self.assertFalse(self.ex._check_policy('test','python probe.py a\\\\b')['allowed'])
++        self.assertFalse(self.ex._check_policy('test','python probe.py a/./b')['allowed'])
++        self.assertFalse(self.ex._check_policy('test','python probe.py a/../b')['allowed'])
++
++    def test_command_prefix_does_not_authorize_lexical_escape(self):
++        policy.issue_session_workspace_grants(self.sid,str(self.ws),'AUTO_SAFE')
++        self.assertFalse(self.query('shell:execute','../proj-other/python')['allowed'])
++        self.assertFalse(self.query('shell:execute','sub/../python')['allowed'])
++
++    def test_precise_revocation_not_workspace_wide(self):
++        self.grant('write','gate.txt');self.grant('write','other.txt')
++        self.assertTrue(policy.revoke_approved_action_grant(self.sid,str(self.ws),'write','gate.txt'))
++        self.assertFalse(self.ex._check_policy('write','gate.txt')['allowed'])
++        self.assertTrue(self.ex._check_policy('write','other.txt')['allowed'])
++        self.assertFalse(policy.revoke_approved_action_grant(self.sid,str(self.ws),'write','gate.txt'))
++
++
++class TestM1CRealExecutor(Fixture):
++    def test_approved_write_actual_readback_hash_and_journal(self):
++        self.grant('write','gate.txt'); text='m1c actual effect\n'
++        r=self.ex.dispatch({'action':'write','path':'gate.txt','content':text},action_id='write-1')
++        self.assertTrue(r['ok']);self.assertTrue(r['executed']);self.assertTrue(r['effect_verified'])
++        self.assertTrue(r['authorization_granted']);self.assertTrue(r['execution_started'])
++        data=(self.ws/'gate.txt').read_bytes()
++        self.assertEqual(hashlib.sha256(data).hexdigest(),hashlib.sha256(text.encode()).hexdigest())
++        self.assertEqual(self.ex.journal[-1]['path'],'gate.txt')
++
++    def test_utf8_and_newlines_preserve_exact_requested_bytes(self):
++        for text in ('unicode \u03b1\n','crlf\r\n','carriage\rreturn'):
++            with self.subTest(text=repr(text)):
++                self.grant('write','bytes.txt')
++                r=self.ex.dispatch({'action':'write','path':'bytes.txt','content':text})
++                self.assertTrue(r['verified']);self.assertTrue(r['effect_verified'])
++                self.assertEqual((self.ws/'bytes.txt').read_bytes(),text.encode('utf-8'))
++                self.assertEqual(self.ex.journal[-1]['bytes'],len(text.encode('utf-8')))
++                policy.revoke_approved_action_grant(self.sid,str(self.ws),'write','bytes.txt')
++
++    def test_mocked_readback_mismatch_is_not_verified_success(self):
++        self.grant('write','mismatch.txt')
++        with patch.object(Path,'read_text',return_value='corrupt'):
++            r=self.ex.dispatch({'action':'write','path':'mismatch.txt','content':'expected'})
++        self.assertFalse(r['ok']);self.assertEqual(r['kind'],'VERIFICATION_FAILED')
++        self.assertIs(r['executed'],True);self.assertIs(r['effect_verified'],False)
++        self.assertIs(r['verified'],False)
++
++    def test_portable_escape_names_are_not_posix_filenames(self):
++        from executor import SandboxViolation
++        for raw in ('..\\\\outside','sub\\\\..\\\\..\\\\outside','C:/Windows/outside',
++                    'Z:relative','\\\\\\\\m1c-fixture-host\\\\share\\\\escape'):
++            with self.subTest(path=raw):
++                with self.assertRaises(SandboxViolation):self.ex.sandbox.resolve(raw)
++
++    def test_authorized_backslash_alias_resolves_to_same_file(self):
++        self.grant('write','sub/gate.txt')
++        r=self.ex.dispatch({'action':'write','path':'sub\\\\gate.txt','content':'same effect'})
++        self.assertTrue(r['ok'])
++        self.assertEqual((self.ws/'sub/gate.txt').read_bytes(),b'same effect')
++
++    def test_neighbor_refused_before_execution_and_no_journal(self):
++        self.grant('write','gate.txt'); seen=[];self.ex.execution_observer=lambda n,f:seen.append(n)
++        r=self.ex.dispatch({'action':'write','path':'neighbor.txt','content':'no'})
++        self.assertEqual(r['kind'],'POLICY_DENIED');self.assertIs(r['executed'],False)
++        self.assertIs(r['authorization_granted'],False);self.assertIs(r['execution_started'],False)
++        self.assertNotIn('execution.started',seen);self.assertEqual(self.ex.journal,[])
++        self.assertFalse((self.ws/'neighbor.txt').exists())
++
++    def test_rejected_command_never_enters_launch_method(self):
++        seen=[];self.ex.execution_observer=lambda n,f:seen.append(n)
++        # Guard is a negative assertion, never a fabricated process result.
++        with patch.object(self.ex,'do_shell',side_effect=AssertionError('must never enter shell')) as guard:
++            r=self.ex.dispatch({'action':'test','command':'python probe.py'})
++        guard.assert_not_called();self.assertEqual(r['kind'],'POLICY_DENIED')
++        self.assertIs(r['command_launched'],False);self.assertNotIn('command.launched',seen)
++
++    def command(self,name,code):
++        (self.ws/name).write_text(code,encoding='utf-8')
++        cmd='python '+name;self.grant('test',cmd)
++        return cmd,self.ex.dispatch({'action':'test','command':cmd})
++
++    def test_real_successful_test_command_and_event_order(self):
++        seen=[];self.ex.execution_observer=lambda n,f:seen.append(n)
++        cmd,r=self.command('pass_probe.py','print("fixture")\n')
++        self.assertEqual(r['exit_code'],0);self.assertTrue(r['command_launched']);self.assertTrue(r['executed'])
++        self.assertGreater(r['pid'],0)
++        self.assertLess(seen.index('authorization.granted'),seen.index('execution.started'))
++        self.assertLess(seen.index('execution.started'),seen.index('command.launched'))
++
++    def test_real_failed_test_is_executed_not_policy_denied(self):
++        cmd,r=self.command('fail_probe.py','raise SystemExit(7)\n')
++        self.assertEqual(r['exit_code'],7);self.assertFalse(r['ok']);self.assertTrue(r['executed'])
++        tr=self.summary({'action':'test','command':cmd},r,executed=True,kind='TEST_FAILURE')
++        self.assertTrue(tr['operation_succeeded']);self.assertFalse(tr['tests']['all_passed'])
++        self.assertEqual(self.outcome(tr)['outcome'],'SUCCEEDED')
++
++    def test_shell_profile_refusal_not_fabricated_command(self):
++        cmd='python probe.py > forbidden.txt';self.grant('test',cmd)
++        r=self.ex.dispatch({'action':'test','command':cmd})
++        self.assertIs(r['command_launched'],False);self.assertIs(r['executed'],False)
++        tr=self.summary({'action':'test','command':cmd},r,executed=False,kind='EXECUTION_ERROR')
++        self.assertEqual(tr['commands_executed'],[]);self.assertFalse(tr['effect_achieved'])
++        self.assertEqual(self.outcome(tr)['outcome'],'FAILED')
++
++    def test_launch_failure_is_not_execution(self):
++        self.ex.allowlist=set(self.ex.allowlist)|{'m1c-no-such-executable'}
++        cmd='m1c-no-such-executable';self.grant('shell',cmd)
++        r=self.ex.dispatch({'action':'shell','command':cmd})
++        self.assertIs(r['executed'],False);self.assertIs(r['command_launched'],False)
++        self.assertIsNone(r['exit_code'])
++
++    def test_real_timeout_reports_launched_but_not_completed(self):
++        cmd,r=self.command('timeout_probe.py','import time\ntime.sleep(10)\n')
++        self.assertTrue(r['command_launched']);self.assertTrue(r['executed']);self.assertIsNone(r['exit_code'])
++        tr=self.summary({'action':'test','command':cmd},r,executed=True,kind='TIMEOUT')
++        self.assertFalse(tr['operation_succeeded']);self.assertEqual(self.outcome(tr)['outcome'],'FAILED')
++
++    def test_replay_reads_world_not_fresh_execution(self):
++        self.grant('write','gate.txt');action={'action':'write','path':'gate.txt','content':'verified'}
++        first=self.ex.dispatch(action,action_id='same');self.assertTrue(first['ok'])
++        policy.revoke_approved_action_grant(self.sid,str(self.ws),'write','gate.txt')
++        count=len(self.ex.journal);r=self.ex.dispatch(action,action_id='same')
++        self.assertTrue(r['dedup']);self.assertTrue(r['effect_verified']);self.assertIs(r['executed'],False)
++        self.assertEqual(len(self.ex.journal),count);self.assertEqual((self.ws/'gate.txt').read_text(),'verified')
++
++    def test_tampered_replay_fails_world_verification(self):
++        self.grant('write','gate.txt');a={'action':'write','path':'gate.txt','content':'verified'}
++        self.assertTrue(self.ex.dispatch(a,action_id='same')['ok'])
++        (self.ws/'gate.txt').write_text('tampered',encoding='utf-8')
++        r=self.ex.dispatch(a,action_id='same')
++        self.assertEqual(r['kind'],'STALE_IDEMPOTENCY_RECORD');self.assertIs(r['executed'],False)
++        self.assertEqual((self.ws/'gate.txt').read_text(),'tampered')
++
++    def test_symlink_escape_not_authorized_by_lexical_grant(self):
++        outside=Path(self.tmp.name)/'outside.txt';outside.write_text('outside',encoding='utf-8')
++        link=self.ws/'link.txt'
++        try:link.symlink_to(outside)
++        except (OSError,NotImplementedError):
++            self.skipTest('native symlink creation unavailable; not simulated')
++        self.grant('write','link.txt')
++        r=self.ex.dispatch({'action':'write','path':'link.txt','content':'no'})
++        self.assertFalse(r['ok']);self.assertEqual(outside.read_text(),'outside')
++
++
++class TestM1COutcome(Fixture):
++    def test_prelaunch_refusal_survives_misleading_legacy_history_flag(self):
++        a={'action':'test','command':'python probe.py'};r=self.ex.dispatch(a)
++        tr=self.summary(a,r,executed=True,kind='POLICY_DENIED')
++        self.assertEqual(tr['commands_executed'],[]);self.assertEqual(tr['tests']['ran'],0)
++        self.assertFalse(tr['effect_achieved']);self.assertTrue(tr['blocked'])
++        self.assertEqual(self.outcome(tr)['outcome'],'DENIED')
++
++    def test_read_succeeds_without_mutation_effect(self):
++        (self.ws/'read.txt').write_text('data',encoding='utf-8')
++        a={'action':'read','path':'read.txt'};r=self.ex.dispatch(a)
++        tr=self.summary(a,r,executed=True)
++        self.assertFalse(tr['effect_achieved']);self.assertTrue(tr['operation_succeeded'])
++        self.assertEqual(self.outcome(tr)['outcome'],'SUCCEEDED')
++
++    def test_completed_loop_without_operation_evidence_is_unknown(self):
++        self.assertEqual(self.outcome({})['outcome'],'UNKNOWN_OUTCOME')
++
++    def test_unsuccessful_write_not_succeeded_by_loop_completion(self):
++        a={'action':'write','path':'gate.txt','content':'x'}
++        tr=self.summary(a,{'ok':False,'executed':False},executed=False,kind='EXECUTION_ERROR')
++        self.assertEqual(self.outcome(tr)['outcome'],'FAILED')
++
++    def test_failed_readback_journal_does_not_claim_verified_effect(self):
++        a={'action':'write','path':'gate.txt','content':'x'}
++        tr=self.summary(a,{'ok':False,'executed':True,'verified':False},executed=True,
++            kind='VERIFICATION_FAILED',journal=[{'action':'write','path':'gate.txt','ok':False}])
++        self.assertEqual(tr['files_created'],[]);self.assertFalse(tr['effect_achieved'])
++        self.assertEqual(self.outcome(tr)['outcome'],'FAILED')
++
++
++class TestM1CGrantLifetime(Fixture):
++    def run_script(self,action,bus=None):
++        cfg=BridgeConfig(workspace=self.ws, mode='build', approval='ASK_ALL_WRITES',
++            max_steps=4,non_interactive=False,enable_reviewer=False,session_id=self.sid)
++        provider=FakeProvider([json.dumps(action),'{"action":"finish","message":"done"}'])
++        with patch('bridge.EventBus',return_value=bus or EventBus()):
++            return run_bridge(cfg,'M1C disposable fixture',provider=provider,
++                              approval_interface=PreApprovedApproval(default='approve-once'))
++
++    def test_exception_revokes_grant_without_fake_success(self):
++        a={'action':'write','path':'gate.txt','content':'x'}
++        with patch.object(Executor,'dispatch',side_effect=RuntimeError('injected cleanup fault')):
++            with self.assertRaises(RuntimeError):self.run_script(a)
++        self.assertFalse(self.ex._check_policy('write','gate.txt')['allowed'])
++        self.assertFalse((self.ws/'gate.txt').exists())
++
++    def test_cancel_between_approval_and_dispatch_revokes(self):
++        import bridge
++        bus=EventBus();bus.subscribe('dispatch.requested',lambda e:bridge.request_cancel())
++        self.run_script({'action':'write','path':'gate.txt','content':'x'},bus)
++        self.assertFalse(self.ex._check_policy('write','gate.txt')['allowed'])
++        self.assertFalse((self.ws/'gate.txt').exists())
++
++    def test_real_postapproval_revocation_preserves_policy_denial(self):
++        bus=EventBus()
++        bus.subscribe('dispatch.requested',lambda e:policy.revoke_approved_action_grant(
++            self.sid,str(self.ws),'write','gate.txt'))
++        out=self.run_script({'action':'write','path':'gate.txt','content':'x'},bus)
++        h=next(h for h in out['history'] if h.get('dispatch_attempted'))
++        self.assertEqual(h['result']['kind'],'POLICY_DENIED');self.assertIs(h['executed'],False)
++        self.assertEqual(h['kind'],'POLICY_DENIED');self.assertNotIn('execution.started',[e['event'] for e in bus.history])
++        self.assertFalse((self.ws/'gate.txt').exists());self.assertFalse(self.ex._check_policy('write','gate.txt')['allowed'])
++
++    def test_partial_multi_resource_issue_is_cleaned(self):
++        (self.ws/'src.txt').write_text('fixture',encoding='utf-8')
++        original=policy.issue_approved_action_grant; calls=[]
++        def issue(sid,ws,action,resource,**kw):
++            calls.append(resource)
++            if resource=='dst.txt':return {'granted':False,'reason':'injected second-grant refusal'}
++            return original(sid,ws,action,resource,**kw)
++        with patch.object(policy,'issue_approved_action_grant',side_effect=issue):
++            self.run_script({'action':'copy','src':'src.txt','dest':'dst.txt'})
++        self.assertEqual(calls,['src.txt','dst.txt'])
++        self.assertFalse(self.ex._check_policy('copy','src.txt')['allowed'])
++        self.assertFalse((self.ws/'dst.txt').exists())
++
++
++class TestM1CLiveApproval(unittest.TestCase):
++    def setUp(self):
++        from tests.test_actions_intake import LiveIntake
++        policy.reset_policy_engine();self.addCleanup(policy.reset_policy_engine)
++        self.svc=LiveIntake(external_approvals=True);self.addCleanup(self.svc.close)
++        self.c=self.svc.client
++
++    def wait(self,aid):
++        deadline=time.monotonic()+20
++        while time.monotonic()<deadline:
++            r=self.c.action_status(aid)
++            if r.get('outcome') in ('SUCCEEDED','DENIED','FAILED','CANCELLED'):return r
++            time.sleep(.05)
++        self.fail('bounded outcome wait expired')
++
++    def pending(self,aid):
++        r=self.c.submit_action(aid,'write',aid+'.txt',workspace=str(self.svc.ws),
++            payload={'content':aid},approval='ASK_ALL_WRITES',interactive=True)
++        self.assertEqual(r['outcome'],'WAITING_APPROVAL');return r
++
++    def test_single_use_approval_and_verified_file(self):
++        r=self.pending('one');self.c.approve(r['session_id'],r['approval_id'])
++        final=self.wait('one');self.assertEqual(final['outcome'],'SUCCEEDED')
++        self.assertEqual((self.svc.ws/'one.txt').read_text(),'one')
++        from client import ClientError
++        with self.assertRaises(ClientError):self.c.approve(r['session_id'],r['approval_id'])
++        self.assertFalse(Executor(self.svc.ws,session_id=r['session_id'])._check_policy('write','one.txt')['allowed'])
++
++    def test_approval_id_is_consumed_before_worker_can_drain(self):
++        r=self.pending('atomic');session=self.svc.rt.get_session(r['session_id'])
++        # This is the real session RLock, not a timing guess or fake executor.
++        # Hold it so the awakened worker cannot remove the pending entry for us.
++        with session.lock:
++            session.resolve_approval(r['approval_id'],'approve-once')
++            self.assertNotIn(r['approval_id'],session.pending_approvals)
++            with self.assertRaises(KeyError):session.resolve_approval(r['approval_id'],'deny')
++        self.assertEqual(self.wait('atomic')['outcome'],'SUCCEEDED')
++        self.assertEqual((self.svc.ws/'atomic.txt').read_bytes(),b'atomic')
++
++    def test_resolved_deny_is_not_listed_as_waiting(self):
++        r=self.pending('denied');session=self.svc.rt.get_session(r['session_id'])
++        with session.lock:
++            session.resolve_approval(r['approval_id'],'deny')
++            self.assertNotIn(r['approval_id'],session.pending_approvals)
++        self.assertEqual(self.wait('denied')['outcome'],'DENIED')
++        self.assertFalse((self.svc.ws/'denied.txt').exists())
++
++    def test_live_cancel_waiting_approval_has_no_effect(self):
++        r=self.pending('cancelled');self.c.cancel(r['session_id'],r['task_id'])
++        self.assertEqual(self.wait('cancelled')['outcome'],'CANCELLED')
++        self.assertFalse((self.svc.ws/'cancelled.txt').exists())
++
++    def test_live_duplicate_request_keeps_one_verified_task(self):
++        r=self.pending('replay');self.c.approve(r['session_id'],r['approval_id'])
++        first=self.wait('replay')
++        second=self.c.submit_action('replay','write','replay.txt',workspace=str(self.svc.ws),
++            payload={'content':'replay'},approval='ASK_ALL_WRITES',interactive=True)
++        self.assertEqual(first['task_id'],second['task_id']);self.assertEqual(second['outcome'],'SUCCEEDED')
++        self.assertEqual((self.svc.ws/'replay.txt').read_text(),'replay')
+diff -uN a/tests/test_m1i_portability.py b/tests/test_m1i_portability.py
+--- a/tests/test_m1i_portability.py
++++ b/tests/test_m1i_portability.py
+@@ -0,0 +1,392 @@
++"""M1I focused portability regressions (Batch A product-defect corrections).
++
++Each class pins one M1H root cause and the honest behaviour required on every
++supported platform (Linux, Windows, macOS). No network, no external tools
++beyond the local openssl CLI used by the existing node-transport fixture and
++no production-side test hooks.
++"""
++from __future__ import annotations
++
++import json
++import os
++import re
++import shlex
++import subprocess
++import sys
++import tempfile
++import threading
++import time
++import types
++import unittest
++from pathlib import Path
++from unittest import mock
++
++
++class HardwareProfilerPortabilityTests(unittest.TestCase):
++    """M1H R9: optional psutil CPU-frequency probing degrades honestly."""
++
++    def _profile(self, fake_psutil):
++        from device.hardware_profiler import HardwareProfiler
++        with mock.patch.dict(sys.modules, {"psutil": fake_psutil}):
++            return HardwareProfiler().profile_cpu(force_refresh=True)
++
++    def test_missing_cpu_freq_attribute_degrades_to_unknown(self):
++        fake = types.SimpleNamespace(cpu_count=lambda logical=True: 4)
++        info = self._profile(fake)
++        self.assertEqual(info.frequency_mhz, 0)
++        self.assertEqual(info.logical_cores, 4)
++        self.assertEqual(info.physical_cores, 4)
++
++    def test_cpu_freq_failure_degrades_to_unknown(self):
++        def boom():
++            raise RuntimeError("denied by host")
++
++        fake = types.SimpleNamespace(cpu_count=lambda logical=True: 2,
++                                     cpu_freq=boom)
++        info = self._profile(fake)
++        self.assertEqual(info.frequency_mhz, 0)
++        self.assertEqual(info.logical_cores, 2)
++
++    def test_available_cpu_freq_is_recorded(self):
++        fake = types.SimpleNamespace(
++            cpu_count=lambda logical=True: 8,
++            cpu_freq=lambda: types.SimpleNamespace(max=3600.0))
++        info = self._profile(fake)
++        self.assertEqual(info.frequency_mhz, 3600)
++
++    def test_psutil_absent_uses_platform_cpu_count_only(self):
++        info = self._profile(None)  # `import psutil` raises ImportError
++        self.assertEqual(info.frequency_mhz, 0)
++        self.assertEqual(info.logical_cores, os.cpu_count() or 0)
++
++
++class ProgressNormalizationPortabilityTests(unittest.TestCase):
++    """M1H R6: error signatures normalize path separators host-independently."""
++
++    def test_windows_paths_equal_across_drives(self):
++        from progress import normalize_error
++        a = normalize_error(
++            'File "C:\\w\\a.py", line 42, in <module>\nValueError: bad 12345')
++        b = normalize_error(
++            'File "D:\\o\\a.py", line 1042, in <module>\nValueError: bad 7')
++        self.assertEqual(a, b)
++        self.assertEqual(a, "ValueError: bad N @ a.py")
++
++    def test_unc_path_keeps_only_filename(self):
++        from progress import normalize_error
++        sig = normalize_error(
++            'File "\\\\fileserver\\share\\private-dir\\mod.py", line 7, in x\n'
++            'RuntimeError: boom')
++        self.assertTrue(sig.endswith("@ mod.py"), sig)
++        for leaked in ("fileserver", "share", "private-dir"):
++            self.assertNotIn(leaked, sig)
++
++    def test_mixed_separators_and_user_directories_not_retained(self):
++        from progress import normalize_error
++        sig = normalize_error(
++            'File "C:/Users/alice.secret/private\\proj/app.py", line 3, in f\n'
++            'KeyError: nope')
++        self.assertTrue(sig.endswith("@ app.py"), sig)
++        for leaked in ("alice", "private", "Users", "C:"):
++            self.assertNotIn(leaked, sig)
++
++    def test_posix_path_keeps_only_filename(self):
++        from progress import normalize_error
++        sig = normalize_error(
++            'File "/home/alice/secret/a.py", line 9, in <module>\n'
++            'ValueError: oops')
++        self.assertTrue(sig.endswith("@ a.py"), sig)
++        self.assertNotIn("alice", sig)
++        self.assertNotIn("secret", sig)
++
++    def test_malformed_inputs_do_not_crash_or_leak_directories(self):
++        from progress import normalize_error
++        for text in ("", 'File ""', 'File "/"', 'File "\\\\"', 'File "C:\\\\"',
++                     'File "C:\\\\dir\\\\"', 'File ".."', 'File "."',
++                     'File "C:dir"', "x" * 500,
++                     'File "C:file.py"\nNameError: y'):
++            sig = normalize_error(text)
++            self.assertIsInstance(sig, str)
++            self.assertLessEqual(len(sig), 200)
++            self.assertNotIn("C:\\dir", sig)
++
++    def test_drive_relative_path_keeps_filename(self):
++        from progress import normalize_error
++        sig = normalize_error('File "C:file.py", line 1, in x\nNameError: y')
++        self.assertTrue(sig.endswith("@ file.py"), sig)
++
++    def test_error_category_and_exit_code_retained(self):
++        from progress import normalize_error
++        sig = normalize_error(
++            'File "C:\\w\\a.py", line 1\nOSError: down\nexit code 2')
++        self.assertTrue(sig.startswith("OSError:"))
++        self.assertIn("[2]", sig)
++        self.assertIn("@ a.py", sig)
++
++
++class SysinfoPortabilityTests(unittest.TestCase):
++    """M1H R5: machine roots are reported honestly on POSIX and Windows."""
++
++    def test_inventory_reports_roots_without_leaking_home(self):
++        import sysinfo
++        inv = sysinfo.inventory()
++        self.assertTrue(inv["drives"])
++        if os.name == "nt":
++            self.assertTrue(all(inv["drives"]))
++        else:
++            self.assertEqual(inv["drives"], ["/"])
++            self.assertNotIn(str(Path.home()), inv["drives"])
++        self.assertIn(inv["admin"], ("ADMIN_ACTIVE", "ADMIN_NOT_ACTIVE",
++                                     "ADMIN_UNKNOWN"))
++        blob = json.dumps(inv)
++        self.assertIsNone(re.search(r"(?i)(api[_-]?key|password|passwd)\s*[:=]", blob))
++        self.assertNotIn("PRIVATE KEY", blob)
++
++
++class _DurationServer:
++    def __init__(self):
++        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++
++        class H(BaseHTTPRequestHandler):
++            def do_GET(self):  # noqa: N802
++                body = b"ok" if self.path == "/" else b"nope"
++                code = 200 if self.path == "/" else 404
++                self.send_response(code)
++                self.send_header("Content-Type", "text/plain")
++                self.send_header("Content-Length", str(len(body)))
++                self.end_headers()
++                self.wfile.write(body)
++
++            def log_message(self, *a):
++                pass
++
++        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
++        self.srv.daemon_threads = True
++        self.port = self.srv.server_address[1]
++        self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
++        self.thread.start()
++
++    @property
++    def base(self):
++        return f"http://127.0.0.1:{self.port}"
++
++    def close(self):
++        self.srv.shutdown()
++        self.srv.server_close()
++        self.thread.join(timeout=5)
++
++
++class NetDurationPrecisionTests(unittest.TestCase):
++    """M1H R10: measured duration_s stays strictly positive (never rounded)."""
++
++    @classmethod
++    def setUpClass(cls):
++        cls.http = _DurationServer()
++
++    @classmethod
++    def tearDownClass(cls):
++        cls.http.close()
++
++    def test_local_loopback_durations_always_positive(self):
++        import net
++        for _ in range(25):
++            r = net.http_get(self.http.base + "/")
++            self.assertTrue(r["ok"])
++            self.assertGreater(r["duration_s"], 0)
++            r404 = net.http_get(self.http.base + "/nope")
++            self.assertFalse(r404["ok"])
++            self.assertEqual(r404["status"], 404)
++            self.assertGreater(r404["duration_s"], 0)
++
++    def test_sub_millisecond_success_not_rounded_to_zero(self):
++        import net
++        calls = {"n": 0}
++
++        def clock():
++            calls["n"] += 1
++            return 1000.0 if calls["n"] == 1 else 1000.000041
++
++        with mock.patch("net.time.monotonic", clock):
++            r = net.http_get(self.http.base + "/")
++        self.assertTrue(r["ok"])
++        self.assertGreater(r["duration_s"], 0)
++        self.assertAlmostEqual(r["duration_s"], 0.000041, places=12)
++
++    def test_sub_millisecond_http_error_not_rounded_to_zero(self):
++        import net
++        calls = {"n": 0}
++
++        def clock():
++            calls["n"] += 1
++            return 1000.0 if calls["n"] == 1 else 1000.000041
++
++        with mock.patch("net.time.monotonic", clock):
++            r = net.http_get(self.http.base + "/nope")
++        self.assertFalse(r["ok"])
++        self.assertEqual(r["status"], 404)
++        self.assertGreater(r["duration_s"], 0)
++        self.assertAlmostEqual(r["duration_s"], 0.000041, places=12)
++
++    def test_existing_limits_and_security_behaviour_unchanged(self):
++        import net
++        with self.assertRaises(net.NetError):
++            net.http_get(self.http.base + "/", headers={"Authorization": "Bearer x"})
++        with self.assertRaises(net.NetError):
++            net.http_get("ftp://example.com/x")
++        with self.assertRaises(net.NetError):
++            net.http_get(self.http.base + "/", cancel={"flag": True})
++        r = net.http_get(self.http.base + "/", max_bytes=1)
++        self.assertTrue(r["truncated"])
++        self.assertEqual(r["bytes"], 1)
++
++
++@unittest.skipUnless(os.name != "nt",
++                     "exercises POSIX child reaping / zombie lifecycle")
++class ProcPosixLifecycleTests(unittest.TestCase):
++    """M1H R4: spawned children are reaped and liveness is truthful on POSIX."""
++
++    def _cmd(self, code: str) -> str:
++        return f"{shlex.quote(sys.executable)} -c {shlex.quote(code)}"
++
++    def test_killed_spawned_child_is_reaped_and_reported_exited(self):
++        import proc
++        s = proc.spawn(self._cmd("import time; time.sleep(60)"))
++        self.assertTrue(s["ok"])
++        pid = s["pid"]
++        try:
++            st = proc.proc_status(pid)
++            self.assertTrue(st["alive"])
++            self.assertEqual(st["state"], "running")
++            self.assertTrue(proc.terminate(pid)["ok"])
++            w = proc.wait_for(pid, timeout_s=10)
++            self.assertTrue(w["exited"])
++            self.assertLess(w["duration_s"], 10)
++            st2 = proc.proc_status(pid)
++            self.assertFalse(st2["alive"])
++            self.assertEqual(st2["state"], "exited")
++            with self.assertRaises(ChildProcessError):
++                os.waitpid(pid, os.WNOHANG)  # already reaped: no zombie left
++        finally:
++            try:
++                os.waitpid(pid, os.WNOHANG)
++            except (ChildProcessError, OSError):
++                pass
++
++    def test_natural_exit_is_observed_and_reaped(self):
++        import proc
++        s = proc.spawn(self._cmd("pass"))
++        pid = s["pid"]
++        deadline = time.monotonic() + 10
++        seen = []
++        while time.monotonic() < deadline:
++            st = proc.proc_status(pid)
++            if st.get("state"):
++                seen.append(st["state"])
++            if not st["alive"]:
++                break
++            time.sleep(0.02)
++        self.assertFalse(proc.proc_status(pid)["alive"])
++        self.assertTrue(set(seen) <= {"running", "exited_unreaped", "exited"},
++                        seen)
++        w = proc.wait_for(pid, timeout_s=5)
++        self.assertTrue(w["exited"])
++        with self.assertRaises(ChildProcessError):
++            os.waitpid(pid, os.WNOHANG)
++
++    def test_unreaped_state_is_reported_where_waitid_allows(self):
++        import proc
++        if not all(hasattr(os, n) for n in
++                   ("waitid", "WNOWAIT", "P_PID", "WEXITED", "WNOHANG")):
++            self.skipTest("waitid(WNOWAIT) unavailable on this platform")
++        s = proc.spawn(self._cmd("pass"))
++        pid = s["pid"]
++        deadline = time.monotonic() + 10
++        state = None
++        while time.monotonic() < deadline:
++            state = proc.proc_status(pid).get("state")
++            if state == "exited_unreaped":
++                break
++            time.sleep(0.02)
++        self.assertEqual(state, "exited_unreaped")
++        self.assertFalse(proc.proc_status(pid)["alive"])
++        w = proc.wait_for(pid, timeout_s=5)
++        self.assertTrue(w["exited"])
++        self.assertEqual(w["state"], "exited")
++
++    def test_untracked_pids_are_never_tracked_or_reaped_by_proc(self):
++        import proc
++        live = os.getpid()
++        self.assertNotIn(live, proc._CHILDREN)
++        st = proc.proc_status(live)
++        self.assertTrue(st["alive"])
++        self.assertEqual(st["state"], "running")
++        p = subprocess.Popen([sys.executable, "-c",
++                              "import time; time.sleep(30)"])
++        try:
++            self.assertNotIn(p.pid, proc._CHILDREN)
++            self.assertTrue(proc.proc_status(p.pid)["alive"])
++        finally:
++            p.kill()
++            p.wait(timeout=10)
++
++
++class TlsFixtureConformanceTests(unittest.TestCase):
++    """M1H R11: disposable test chain carries RFC 5280 SKI/AKI extensions."""
++
++    def _openssl_or_skip(self):
++        from tests.test_node_transport import _find_openssl
++        ossl = _find_openssl()
++        if not ossl:
++            self.skipTest("no openssl backend available")
++        return ossl
++
++    def _text(self, ossl: str, crt: str) -> str:
++        r = subprocess.run([ossl, "x509", "-in", crt, "-noout", "-text"],
++                           capture_output=True, text=True, timeout=60,
++                           check=True)
++        return r.stdout.lower()
++
++    def test_dev_ca_and_leaf_extensions_are_conformant(self):
++        from tests.test_node_transport import _make_dev_certs
++        ossl = self._openssl_or_skip()
++        with tempfile.TemporaryDirectory(prefix="m1i_tls_") as d:
++            ca_crt, srv_crt, _srv_key = _make_dev_certs(d)
++            ca_text = self._text(ossl, ca_crt)
++            srv_text = self._text(ossl, srv_crt)
++        self.assertIn("ca:true", ca_text)
++        self.assertIn("certificate sign", ca_text)
++        self.assertIn("x509v3 subject key identifier", ca_text)
++        self.assertIn("x509v3 authority key identifier", ca_text)
++        self.assertIn("ca:false", srv_text)
++        self.assertIn("tls web server authentication", srv_text)
++        self.assertIn("dns:localhost", srv_text)
++        self.assertIn("ip address:127.0.0.1", srv_text)
++        self.assertIn("x509v3 subject key identifier", srv_text)
++        self.assertIn("x509v3 authority key identifier", srv_text)
++
++
++class RegistryPlaceholderContractTests(unittest.TestCase):
++    """M1H R1 (Batch B): Windows workstation seed stays truthful per host."""
++
++    def test_windows_seed_stores_no_personal_path(self):
++        from app_registry import seed_workstation_registry
++        kicad = seed_workstation_registry().get("kicad")
++        self.assertIn("%LOCALAPPDATA%", kicad.executable)
++        self.assertNotIn("C:/Users", kicad.executable + kicad.install_path)
++        self.assertTrue(kicad.executable.endswith("kicad-cli.exe"))
++
++    def test_expand_record_paths_uses_host_environment(self):
++        from app_registry import (expand_record_paths,
++                                  seed_workstation_registry)
++        kicad = seed_workstation_registry().get("kicad")
++        expanded = expand_record_paths(kicad).executable
++        if os.name == "nt":
++            # %VAR% is host-native syntax on Windows: it resolves.
++            self.assertNotIn("%LOCALAPPDATA%", expanded)
++        else:
++            # POSIX expandvars does not expand %VAR%; never fake it.
++            self.assertIn("%LOCALAPPDATA%", expanded)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff -uN a/tests/test_node_transport.py b/tests/test_node_transport.py
+--- a/tests/test_node_transport.py
++++ b/tests/test_node_transport.py
+@@ -85,13 +85,26 @@
+     srv_csr = os.path.join(tmpdir, "server.csr")
+     srv_crt = os.path.join(tmpdir, "server.crt")
+     ext = os.path.join(tmpdir, "server.ext")
++    # RFC 5280 conformant throwaway chain: CA has SKI/AKI + CA:TRUE/keyCertSign,
++    # server leaf has CA:FALSE, serverAuth EKU, SAN and its own SKI/AKI that
++    # matches the CA. Newer OpenSSL builds (3.2+) reject missing AKI, so the
++    # fixture must be conformant rather than verification being relaxed.
+     with open(ext, "w", encoding="utf-8") as f:
+-        f.write("subjectAltName=DNS:localhost,IP:127.0.0.1")
++        f.write("\n".join([
++            "subjectAltName=DNS:localhost,IP:127.0.0.1",
++            "basicConstraints=critical,CA:FALSE",
++            "keyUsage=critical,digitalSignature,keyEncipherment",
++            "extendedKeyUsage=serverAuth",
++            "subjectKeyIdentifier=hash",
++            "authorityKeyIdentifier=keyid,issuer",
++            ""]))
+     _sp.run([ossl, "req", "-x509", "-newkey", "rsa:2048",
+              "-keyout", ca_key, "-out", ca_crt, "-days", "2", "-nodes",
+              "-subj", "/CN=agent-bridge-dev-ca",
+              "-addext", "basicConstraints=critical,CA:TRUE",
+-             "-addext", "keyUsage=critical,keyCertSign,cRLSign"],
++             "-addext", "keyUsage=critical,keyCertSign,cRLSign",
++             "-addext", "subjectKeyIdentifier=hash",
++             "-addext", "authorityKeyIdentifier=keyid:always"],
+             check=True, capture_output=True, timeout=60)
+     _sp.run([ossl, "req", "-newkey", "rsa:2048",
+              "-keyout", srv_key, "-out", srv_csr, "-nodes",
+diff -uN a/tests/test_ocr_stt_image.py b/tests/test_ocr_stt_image.py
+--- a/tests/test_ocr_stt_image.py
++++ b/tests/test_ocr_stt_image.py
+@@ -1,5 +1,6 @@
+ """OCR / STT / image-provider tests (v0.8, real local backends where present)."""
+ import os
++import sys
+ import tempfile
+ import unittest
+ 
+@@ -8,12 +9,19 @@
+ from multimodal import image_providers
+ 
+ 
++_WINRT_OCR_REASON = (
++    "WinRT OCR (Windows.Media.Ocr via powershell) is Windows-only; "
++    "see docs/REPRODUCIBLE_SETUP.md")
++
++
+ class WindowsOcrTests(unittest.TestCase):
++    @unittest.skipUnless(sys.platform == "win32", _WINRT_OCR_REASON)
+     def test_engine_available(self):
+         res = ocr_backend.is_available()
+         self.assertTrue(res.get("present"), res)
+         self.assertEqual(res.get("backend"), "windows-ocr")
+ 
++    @unittest.skipUnless(sys.platform == "win32", _WINRT_OCR_REASON)
+     def test_fixture_roundtrip(self):
+         with tempfile.TemporaryDirectory(prefix="ab_ocr_test_") as d:
+             img = os.path.join(d, "fixture.png")
+@@ -33,6 +41,26 @@
+     def test_missing_file_is_not_verified(self):
+         res = ocr_backend.recognize(os.path.join("nonexistent", "x.png"))
+         self.assertFalse(res.get("ok"))
++
++
++class OcrUnsupportedPlatformContractTests(unittest.TestCase):
++    """Non-Windows contract: Windows-only OCR degrades honestly."""
++
++    @unittest.skipIf(sys.platform == "win32",
++                     "Windows engine behaviour is covered by WindowsOcrTests")
++    def test_non_windows_reports_not_installed_honestly(self):
++        res = ocr_backend.is_available()
++        self.assertFalse(res.get("present"), res)
++        self.assertEqual(res.get("backend"), "none")
++        self.assertEqual(res.get("status"), "NOT_INSTALLED")
++
++    @unittest.skipIf(sys.platform == "win32",
++                     "Windows engine behaviour is covered by WindowsOcrTests")
++    def test_non_windows_fixture_render_is_not_faked(self):
++        with tempfile.TemporaryDirectory(prefix="ab_ocr_test_") as d:
++            img = os.path.join(d, "fixture.png")
++            rendered = ocr_backend.render_fixture_text("BRIDGE OCR 4567", img)
++            self.assertFalse(rendered.get("ok"), rendered)
+ 
+ 
+ class SttInterfaceTests(unittest.TestCase):
+diff -uN a/tests/test_owner_activation.py b/tests/test_owner_activation.py
+--- a/tests/test_owner_activation.py
++++ b/tests/test_owner_activation.py
+@@ -1,6 +1,7 @@
+ """v0.6: OWNER_FULL_ACCESS activation, auto-approve, machine scope, admin."""
+ import json
+ import shutil
++import sys
+ import tempfile
+ import unittest
+ from pathlib import Path
+@@ -112,11 +113,26 @@
+             shutil.rmtree(tmp, ignore_errors=True)
+ 
+ 
++_UAC_WINDOWS_ONLY = (
++    "Windows UAC/ADMIN_REQUIRED gate is Windows-only (owner.py); "
++    "POSIX has no elevation concept")
++
++
+ class TestAdminAndEstop(unittest.TestCase):
+     def test_admin_state_honest(self):
+         self.assertIn(admin_state(), (ADMIN_ACTIVE, ADMIN_NOT_ACTIVE,
+                                       "ADMIN_UNKNOWN"))
+ 
++    @unittest.skipIf(sys.platform == "win32",
++                     "the UAC denial path is covered on Windows")
++    def test_posix_admin_state_is_unknown_and_not_faked(self):
++        self.assertEqual(admin_state(), "ADMIN_UNKNOWN")
++        from owner import requires_admin
++        self.assertFalse(requires_admin(Path("/etc/hosts")))
++        self.assertFalse(requires_admin(
++            Path("C:/Windows/System32/drivers/etc/hosts")))
++
++    @unittest.skipUnless(sys.platform == "win32", _UAC_WINDOWS_ONLY)
+     def test_admin_required_without_elevation(self):
+         if admin_state() == ADMIN_ACTIVE:
+             self.skipTest("running elevated; cannot test denial path")
+@@ -133,6 +149,7 @@
+         finally:
+             shutil.rmtree(tmp, ignore_errors=True)
+ 
++    @unittest.skipUnless(sys.platform == "win32", _UAC_WINDOWS_ONLY)
+     def test_admin_gate_end_to_end(self):
+         if admin_state() == ADMIN_ACTIVE:
+             self.skipTest("running elevated; cannot test denial path")
+diff -uN a/tests/test_realtime.py b/tests/test_realtime.py
+--- a/tests/test_realtime.py
++++ b/tests/test_realtime.py
+@@ -6,6 +6,7 @@
+ script (V08_REALTIME_LATENCY_REPORT).
+ """
+ import unittest
++from unittest import mock
+ 
+ from voice.realtime import (
+     BP_EXPEDITE, BP_OK, BP_PAUSE_PRODUCER, BP_SHED, IDLE, LISTENING,
+@@ -163,6 +164,111 @@
+         self.assertEqual(sess.barge_in_count, 1)
+         self.assertEqual(sess.coordinator.state, IDLE)
+         self.assertIn("LISTENING", seen)
++
++
++class _FakeMonotonic:
++    """Deterministic monotonic clock: fixed advance per call, recorded."""
++
++    def __init__(self, start: float = 0.0, step_s: float = 41e-9):
++        self.now = start
++        self.step_s = step_s
++        self.calls: list[float] = []
++
++    def __call__(self) -> float:
++        value = self.now
++        self.now += self.step_s
++        self.calls.append(value)
++        return value
++
++
++class PrecisionRegressionTests(unittest.TestCase):
++    """M1G: evidence preserves measured microsecond-scale latencies.
++
++    The old 2-dp rounding turned a genuine 1-26 us TTFT into 0.0, making a
++    positive measurement indistinguishable from a missing one.
++    """
++
++    TOKENS = ["Hello ", "world. ", "Second sentence."]
++
++    def _run(self, clock, sess=None, tokens=None):
++        sess = sess or RealtimeSession(agent_session_id="agent-1")
++        pipe = RealtimePipeline()
++        with mock.patch("voice.realtime.time.monotonic", clock):
++            ev = pipe.run_streaming_turn(
++                sess, ["hel", "hello"],
++                list(self.TOKENS if tokens is None else tokens))
++        return sess, ev
++
++    def test_microsecond_ttft_is_not_rounded_to_zero(self):
++        clock = _FakeMonotonic(step_s=41e-9)
++        sess, ev = self._run(clock)
++        # t0 is the first clock read; ttft is the read on the first token.
++        raw_ttft_ms = (clock.calls[3] - clock.calls[0]) * 1000.0
++        self.assertGreater(raw_ttft_ms, 0.0)
++        self.assertLess(raw_ttft_ms, 0.005)  # old round(v, 2) gave 0.0
++        self.assertEqual(ev.latencies_ms["model_ttft_ms"], raw_ttft_ms)
++        self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
++        self.assertEqual(
++            sess.metrics[-1]["latencies_ms"]["model_ttft_ms"], raw_ttft_ms)
++        self.assertTrue(ev.budget_check["ok"])
++        self.assertTrue(ev.budget_check["per_component"]["model_ttft_ms"])
++        self.assertEqual(sess.coordinator.state, IDLE)
++
++    def test_precision_boundaries_are_preserved(self):
++        # Values straddling the old 2-dp rounding thresholds and clock-tick
++        # scale: all are measured, positive, and must stay strictly positive.
++        for target_raw_ms in (0.000041, 0.0000417, 0.004999, 0.005, 0.005001,
++                              0.009, 0.01, 0.05):
++            step_s = target_raw_ms / 1000.0 / 3.0
++            clock = _FakeMonotonic(step_s=step_s)
++            _, ev = self._run(clock)
++            raw_ttft_ms = (clock.calls[3] - clock.calls[0]) * 1000.0
++            self.assertAlmostEqual(raw_ttft_ms, target_raw_ms, places=12)
++            self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
++            self.assertEqual(ev.latencies_ms["model_ttft_ms"], raw_ttft_ms)
++
++    def test_zero_measurement_is_reported_zero_not_fabricated(self):
++        clock = _FakeMonotonic(step_s=0.0)
++        _, ev = self._run(clock)
++        self.assertEqual(ev.latencies_ms["model_ttft_ms"], 0.0)
++        self.assertEqual(ev.latencies_ms["turn_ms"], 0.0)
++        self.assertTrue(ev.budget_check["ok"])
++
++    def test_missing_first_token_is_zero_not_positive(self):
++        clock = _FakeMonotonic(step_s=41e-9)
++        sess, ev = self._run(clock, tokens=[])
++        self.assertEqual(ev.latencies_ms["model_ttft_ms"], 0.0)
++        self.assertEqual(ev.latencies_ms["first_phrase_ms"], 0.0)
++        self.assertEqual(ev.phrases, 0)
++        self.assertTrue(ev.budget_check["ok"])
++        self.assertEqual(sess.coordinator.state, IDLE)
++
++    def test_budget_compares_unrounded_measurable_values(self):
++        b = LatencyBudget(model_ttft_ms=0.0001)
++        res = b.check({"model_ttft_ms": 0.000123})
++        self.assertFalse(res["per_component"]["model_ttft_ms"])
++        self.assertFalse(res["ok"])
++
++    def test_repeated_real_clock_runs_all_keep_positive_ttft(self):
++        import time
++        for _ in range(200):
++            calls: list[float] = []
++            real_monotonic = time.monotonic
++
++            def rec(_real=real_monotonic, _calls=calls):
++                value = _real()
++                _calls.append(value)
++                return value
++
++            sess = RealtimeSession(agent_session_id="agent-repeat")
++            pipe = RealtimePipeline()
++            with mock.patch("voice.realtime.time.monotonic", rec):
++                ev = pipe.run_streaming_turn(
++                    sess, ["hel", "hello"], list(self.TOKENS))
++            raw_ttft_ms = (calls[3] - calls[0]) * 1000.0
++            self.assertEqual(ev.latencies_ms["model_ttft_ms"], raw_ttft_ms)
++            self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
++            self.assertGreater(ev.latencies_ms["turn_ms"], 0.0)
+ 
+ 
+ class SchedulerTests(unittest.TestCase):
+diff -uN a/tests/test_recovery_privacy.py b/tests/test_recovery_privacy.py
+--- a/tests/test_recovery_privacy.py
++++ b/tests/test_recovery_privacy.py
+@@ -12,7 +12,11 @@
+ """
+ from __future__ import annotations
+ 
++import os
++import socket
++import subprocess
+ import threading
++import time
+ import unittest
+ 
+ from client import AgentRuntimeClient, ClientError
+@@ -21,20 +25,95 @@
+ from tests.test_actions_intake import IntakeBase
+ 
+ 
++def _shutdown(srv, thread) -> None:
++    """Stop a live service: stop the loop, close the socket, join thread."""
++    srv.shutdown()
++    srv.server_close()
++    thread.join(timeout=10)
++
++
++def _netstat_listeners(output: str, port: int) -> list[str]:
++    """LISTENING TCP rows for ``port`` in ``netstat -ano -p tcp`` output."""
++    listeners: list[str] = []
++    for line in output.splitlines():
++        parts = line.split()
++        if (len(parts) >= 4 and parts[0].upper() == "TCP"
++                and parts[3].upper() == "LISTENING"
++                and parts[1].rsplit(":", 1)[-1] == str(port)):
++            listeners.append(line.strip())
++    return listeners
++
++
++def _os_listeners(port: int) -> list[str]:
++    """Return OS-reported TCP listeners on 127.0.0.1:port (Windows only).
++
++    Windows does not refuse a connect to a closed loopback port: the SYN
++    is retried and connect() times out (so connect-refused is not usable
++    there). The TCP table is authoritative and independent of TIME_WAIT.
++    """
++    out = subprocess.run(["netstat", "-ano", "-p", "tcp"],
++                         capture_output=True, text=True, timeout=30).stdout
++    return _netstat_listeners(out, port)
++
++
++def _assert_no_listener(test: unittest.TestCase, port: int) -> None:
++    """Assert that nothing listens on 127.0.0.1:port.
++
++    A raw bind() is not a valid listener check: after the service closes
++    its connections, those 4-tuples sit in TIME_WAIT on the port, and a
++    plain bind() (no address reuse) fails with EADDRINUSE on Linux/macOS
++    even though no socket is listening.
++
++    On POSIX, a TCP connect to the closed loopback port is refused
++    (ConnectionRefusedError) even with TIME_WAIT entries present. On
++    Windows a closed loopback port makes connect() time out instead, so
++    the OS TCP table is queried for LISTENING sockets on the port.
++    """
++    if os.name == "nt":
++        listeners = _os_listeners(port)
++        test.assertEqual(listeners, [],
++                         f"a socket is still LISTENING on port {port}")
++        return
++    deadline = time.monotonic() + 5.0
++    last: OSError | None = None
++    while time.monotonic() < deadline:
++        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
++            s.settimeout(1.0)
++            try:
++                s.connect(("127.0.0.1", port))
++            except ConnectionRefusedError:
++                return
++            except OSError as exc:  # transient: inconclusive, retry
++                last = exc
++            else:
++                test.fail(f"a listener is still accepting on port {port}")
++        time.sleep(0.05)
++    test.fail(f"port {port} did not refuse connections: {last!r}")
++
++
++def _assert_released(test: unittest.TestCase, srv, thread, port: int) -> None:
++    """The service thread stopped, the socket is closed, nothing listens."""
++    test.assertFalse(thread.is_alive(), "service thread did not terminate")
++    test.assertEqual(srv.socket.fileno(), -1,
++                     "listening socket was not closed")
++    _assert_no_listener(test, port)
++
++
+ class TestRestartBoundary(IntakeBase):
+     def test_restarted_service_does_not_invent_outcomes(self):
+         r = self.act("rc-1", "write", "rc.txt", payload={"content": "v"})
+         self.assertEqual(r["outcome"], "SUCCEEDED")
+         action_id = "rc-1"
+         # kill the service: threads, sessions and the action index die with it
+-        self.svc.srv.shutdown()
+-        self.svc.srv.server_close()
+         port = self.svc.port
++        _shutdown(self.svc.srv, self.svc.th)
++        _assert_released(self, self.svc.srv, self.svc.th, port)
+         # a new service over the same workspace knows nothing of the old run
+         rt2 = AgentRuntime(RuntimeConfig(
+             allowed_workspace_roots=[str(self.svc.tmp)]))
+         srv2 = serve(rt2, "127.0.0.1", port)
+-        threading.Thread(target=srv2.serve_forever, daemon=True).start()
++        th2 = threading.Thread(target=srv2.serve_forever, daemon=True)
++        th2.start()
+         try:
+             c2 = AgentRuntimeClient(f"http://127.0.0.1:{port}")
+             with self.assertRaises(ClientError) as ctx:
+@@ -42,14 +121,60 @@
+             # 404 unknown: honest absence, not a reconstructed success
+             self.assertIn("404", str(ctx.exception))
+         finally:
+-            srv2.shutdown()
+-            srv2.server_close()
++            _shutdown(srv2, th2)
++        _assert_released(self, srv2, th2, port)
+         # world state survived even though the record did not
+         self.assertEqual((self.svc.ws / "rc.txt").read_text(), "v")
+-        # prevent tearDown double-close noise
+-        import socket
+-        with socket.socket() as s:
+-            s.bind(("127.0.0.1", port))
++
++
++class TestRestartCycles(IntakeBase):
++    def test_repeated_restart_cycles_release_each_listener(self):
++        """Consecutive service lifetimes on one port: every shutdown must
++        stop the thread, close the listening socket and leave no listener;
++        each replacement serves the same workspace and inherits none of the
++        earlier lifetimes' in-memory action records."""
++        port = self.svc.port
++        ws = self.svc.ws
++        _shutdown(self.svc.srv, self.svc.th)
++        _assert_released(self, self.svc.srv, self.svc.th, port)
++        for i in range(4):
++            rt = AgentRuntime(RuntimeConfig(
++                allowed_workspace_roots=[str(self.svc.tmp)]))
++            srv = serve(rt, "127.0.0.1", port)
++            th = threading.Thread(target=srv.serve_forever, daemon=True)
++            th.start()
++            try:
++                c = AgentRuntimeClient(f"http://127.0.0.1:{port}")
++                r = c.submit_action(
++                    action_id=f"cycle-{i}", action="write",
++                    resource=f"cycle-{i}.txt", workspace=str(ws),
++                    payload={"content": f"value-{i}"})
++                self.assertEqual(r["outcome"], "SUCCEEDED")
++                self.assertEqual((ws / f"cycle-{i}.txt").read_text(),
++                                 f"value-{i}")
++                # this lifetime knows the effect it performed...
++                self.assertEqual(c.action_status(f"cycle-{i}")["outcome"],
++                                 "SUCCEEDED")
++            finally:
++                _shutdown(srv, th)
++            _assert_released(self, srv, th, port)
++        # ...but a further lifetime inherits none of the earlier records
++        rt = AgentRuntime(RuntimeConfig(
++            allowed_workspace_roots=[str(self.svc.tmp)]))
++        srv = serve(rt, "127.0.0.1", port)
++        th = threading.Thread(target=srv.serve_forever, daemon=True)
++        th.start()
++        try:
++            c = AgentRuntimeClient(f"http://127.0.0.1:{port}")
++            for i in range(4):
++                with self.assertRaises(ClientError) as ctx:
++                    c.action_status(f"cycle-{i}")
++                self.assertIn("404", str(ctx.exception))
++                self.assertEqual((ws / f"cycle-{i}.txt").read_text(),
++                                 f"value-{i}")
++        finally:
++            _shutdown(srv, th)
++        _assert_released(self, srv, th, port)
+ 
+ 
+ class TestSessionLifecycleRecovery(IntakeBase):
+diff -uN a/tests/test_supervised_workers.py b/tests/test_supervised_workers.py
+--- a/tests/test_supervised_workers.py
++++ b/tests/test_supervised_workers.py
+@@ -21,6 +21,7 @@
+ import json
+ import shutil
+ import tempfile
++import time
+ import unittest
+ import urllib.request
+ from pathlib import Path
+@@ -68,16 +69,23 @@
+     def test_killed_worker_is_detected_reconciled_and_retried_to_verified(self):
+         # Long enough that the kill provably lands mid-run: with a short task
+         # the worker could finish before terminate() runs, and the test would
+-        # pass for the wrong reason.
++        # pass for the wrong reason. 2,000,000 lines cannot finish inside the
++        # heartbeat-observation window even on a fast hosted runner.
+         task = SupervisedTask(self.root, "t-kill")
+-        task.assign(make_input(300000))
++        task.assign(make_input(2_000_000))
+         try:
+             task.spawn()
+             # Let the worker genuinely start and heartbeat before killing it.
+-            deadline = __import__("time").time() + 30.0
+-            while task.heartbeat() is None and __import__("time").time() < deadline:
+-                __import__("time").sleep(0.05)
++            deadline = time.time() + 60.0
++            while task.heartbeat() is None and time.time() < deadline:
++                time.sleep(0.05)
+             self.assertIsNotNone(task.heartbeat(), "the worker never heartbeated before the kill")
++            # Prove the worker is actually running before terminating it.
++            self.assertTrue(task.alive(), "worker exited before the kill landed")
++            self.assertFalse((task.task_dir / "result.json").exists(),
++                             "worker finished before the kill landed")
++            self.assertEqual(task.check_health(), "RUNNING",
++                             "worker was not mid-run at the kill point")
+             task.terminate()  # a real kill, not a simulated failure
+             self.assertFalse(task.alive())
+             self.assertEqual(task.check_health(), "STALLED")
+@@ -172,15 +180,28 @@
+     def test_supervisor_and_worker_both_dead_recovers_from_checkpoint(self):
+         import time
+         task = SupervisedTask(self.root, "t-double-crash")
+-        task.assign(make_input(300000))
++        # Long enough that the kill provably lands mid-run on a fast hosted
++        # runner. With 300,000 lines the worker could finish between the
++        # heartbeat observation and the kill, leaving result.json ok=true and
++        # making check_health() below report DONE instead of STALLED (observed
++        # once on the macOS arm64 runner in M1J run 50620408185, job
++        # 156196541086). 2,000,000 lines cannot finish in that window, and the
++        # preconditions prove the worker was actually running at the kill point.
++        task.assign(make_input(2_000_000))
+         task.spawn()
+-        deadline = time.time() + 30.0
++        deadline = time.time() + 60.0
+         while task.heartbeat() is None and time.time() < deadline:
+             time.sleep(0.05)
+-        self.assertIsNotNone(task.heartbeat())
++        self.assertIsNotNone(task.heartbeat(),
++                             "the worker never heartbeated before the kill")
++        self.assertTrue(task.alive(), "worker exited before the kill landed")
++        self.assertFalse((task.task_dir / "result.json").exists(),
++                         "worker finished before the kill landed")
++        self.assertEqual(task.check_health(), "RUNNING",
++                         "worker was not mid-run at the kill point")
+         worker_pid = task.proc.pid
+         # Both die: the worker is killed and the supervisor object is dropped.
+-        # SIGTERM where available; terminate() (real kill) otherwise.
++        # SIGKILL where available; terminate() (real kill) otherwise.
+         import os
+         import signal
+         death = getattr(signal, "SIGKILL", signal.SIGTERM)
+diff -uN a/tests/test_terminal_api.py b/tests/test_terminal_api.py
+--- a/tests/test_terminal_api.py
++++ b/tests/test_terminal_api.py
+@@ -4,11 +4,24 @@
+ import threading
+ import unittest
+ import urllib.request
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ from pathlib import Path
+ 
+ 
+ def _api(port, method, path, body=None):
+-    data = json.dumps(body or {}).encode()
++    # Ordinary GET/DELETE requests carry no request body. The previous helper
++    # always sent b"{}" with Content-Length: 2 even on GET; GET routes never
++    # consume a request body, so the HTTP/1.0 Connection: close server could
++    # close with unread bytes queued in the receive buffer (TCP reset), which
++    # on Windows surfaced as ConnectionAbortedError [WinError 10053]
++    # (CI run 50600893550). POST/PUT/PATCH keep their JSON bodies, and an
++    # explicitly supplied body is still honoured for any method.
++    if body is not None:
++        data = json.dumps(body).encode("utf-8")
++    elif method.upper() in ("POST", "PUT", "PATCH"):
++        data = b"{}"
++    else:
++        data = None
+     req = urllib.request.Request(
+         f"http://127.0.0.1:{port}{path}", data=data, method=method,
+         headers={"Content-Type": "application/json"})
+@@ -97,6 +110,151 @@
+         paths = [r["path"] for r in schema["routes"]]
+         self.assertIn("/v1/terminal/sessions", paths)
+         self.assertIn("/v1/terminal/sessions/{id}/exec", paths)
++
++
++class TerminalHttpFramingTests(unittest.TestCase):
++    """Request framing: GET carries no body, POST bodies stay intact."""
++
++    def setUp(self):
++        self.recorded = []
++        outer = self
++
++        class H(BaseHTTPRequestHandler):
++            def _handle(self):
++                n = int(self.headers.get("Content-Length", "0") or 0)
++                raw = self.rfile.read(n) if n else b""
++                outer.recorded.append({
++                    "method": self.command,
++                    "path": self.path,
++                    "content_length": self.headers.get("Content-Length"),
++                    "body": raw,
++                })
++                payload = json.dumps({"ok": True,
++                                      "method": self.command}).encode()
++                self.send_response(200)
++                self.send_header("Content-Type", "application/json")
++                self.send_header("Content-Length", str(len(payload)))
++                self.end_headers()
++                self.wfile.write(payload)
++
++            do_GET = do_POST = do_PUT = do_PATCH = _handle
++
++            def log_message(self, *a):
++                pass
++
++        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
++        self.srv.daemon_threads = True
++        self.port = self.srv.server_address[1]
++        self.th = threading.Thread(target=self.srv.serve_forever, daemon=True)
++        self.th.start()
++
++    def tearDown(self):
++        self.srv.shutdown()
++        self.srv.server_close()
++        self.th.join(timeout=10)
++
++    def test_get_requests_send_no_body_or_content_length(self):
++        code, payload = _api(self.port, "GET", "/v1/terminal/sessions")
++        self.assertEqual(code, 200)
++        self.assertTrue(payload["ok"])
++        rec = self.recorded[-1]
++        self.assertEqual(rec["method"], "GET")
++        self.assertEqual(rec["body"], b"")
++        self.assertIsNone(rec["content_length"])
++
++    def test_post_requests_preserve_their_bodies(self):
++        code, _ = _api(self.port, "POST",
++                       "/v1/terminal/sessions/term-x/exec",
++                       {"command": "echo hi", "origin": "agent"})
++        self.assertEqual(code, 200)
++        rec = self.recorded[-1]
++        self.assertEqual(rec["method"], "POST")
++        self.assertEqual(json.loads(rec["body"].decode("utf-8")),
++                         {"command": "echo hi", "origin": "agent"})
++        code, _ = _api(self.port, "POST", "/v1/terminal/sessions", {})
++        self.assertEqual(json.loads(self.recorded[-1]["body"].decode("utf-8")), {})
++
++    def test_explicit_body_is_honoured_for_other_methods(self):
++        code, _ = _api(self.port, "GET", "/probe", {"explicit": True})
++        self.assertEqual(code, 200)
++        self.assertEqual(json.loads(self.recorded[-1]["body"].decode("utf-8")),
++                         {"explicit": True})
++
++    def test_production_client_get_sends_no_body(self):
++        from client import AgentRuntimeClient
++        c = AgentRuntimeClient(f"http://127.0.0.1:{self.port}")
++        res = c.schema()
++        self.assertTrue(res["ok"])
++        rec = self.recorded[-1]
++        self.assertEqual(rec["method"], "GET")
++        self.assertEqual(rec["body"], b"")
++        self.assertIsNone(rec["content_length"])
++
++
++class TerminalConnectionShutdownTests(unittest.TestCase):
++    """Real terminal service: clean close when no unread body remains."""
++
++    @classmethod
++    def setUpClass(cls):
++        from runtime import AgentRuntime, RuntimeConfig
++        from service import serve
++        cls.tmp = Path(tempfile.mkdtemp(prefix="v10_termframe_"))
++        cls.rt = AgentRuntime(RuntimeConfig(
++            allowed_workspace_roots=[str(cls.tmp)]))
++        cls.srv = serve(cls.rt, "127.0.0.1", 0)
++        cls.port = cls.srv.server_address[1]
++        cls.th = threading.Thread(target=cls.srv.serve_forever, daemon=True)
++        cls.th.start()
++
++    @classmethod
++    def tearDownClass(cls):
++        try:
++            cls.srv.shutdown()
++            cls.srv.server_close()
++            cls.th.join(timeout=10)
++        except Exception:
++            pass
++        import shutil
++        shutil.rmtree(cls.tmp, ignore_errors=True)
++
++    def _raw(self, method, path, body=b""):
++        import socket
++        s = socket.create_connection(("127.0.0.1", self.port), timeout=10)
++        head = (f"{method} {path} HTTP/1.1\r\n"
++                f"Host: 127.0.0.1:{self.port}\r\n"
++                "Content-Type: application/json\r\n")
++        if body:
++            head += f"Content-Length: {len(body)}\r\n"
++        s.sendall((head + "Connection: close\r\n\r\n").encode() + body)
++        chunks = []
++        err = None
++        try:
++            while True:
++                chunk = s.recv(4096)
++                if not chunk:
++                    break
++                chunks.append(chunk)
++        except OSError as exc:
++            err = exc
++        finally:
++            s.close()
++        return b"".join(chunks), err
++
++    def test_get_without_body_closes_cleanly(self):
++        raw, err = self._raw("GET", "/v1/terminal/sessions")
++        self.assertIsNone(err)
++        self.assertTrue(raw.startswith(b"HTTP/1.0 200"), raw[:40])
++        head, _, body = raw.partition(b"\r\n\r\n")
++        lower = head.lower()
++        self.assertIn(b"content-length:", lower)
++        length = int(lower.split(b"content-length:", 1)[1]
++                     .split(b"\r\n", 1)[0].strip())
++        self.assertEqual(len(body), length)
++
++    def test_post_with_body_is_consumed_and_closes_cleanly(self):
++        raw, err = self._raw("POST", "/v1/terminal/sessions", b"{}")
++        self.assertIsNone(err)
++        self.assertTrue(raw.startswith(b"HTTP/1.0 201"), raw[:40])
+ 
+ 
+ if __name__ == "__main__":
+diff -uN a/tests/test_v090_phase1.py b/tests/test_v090_phase1.py
+--- a/tests/test_v090_phase1.py
++++ b/tests/test_v090_phase1.py
+@@ -5,6 +5,7 @@
+ """
+ import shutil
+ import subprocess
++import sys
+ import tempfile
+ import time
+ import unittest
+@@ -18,6 +19,7 @@
+     MachineCapability,
+     MachineCapabilityRegistry,
+     MemoryInfo,
++    OSInfo,
+     ToolInfo,
+     VirtualizationInfo,
+ )
+@@ -123,6 +125,10 @@
+         self.assertEqual({t.name for t in tools}, {"tool-a", "tool-b"})
+         self.assertEqual(tools[0].executable, tools[1].executable)
+ 
++    @unittest.skipUnless(
++        sys.platform == "win32",
++        "WSL probing (wsl.exe) only runs on Windows hosts "
++        "(machine_capability._discover_virtualization)")
+     def test_wsl_detection_mock(self):
+         reg = MachineCapabilityRegistry()
+         status_out = "Default Distribution: Ubuntu\nWSL version: 2.0.0\n"
+@@ -147,6 +153,26 @@
+         self.assertIn("Ubuntu", names)
+         self.assertIn("Debian", names)
+ 
++    @unittest.skipIf(sys.platform == "win32",
++                     "WSL probing is covered on Windows")
++    def test_wsl_probe_is_not_attempted_on_non_windows_hosts(self):
++        reg = MachineCapabilityRegistry()
++        seen = []
++
++        def fake_run(cmd, **kw):
++            seen.append(list(cmd))
++            m = mock.Mock()
++            m.returncode = 1
++            m.stdout = ""
++            m.stderr = ""
++            return m
++
++        with mock.patch("machine_capability.subprocess.run", side_effect=fake_run), \
++             mock.patch("machine_capability.shutil.which", return_value=None):
++            info = reg._discover_virtualization()
++        self.assertEqual(info.wsl_distros, [])
++        self.assertFalse(any(cmd[:1] == ["wsl"] for cmd in seen), seen)
++
+     def test_scan_cache_and_forced_rescan(self):
+         reg = MachineCapabilityRegistry(cache_ttl_seconds=3600.0)
+         calls = {"n": 0}
+@@ -191,6 +217,9 @@
+     def test_windows_paths_conversion(self):
+         reg = ExecutionEnvironmentRegistry()
+         machine = self._machine()
++        # A WSL2 host is a Windows machine: declare it on the profile so
++        # discovery does not depend on the host OS of the test runner.
++        machine.os = OSInfo(platform="Windows", architecture="x86_64")
+         machine.virtualization = VirtualizationInfo(
+             enabled=True, hypervisor="WSL2", wsl_version="2.0",
+             wsl_distros=[{"name": "Ubuntu", "state": "Running", "version": "2", "default": True}])
+diff -uN a/voice/realtime.py b/voice/realtime.py
+--- a/voice/realtime.py
++++ b/voice/realtime.py
+@@ -355,8 +355,11 @@
+                 if avatar_first_at is None:
+                     avatar_first_at = ms()
+ 
+-        lat["model_ttft_ms"] = ttft or 0.0
+-        lat["first_phrase_ms"] = first_phrase_at or 0.0
++        # Distinguish an absent measurement (no token / no phrase -> 0.0)
++        # from a measured, positive but very small duration.
++        lat["model_ttft_ms"] = ttft if ttft is not None else 0.0
++        lat["first_phrase_ms"] = (first_phrase_at
++                                  if first_phrase_at is not None else 0.0)
+         lat["avatar_event_ms"] = (avatar_first_at - (first_phrase_at or 0.0)
+                                   if avatar_first_at else 0.0)
+         # Lip-sync offset: TTS viseme timestamps preferred; estimation or
+@@ -370,7 +373,11 @@
+             avatar_fn("IDLE", {"session_id": session.session_id})
+             session.coordinator.finish()
+         check = session.budget.check(lat)
+-        ev = TurnEvidence(latencies_ms={k: round(v, 2) for k, v in lat.items()},
++        # Evidence keeps the measured values at full float precision (ms).
++        # Rounding to 2 dp turned genuine microsecond-scale measurements
++        # into 0.0, which is indistinguishable from "not measured". 0.0 now
++        # means absent/zero, never "rounded down".
++        ev = TurnEvidence(latencies_ms=dict(lat),
+                           budget_check={"ok": check["ok"],
+                                         "per_component": check["per_component"]},
+                           phrases=len(phrases), barge_in=barged)

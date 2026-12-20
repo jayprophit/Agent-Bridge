@@ -1,0 +1,9 @@
+{
+  "os": "iPadOS",
+  "python": "3.14.7",
+  "assertions": 17,
+  "policy_and_actual_app_sandbox_file_tests": "PASS",
+  "native_subprocess_tests": "NOT RUN locally",
+  "source_ast_checks": 8,
+  "scope": "iOS app sandbox only, not Windows/Linux/macOS native test evidence"
+}
