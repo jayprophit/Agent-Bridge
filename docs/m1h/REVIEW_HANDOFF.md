@@ -406,3 +406,95 @@ Windows only)? (f) should the `test_terminal_api` GET-body/Connection-close
 race be fixed in M1J as a separate reviewed test/route change? (g) release
 and integration authorization remains withheld pending independent review and
 the full/slow proof.
+
+---
+
+## 11. M1J candidate addendum — terminal HTTP reliability, erratum, cumulative package (SELF-REVIEW ONLY)
+
+Status: **prepared for independent human review — NOT independently
+approved.** M1J branch `fix/m1j-terminal-http-reliability` (base verified
+M1I head `e74d11ece87b44843acd7927729bcb0e7b07c00c`; commits `4e810e59`,
+`e9ce67f5`, docs commit). **No production source changed**; existing
+workflows and dependency locks untouched; PR #1/#2 drafts untouched.
+
+### 11.1 Corrections made in M1J
+
+1. **Terminal test helper framing (test-only):**
+   `tests/test_terminal_api.py::_api` no longer sends `b"{}"` with
+   Content-Length on ordinary GET/DELETE. Explicit bodies are honoured for
+   any method; POST/PUT/PATCH retain their JSON bodies (including historical
+   `b"{}"` when body omitted). All existing assertions unchanged. Six new
+   tests added: `TerminalHttpFramingTests` (GET no body/Content-Length,
+   POST/PUT/PATCH body preservation, explicit body, production
+   `AgentRuntimeClient` GET framing) and `TerminalConnectionShutdownTests`
+   (raw-socket GET without body clean HTTP/1.0 200 close with exact
+   Content-Length; raw POST with body consumed clean 201).
+2. **Supervised double-crash test race (test-only):**
+   `test_supervisor_and_worker_both_dead_recovers_from_checkpoint` used
+   300,000 lines and failed once on macOS in first M1J run `50620408185`
+   (`DONE != STALLED`, job `156196541086`) because the worker could finish
+   before the kill. Fixed in `e9ce67f5` with 2,000,000 lines, 60 s heartbeat
+   deadline + message, and preconditions (alive, no `result.json`,
+   `check_health() == "RUNNING"`) before SIGKILL; assertions preserved.
+3. **M1I documentation erratum:** `docs/m1i/REPORT.md` §4 corrected from
+   "21 tests total" to **23** for `tests/test_m1i_portability.py`
+   (source/collected/executed evidence in M1J run `50622725837`; ubuntu 23
+   PASS, macos 23 PASS, windows 19 PASS + 4 SKIP). No test code changed.
+
+### 11.2 Evidence and honest caveats
+
+- Final M1J run `50622725837` (head `e9ce67f5`): **23/23 jobs success**;
+  existing `ci` run `50622725781` success (full/slow job skipped — NOT RUN).
+- Fast suite: ubuntu 2283 PASS/0 FAIL/112 SKIP; windows 2278 PASS/117 SKIP;
+  macos 2283 PASS/112 SKIP; 55 deselected. Delta vs M1I: +6 PASS each OS
+  (new terminal tests); skips unchanged.
+- Terminal API ×30 declared repetitions: 30/30 runs clean on all 3 OS
+  (300 PASS each); supervised suite ×5: 5/5 clean on all 3 OS (70 PASS +
+  20 SKIP each); inventory counts 23/23/19+4; 108 intake baseline and 65
+  security baseline: green on all 3 OS; 23 intake mutations: 23/23 on job
+  `156203785553`; source-equivalence job `156203785627` verifies retained
+  M1E 8/8 and intake 23/23 proof inputs unchanged since `807ab222` /
+  `e74d11ec`.
+- **Reproduction caveat:** read-only probes (`ci/m1j_repro.py`) on all 3 OS
+  did NOT reproduce `WinError 10053`: raw GET-with-body closed cleanly and
+  60 old-style urllib GET-with-body calls were 200 on each OS; GET-no-body
+  controls were 57×200 + 3×HTTP 429 rate limited (confirmed locally). The
+  unread-body/close-reset mechanism remains the most plausible inference
+  from framing and HTTP/1.0 `Connection: close`, not a demonstrated
+  reproduction; no production HTTP change was made. The first commit
+  message overstated causality; the M1J report supersedes it.
+- **First M1J run preserved:** run `50620408185` (head `4e810e59`) 18/20
+  jobs success: macOS fast suite 2282 PASS/1 FAIL (supervised race above)
+  and strict mutation 22/23 (mutation "checkpoint manifest is overwritten
+  instead of merged": inner rc=1 but only
+  `test_every_surviving_backup_is_actually_restorable` failed; expected
+  `test_concurrent_snapshots_keep_every_file` missing). Inputs/harness
+  byte-identical to M1I; this is probabilistic concurrency, not an M1J
+  regression. Strict rule unchanged; 23/23 on rerun. First-run `ci`
+  `50620408058` success.
+
+### 11.3 Cumulative package and CI gate proposal
+
+- `docs/m1j/REVIEW_PACKAGE.md` consolidates M1C–M1J for independent review
+  (commit chain, 11 production files, trust boundaries, evidence, risk
+  register, reviewer checklist/commands).
+- `docs/m1j/CI_GATE_PROPOSAL.md` is a **read-only, unapplied** three-OS
+  required-CI-gate proposal. Read-only checks found `main` currently has no
+  classic branch protection (404) and no repository rules (`[]`); `ci.yml`
+  remains Windows-only and untouched. Proposed Tier A per-PR checks (3-OS
+  fast suite, 65 security baseline, 108 intake baseline, terminal ×30 +
+  supervised ×5 with macOS repetition/cadence option), Tier B tag checks
+  (mutation proofs, realtime ×10, recovery ×5, source-equivalence/full-slow),
+  enforcement settings and phased rollout; all require human approval.
+
+### 11.4 Open questions added by M1J
+
+- Accept helper-only fix + inference for WinError 10053 without controlled
+  reproduction, or request further Windows stress investigation?
+- Accept strict mutation result 22/23 once and 23/23 rerun, or require
+  strengthening the probabilistic concurrency mutation/test separately?
+- Approve/decline the CI gate proposal and choose ruleset vs classic
+  protection and macOS ×30 cadence.
+
+All §9 and §10 open decisions remain open; release/merge authorization is
+withheld; independent human review is NOT DONE.

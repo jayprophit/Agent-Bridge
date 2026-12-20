@@ -1,0 +1,446 @@
+{
+ "kind": "M1J-verification-record",
+ "phase": "M1J",
+ "created_utc": "2026-12-20",
+ "status": "implemented, verified on Ubuntu/Windows/macOS, backed up on isolated branch; SELF-REVIEW ONLY",
+ "independent_human_review": "NOT DONE",
+ "release_authorized": false,
+ "merge_authorized": false,
+ "pr_created": false,
+ "branch": "fix/m1j-terminal-http-reliability",
+ "base_m1i_head": "e74d11ece87b44843acd7927729bcb0e7b07c00c",
+ "components": [
+  {
+   "commit": "4e810e59e0a6b431c2639218f22e6632d9a39df5",
+   "purpose": "terminal API _api GET framing fix, 6 new tests, m1j harness/workflow",
+   "tree": "62ad790949bdcace80abd8868f62f3001b0a5916"
+  },
+  {
+   "commit": "e9ce67f54045d9ce767ede29750e1756ab810cd2",
+   "purpose": "test-only supervised double-crash race fix (2M lines + preconditions), repro HTTPError capture, supervised x5 job, verified hash list",
+   "tree": "679d58a8f6e787bcf2965313b40d5bd2c1a6357",
+   "parent": "4e810e59e0a6b431c2639218f22e6632d9a39df5"
+  }
+ ],
+ "docs_commit": "pending at generation; head of branch after docs commit",
+ "protected_refs": {
+  "main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+  "m1c": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+  "m1d": "10d100a3bc5ebd421e7946a4e21ac176c3170edc",
+  "m1e": "807ab222b0308010c93cfcead2b534c3129c7836",
+  "m1f": "cb4785693aefd5d94cf0a871722c36b062f0d9e1",
+  "m1g": "8a01c502b02bc22f57a9fb24b5c2a953d3b092d4",
+  "m1h": "60b0cf4e7c4a311311f97c5751c5fa7c4a0c3b7b",
+  "m1i": "e74d11ece87b44843acd7927729bcb0e7b07c00c",
+  "pr1_draft_untouched": true,
+  "pr2_draft_untouched": true
+ },
+ "production_source_changed_in_m1j": false,
+ "existing_workflows_modified": false,
+ "dependency_locks_modified": false,
+ "m1j_files_final": {
+  "tests/test_terminal_api.py": {
+   "bytes": 10394,
+   "sha256": "1a91162d21374ee85481d8d7d7956fc63eb7d0567f1fcb377699d8c63440ec9f"
+  },
+  "tests/test_supervised_workers.py": {
+   "bytes": 27066,
+   "sha256": "231ba14d3d388dd61a5d98ed8ecfb618dd33489efc5de69a820b021a53081660"
+  },
+  "ci/m1j_proof.py": {
+   "bytes": 8636,
+   "sha256": "bad77219b7b2d93bf572e2cf0bf08f4c6ea08bbf9c2610e6ca5a553ceb0bf75e"
+  },
+  "ci/m1j_repro.py": {
+   "bytes": 7288,
+   "sha256": "19a6a782eb5826b48324d5ee750760eef4dea30b25bc918d0900eb1cd848c3e0"
+  },
+  ".github/workflows/m1j-verify.yml": {
+   "bytes": 11352,
+   "sha256": "82c01117d15453b770cbe514cb5fda7e9cf3916f794b296ad61a08c564388112"
+  }
+ },
+ "m1j_test_changes": {
+  "tests/test_terminal_api.py": {
+   "source_test_methods": 10,
+   "pytest_collected": 10,
+   "existing": [
+    "test_create_list_get",
+    "test_exec_and_policy_deny",
+    "test_cancel_idle",
+    "test_schema_lists_terminal"
+   ],
+   "new_framing": [
+    "test_get_requests_send_no_body_or_content_length",
+    "test_post_requests_preserve_their_bodies",
+    "test_explicit_body_is_honoured_for_other_methods",
+    "test_production_client_get_sends_no_body"
+   ],
+   "new_shutdown": [
+    "test_get_without_body_closes_cleanly",
+    "test_post_with_body_is_consumed_and_closes_cleanly"
+   ],
+   "helper_behavior": "explicit body honoured for any method; POST/PUT/PATCH without body send b'{}'; GET/DELETE send no data and no Content-Length"
+  },
+  "tests/test_supervised_workers.py": {
+   "test": "TestSupervisedLifecycle::test_supervisor_and_worker_both_dead_recovers_from_checkpoint",
+   "change": "make_input(2_000_000), 60s heartbeat deadline + message, preconditions alive/result absent/check_health RUNNING before SIGKILL; STALLED -> recover INTERRUPTED -> spawn -> wait 0 -> verified assertions unchanged"
+  }
+ },
+ "m1i_documentation_correction": {
+  "file": "docs/m1i/REPORT.md",
+  "from": "21 tests total (test_m1i_portability.py)",
+  "to": 23,
+  "evidence": "source def test_ methods = 23, pytest --collect-only = 23 on all 3 OS in run 50622725837; class sum 4+7+1+4+4+1+2=23; no test code changed"
+ },
+ "reference_failure_preserved": {
+  "run": 50600893550,
+  "job": 156135336998,
+  "os": "windows-latest",
+  "test": "tests/test_terminal_api.py::TerminalRouteTests::test_create_list_get",
+  "error": "ConnectionAbortedError [WinError 10053]",
+  "counts": {
+   "PASS": 2269,
+   "FAIL": 1,
+   "SKIP": 113,
+   "deselected": 55
+  },
+  "url": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50600893550"
+ },
+ "reproduction": {
+  "script": "ci/m1j_repro.py",
+  "exit_policy": "always 0 (evidence only)",
+  "final_run": 50622725837,
+  "per_os_identical_outcome": true,
+  "results_by_os": {
+   "Linux": {
+    "raw_get_no_body": "200 165B clean_eof",
+    "raw_get_with_body": "200 165B clean_eof",
+    "raw_post_with_body": "201 clean_eof",
+    "urllib_old_get_with_body_x60": {
+     "ok:200": 60
+    },
+    "urllib_get_no_body_x60": {
+     "ok:200": 57,
+     "HTTP:429_rate_limited": 3
+    }
+   },
+   "Windows": {
+    "raw_get_no_body": "200 165B clean_eof",
+    "raw_get_with_body": "200 165B clean_eof",
+    "raw_post_with_body": "201 clean_eof",
+    "urllib_old_get_with_body_x60": {
+     "ok:200": 60
+    },
+    "urllib_get_no_body_x60": {
+     "ok:200": 57,
+     "HTTP:429_rate_limited": 3
+    }
+   },
+   "Darwin": {
+    "raw_get_no_body": "200 165B clean_eof",
+    "raw_get_with_body": "200 165B clean_eof",
+    "raw_post_with_body": "201 clean_eof",
+    "urllib_old_get_with_body_x60": {
+     "ok:200": 60
+    },
+    "urllib_get_no_body_x60": {
+     "ok:200": 57,
+     "HTTP:429_rate_limited": 3
+    }
+   }
+  },
+  "winerror_10053_reproduced": false,
+  "conclusion": "GET-with-body/unread-bytes-close-reset mechanism is plausible inference from framing and HTTP/1.0 close behavior, NOT demonstrated reproduction; intermittent green is not proof; production HTTP not changed"
+ },
+ "final_run": {
+  "id": 50622725837,
+  "head": "e9ce67f54045d9ce767ede29750e1756ab810cd2",
+  "workflow": "M1J terminal HTTP reliability verification",
+  "jobs_total": 23,
+  "jobs_success": 23,
+  "jobs_failure": 0,
+  "ci_run": {
+   "id": 50622725781,
+   "conclusion": "success",
+   "full_slow_job": "skipped (NOT RUN)"
+  },
+  "fast_suite": {
+   "selection": "pytest tests -m 'not slow'",
+   "deselected": 55,
+   "cases": 2395,
+   "ubuntu-latest": {
+    "python": "3.13.18",
+    "PASS": 2283,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 112,
+    "elapsed_s": 204.342,
+    "job": 156203785663
+   },
+   "windows-latest": {
+    "python": "3.13.17",
+    "PASS": 2278,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 117,
+    "elapsed_s": 391.496,
+    "job": 156203785647
+   },
+   "macos-latest": {
+    "python": "3.13.17",
+    "PASS": 2283,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 112,
+    "elapsed_s": 608.519,
+    "job": 156203785621
+   }
+  },
+  "fast_suite_delta_vs_m1i": "+6 PASS each OS (6 new terminal framing/shutdown tests); SKIP unchanged (112/117/112); deselected unchanged 55",
+  "terminal_repeated_x30": {
+   "tests_per_run": 10,
+   "repeat": 30,
+   "ubuntu-latest": {
+    "runs_passed": 30,
+    "PASS": 300,
+    "FAIL": 0,
+    "elapsed_s": 100.13,
+    "job": 156203785523
+   },
+   "windows-latest": {
+    "runs_passed": 30,
+    "PASS": 300,
+    "FAIL": 0,
+    "elapsed_s": 117.986,
+    "job": 156203785636
+   },
+   "macos-latest": {
+    "runs_passed": 30,
+    "PASS": 300,
+    "FAIL": 0,
+    "elapsed_s": 1150.245,
+    "job": 156203785650
+   }
+  },
+  "supervised_repeated_x5": {
+   "repeat": 5,
+   "ubuntu-latest": {
+    "runs_passed": 5,
+    "PASS": 70,
+    "SKIP": 20,
+    "elapsed_s": 29.398,
+    "job": 156203785736
+   },
+   "windows-latest": {
+    "runs_passed": 5,
+    "PASS": 70,
+    "SKIP": 20,
+    "elapsed_s": 56.862,
+    "job": 156203785618
+   },
+   "macos-latest": {
+    "runs_passed": 5,
+    "PASS": 70,
+    "SKIP": 20,
+    "elapsed_s": 34.477,
+    "job": 156203785547
+   }
+  },
+  "inventory": {
+   "tests/test_m1i_portability.py": {
+    "source_test_methods": 23,
+    "pytest_collected": 23,
+    "ubuntu": {
+     "PASS": 23,
+     "SKIP": 0,
+     "elapsed_s": 2.021,
+     "job": 156203785724
+    },
+    "windows": {
+     "PASS": 19,
+     "SKIP": 4,
+     "elapsed_s": 6.482,
+     "job": 156203785549,
+     "skipped_class": "ProcPosixLifecycleTests"
+    },
+    "macos": {
+     "PASS": 23,
+     "SKIP": 0,
+     "elapsed_s": 37.146,
+     "job": 156203785762
+    }
+   },
+   "tests/test_terminal_api.py": {
+    "source_test_methods": 10,
+    "pytest_collected": 10,
+    "all_os": true
+   }
+  },
+  "intake_baseline_108": {
+   "ubuntu": {
+    "PASS": 108,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0,
+    "elapsed_s": 38.266,
+    "job": 156203785812
+   },
+   "windows": {
+    "PASS": 108,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0,
+    "elapsed_s": 47.762,
+    "job": 156203785878
+   },
+   "macos": {
+    "PASS": 108,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0,
+    "elapsed_s": 73.724,
+    "job": 156203785875
+   }
+  },
+  "security_baseline_65": {
+   "ubuntu": {
+    "PASS": 65,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0,
+    "elapsed_s": 15.455,
+    "job": 156203785593
+   },
+   "windows": {
+    "PASS": 65,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0,
+    "elapsed_s": 16.621,
+    "job": 156203785310
+   },
+   "macos": {
+    "PASS": 65,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0,
+    "elapsed_s": 50.629,
+    "job": 156203785587
+   }
+  },
+  "intake_mutations_23": {
+   "job": 156203785553,
+   "os": "ubuntu-latest",
+   "python": "3.13.18",
+   "expect_mutations": 23,
+   "ok": true,
+   "outer_counts": {
+    "PASS": 1,
+    "FAIL": 0,
+    "ERROR": 0,
+    "SKIP": 0
+   },
+   "raw_tail": "1 passed, 23 subtests passed in 860.78s (0:14:20)",
+   "elapsed_s": 861.123,
+   "sources_unchanged": true,
+   "strict_rule": "caught only if inner pytest exits 1 AND every expected test appears in FAILED nodeids"
+  },
+  "source_equivalence": {
+   "job": 156203785627,
+   "ok": true,
+   "m1e_proof_inputs_unchanged_since_807ab222": true,
+   "intake_proof_inputs_unchanged_since_e74d11ec": true
+  }
+ },
+ "first_run_preserved": {
+  "id": 50620408185,
+  "head": "4e810e59e0a6b431c2639218f22e6632d9a39df5",
+  "jobs_total": 20,
+  "jobs_success": 18,
+  "jobs_failure": 2,
+  "ci_run": {
+   "id": 50620408058,
+   "conclusion": "success"
+  },
+  "failure_1": {
+   "job": 156196541086,
+   "name": "full fast suite (not slow) \u2014 macos-latest",
+   "counts": {
+    "PASS": 2282,
+    "FAIL": 1,
+    "ERROR": 0,
+    "SKIP": 112
+   },
+   "cases": 2395,
+   "elapsed_s": 603.267,
+   "failed_case": "tests.test_supervised_workers.TestSupervisedLifecycle::test_supervisor_and_worker_both_dead_recovers_from_checkpoint",
+   "message": "AssertionError: 'DONE' != 'STALLED'",
+   "cause": "300,000-line worker could finish between heartbeat and kill on fast macOS runner; result.json ok=true -> check_health DONE",
+   "fixed_in": "e9ce67f54045d9ce767ede29750e1756ab810cd2"
+  },
+  "failure_2": {
+   "job": 156196541067,
+   "name": "23 intake mutations rerun on M1J candidate \u2014 ubuntu 3.13",
+   "ok": false,
+   "expect_mutations": 23,
+   "strict_detected": 22,
+   "strict_not_detected": 1,
+   "raw_tail": "2 failed, 22 subtests passed in 860.25s (0:14:20)",
+   "elapsed_s": 860.648,
+   "not_detected_mutation": "the checkpoint manifest is overwritten instead of merged",
+   "failed_tests": [
+    "tests/test_cross_process_state.py::TestCrossProcessCheckpoints::test_every_surviving_backup_is_actually_restorable"
+   ],
+   "missing_expected_tests": [
+    "test_concurrent_snapshots_keep_every_file"
+   ],
+   "note": "probabilistic concurrency mutation; proof inputs byte-identical to M1I; strict rule not weakened; 23/23 on rerun 50622725837 job 156203785553"
+  },
+  "first_run_other_successes": [
+   "terminal repeated 30/30 on 3 OS (300 PASS each, jobs ubuntu 156196541192 / windows 156196541181 / macos 156196541119)",
+   "supervised job did not exist in first run",
+   "inventory 23/23/19+4",
+   "108/65 baselines",
+   "source equivalence",
+   "reproduction pre-capture (old GET-with-body 60/60 ok; 3 HTTPError unclassified later confirmed HTTP 429)"
+  ]
+ },
+ "local_ipados_sanity": {
+  "note": "non-authoritative; iOS has no subprocess; pytest via $HOME/workspace/mobile-m1g/pylib",
+  "test_terminal_api_not_exec": "9 passed, 1 deselected",
+  "test_m1i_portability_collect_only": "23 tests collected",
+  "repro_429_confirmed_locally": "57 ok:200 + 3 HTTP 429 rate limited"
+ },
+ "preserved_evidence": {
+  "m1i_final_run": 50602328119,
+  "m1i_erratum": "docs/m1i/REPORT.md 21 -> 23 tests total for test_m1i_portability.py",
+  "m1c_ide_48x48": "retained by no-touch/source-equivalence; not rerun in M1J",
+  "m1e_grant_mutations_8x8": "retained; executable source-equivalence verified in M1J job 156203785627",
+  "m1g_realtime_x10_recovery_x5": "green in M1I run 50602328119; not rerun in M1J",
+  "full_slow_release_proof": "NOT RUN"
+ },
+ "ci_gate_state_read_only": {
+  "main_classic_protection": 404,
+  "main_rules": [],
+  "ci_yml_unchanged": true,
+  "proposal": "docs/m1j/CI_GATE_PROPOSAL.md (read-only, not applied)"
+ },
+ "links": {
+  "final_run": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50622725837",
+  "final_ci": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50622725781",
+  "first_run": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50620408185",
+  "first_ci": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50620408058",
+  "reference_m1i_failure": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50600893550",
+  "m1i_final": "https://github.com/jayprophit/Agent-Bridge/actions/runs/50602328119",
+  "pr1": "https://github.com/jayprophit/Agent-Bridge/pull/1",
+  "pr2": "https://github.com/jayprophit/Agent-Bridge/pull/2"
+ },
+ "remaining_blockers": [
+  "independent human security/code review NOT DONE",
+  "full/slow release proof NOT RUN",
+  "MAT checkout and real Ollama inventory absent (persistent skips)",
+  "concurrency mutation strict 22/23 first run vs 23/23 rerun",
+  "no merge/deploy/release/training/live-provider/mobile execution authorized"
+ ]
+}

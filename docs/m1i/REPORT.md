@@ -67,12 +67,19 @@ never counted as passes):
 
 ## 4. New regression tests
 
-`tests/test_m1i_portability.py` (21 tests total): HardwareProfilerPortabilityTests
+`tests/test_m1i_portability.py` (**23 tests total**; erratum below): HardwareProfilerPortabilityTests
 (4), ProgressNormalizationPortabilityTests (7), SysinfoPortabilityTests (1),
 NetDurationPrecisionTests (4), ProcPosixLifecycleTests (4; real subprocesses,
 POSIX only), TlsFixtureConformanceTests (1), RegistryPlaceholderContractTests
 (2). Original assertions for supported platforms are unchanged; Batch B adds
 explicit non-Windows contract tests in the OCR/admin/WSL test modules.
+
+> **M1J erratum (2026-12-20):** earlier text said "21 tests total"; the
+> actual count is **23** (4+7+1+4+4+1+2 = 23). Confirmed without changing
+> tests: source `def test_` methods = 23, pytest `--collect-only` = 23, and
+> M1J run `50622725837` executed 23 on ubuntu (23 PASS), macos (23 PASS)
+> and windows (19 PASS + 4 declared SKIP in `ProcPosixLifecycleTests`).
+> No test code or assertion was modified by this documentation correction.
 
 Local iPadOS check of pure-Python portions (Batch A/B; classes requiring
 subprocess/openssl deselected/device-limited): 102 passed; the only 2 local
