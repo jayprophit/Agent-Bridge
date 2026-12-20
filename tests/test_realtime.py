@@ -6,6 +6,7 @@ audio); real-model/real-TTS portions are measured in the acceptance
 script (V08_REALTIME_LATENCY_REPORT).
 """
 import unittest
+from unittest import mock
 
 from voice.realtime import (
     BP_EXPEDITE, BP_OK, BP_PAUSE_PRODUCER, BP_SHED, IDLE, LISTENING,
@@ -163,6 +164,111 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(sess.barge_in_count, 1)
         self.assertEqual(sess.coordinator.state, IDLE)
         self.assertIn("LISTENING", seen)
+
+
+class _FakeMonotonic:
+    """Deterministic monotonic clock: fixed advance per call, recorded."""
+
+    def __init__(self, start: float = 0.0, step_s: float = 41e-9):
+        self.now = start
+        self.step_s = step_s
+        self.calls: list[float] = []
+
+    def __call__(self) -> float:
+        value = self.now
+        self.now += self.step_s
+        self.calls.append(value)
+        return value
+
+
+class PrecisionRegressionTests(unittest.TestCase):
+    """M1G: evidence preserves measured microsecond-scale latencies.
+
+    The old 2-dp rounding turned a genuine 1-26 us TTFT into 0.0, making a
+    positive measurement indistinguishable from a missing one.
+    """
+
+    TOKENS = ["Hello ", "world. ", "Second sentence."]
+
+    def _run(self, clock, sess=None, tokens=None):
+        sess = sess or RealtimeSession(agent_session_id="agent-1")
+        pipe = RealtimePipeline()
+        with mock.patch("voice.realtime.time.monotonic", clock):
+            ev = pipe.run_streaming_turn(
+                sess, ["hel", "hello"],
+                list(self.TOKENS if tokens is None else tokens))
+        return sess, ev
+
+    def test_microsecond_ttft_is_not_rounded_to_zero(self):
+        clock = _FakeMonotonic(step_s=41e-9)
+        sess, ev = self._run(clock)
+        # t0 is the first clock read; ttft is the read on the first token.
+        raw_ttft_ms = (clock.calls[3] - clock.calls[0]) * 1000.0
+        self.assertGreater(raw_ttft_ms, 0.0)
+        self.assertLess(raw_ttft_ms, 0.005)  # old round(v, 2) gave 0.0
+        self.assertEqual(ev.latencies_ms["model_ttft_ms"], raw_ttft_ms)
+        self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
+        self.assertEqual(
+            sess.metrics[-1]["latencies_ms"]["model_ttft_ms"], raw_ttft_ms)
+        self.assertTrue(ev.budget_check["ok"])
+        self.assertTrue(ev.budget_check["per_component"]["model_ttft_ms"])
+        self.assertEqual(sess.coordinator.state, IDLE)
+
+    def test_precision_boundaries_are_preserved(self):
+        # Values straddling the old 2-dp rounding thresholds and clock-tick
+        # scale: all are measured, positive, and must stay strictly positive.
+        for target_raw_ms in (0.000041, 0.0000417, 0.004999, 0.005, 0.005001,
+                              0.009, 0.01, 0.05):
+            step_s = target_raw_ms / 1000.0 / 3.0
+            clock = _FakeMonotonic(step_s=step_s)
+            _, ev = self._run(clock)
+            raw_ttft_ms = (clock.calls[3] - clock.calls[0]) * 1000.0
+            self.assertAlmostEqual(raw_ttft_ms, target_raw_ms, places=12)
+            self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
+            self.assertEqual(ev.latencies_ms["model_ttft_ms"], raw_ttft_ms)
+
+    def test_zero_measurement_is_reported_zero_not_fabricated(self):
+        clock = _FakeMonotonic(step_s=0.0)
+        _, ev = self._run(clock)
+        self.assertEqual(ev.latencies_ms["model_ttft_ms"], 0.0)
+        self.assertEqual(ev.latencies_ms["turn_ms"], 0.0)
+        self.assertTrue(ev.budget_check["ok"])
+
+    def test_missing_first_token_is_zero_not_positive(self):
+        clock = _FakeMonotonic(step_s=41e-9)
+        sess, ev = self._run(clock, tokens=[])
+        self.assertEqual(ev.latencies_ms["model_ttft_ms"], 0.0)
+        self.assertEqual(ev.latencies_ms["first_phrase_ms"], 0.0)
+        self.assertEqual(ev.phrases, 0)
+        self.assertTrue(ev.budget_check["ok"])
+        self.assertEqual(sess.coordinator.state, IDLE)
+
+    def test_budget_compares_unrounded_measurable_values(self):
+        b = LatencyBudget(model_ttft_ms=0.0001)
+        res = b.check({"model_ttft_ms": 0.000123})
+        self.assertFalse(res["per_component"]["model_ttft_ms"])
+        self.assertFalse(res["ok"])
+
+    def test_repeated_real_clock_runs_all_keep_positive_ttft(self):
+        import time
+        for _ in range(200):
+            calls: list[float] = []
+            real_monotonic = time.monotonic
+
+            def rec(_real=real_monotonic, _calls=calls):
+                value = _real()
+                _calls.append(value)
+                return value
+
+            sess = RealtimeSession(agent_session_id="agent-repeat")
+            pipe = RealtimePipeline()
+            with mock.patch("voice.realtime.time.monotonic", rec):
+                ev = pipe.run_streaming_turn(
+                    sess, ["hel", "hello"], list(self.TOKENS))
+            raw_ttft_ms = (calls[3] - calls[0]) * 1000.0
+            self.assertEqual(ev.latencies_ms["model_ttft_ms"], raw_ttft_ms)
+            self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
+            self.assertGreater(ev.latencies_ms["turn_ms"], 0.0)
 
 
 class SchedulerTests(unittest.TestCase):

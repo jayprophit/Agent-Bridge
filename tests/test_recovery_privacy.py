@@ -12,7 +12,9 @@ reading.
 """
 from __future__ import annotations
 
+import socket
 import threading
+import time
 import unittest
 
 from client import AgentRuntimeClient, ClientError
@@ -21,20 +23,64 @@ from service import serve
 from tests.test_actions_intake import IntakeBase
 
 
+def _shutdown(srv, thread) -> None:
+    """Stop a live service: stop the loop, close the socket, join thread."""
+    srv.shutdown()
+    srv.server_close()
+    thread.join(timeout=10)
+
+
+def _assert_no_listener(test: unittest.TestCase, port: int) -> None:
+    """Assert that nothing listens on 127.0.0.1:port.
+
+    A raw bind() is not a valid listener check: after the service closes
+    its connections, those 4-tuples sit in TIME_WAIT on the port, and a
+    plain bind() (no address reuse) fails with EADDRINUSE on Linux/macOS
+    even though no socket is listening.  A TCP connect to loopback gets
+    ECONNREFUSED (ConnectionRefusedError) on Linux, Windows and macOS
+    exactly when no listener accepts; stale TIME_WAIT entries do not
+    answer a fresh SYN.
+    """
+    deadline = time.monotonic() + 5.0
+    last: OSError | None = None
+    while time.monotonic() < deadline:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(1.0)
+            try:
+                s.connect(("127.0.0.1", port))
+            except ConnectionRefusedError:
+                return
+            except OSError as exc:  # timeout/transient: inconclusive, retry
+                last = exc
+            else:
+                test.fail(f"a listener is still accepting on port {port}")
+        time.sleep(0.05)
+    test.fail(f"port {port} did not refuse connections: {last!r}")
+
+
+def _assert_released(test: unittest.TestCase, srv, thread, port: int) -> None:
+    """The service thread stopped, the socket is closed, nothing listens."""
+    test.assertFalse(thread.is_alive(), "service thread did not terminate")
+    test.assertEqual(srv.socket.fileno(), -1,
+                     "listening socket was not closed")
+    _assert_no_listener(test, port)
+
+
 class TestRestartBoundary(IntakeBase):
     def test_restarted_service_does_not_invent_outcomes(self):
         r = self.act("rc-1", "write", "rc.txt", payload={"content": "v"})
         self.assertEqual(r["outcome"], "SUCCEEDED")
         action_id = "rc-1"
         # kill the service: threads, sessions and the action index die with it
-        self.svc.srv.shutdown()
-        self.svc.srv.server_close()
         port = self.svc.port
+        _shutdown(self.svc.srv, self.svc.th)
+        _assert_released(self, self.svc.srv, self.svc.th, port)
         # a new service over the same workspace knows nothing of the old run
         rt2 = AgentRuntime(RuntimeConfig(
             allowed_workspace_roots=[str(self.svc.tmp)]))
         srv2 = serve(rt2, "127.0.0.1", port)
-        threading.Thread(target=srv2.serve_forever, daemon=True).start()
+        th2 = threading.Thread(target=srv2.serve_forever, daemon=True)
+        th2.start()
         try:
             c2 = AgentRuntimeClient(f"http://127.0.0.1:{port}")
             with self.assertRaises(ClientError) as ctx:
@@ -42,14 +88,60 @@ class TestRestartBoundary(IntakeBase):
             # 404 unknown: honest absence, not a reconstructed success
             self.assertIn("404", str(ctx.exception))
         finally:
-            srv2.shutdown()
-            srv2.server_close()
+            _shutdown(srv2, th2)
+        _assert_released(self, srv2, th2, port)
         # world state survived even though the record did not
         self.assertEqual((self.svc.ws / "rc.txt").read_text(), "v")
-        # prevent tearDown double-close noise
-        import socket
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", port))
+
+
+class TestRestartCycles(IntakeBase):
+    def test_repeated_restart_cycles_release_each_listener(self):
+        """Consecutive service lifetimes on one port: every shutdown must
+        stop the thread, close the listening socket and leave no listener;
+        each replacement serves the same workspace and inherits none of the
+        earlier lifetimes' in-memory action records."""
+        port = self.svc.port
+        ws = self.svc.ws
+        _shutdown(self.svc.srv, self.svc.th)
+        _assert_released(self, self.svc.srv, self.svc.th, port)
+        for i in range(4):
+            rt = AgentRuntime(RuntimeConfig(
+                allowed_workspace_roots=[str(self.svc.tmp)]))
+            srv = serve(rt, "127.0.0.1", port)
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            try:
+                c = AgentRuntimeClient(f"http://127.0.0.1:{port}")
+                r = c.submit_action(
+                    action_id=f"cycle-{i}", action="write",
+                    resource=f"cycle-{i}.txt", workspace=str(ws),
+                    payload={"content": f"value-{i}"})
+                self.assertEqual(r["outcome"], "SUCCEEDED")
+                self.assertEqual((ws / f"cycle-{i}.txt").read_text(),
+                                 f"value-{i}")
+                # this lifetime knows the effect it performed...
+                self.assertEqual(c.action_status(f"cycle-{i}")["outcome"],
+                                 "SUCCEEDED")
+            finally:
+                _shutdown(srv, th)
+            _assert_released(self, srv, th, port)
+        # ...but a further lifetime inherits none of the earlier records
+        rt = AgentRuntime(RuntimeConfig(
+            allowed_workspace_roots=[str(self.svc.tmp)]))
+        srv = serve(rt, "127.0.0.1", port)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            c = AgentRuntimeClient(f"http://127.0.0.1:{port}")
+            for i in range(4):
+                with self.assertRaises(ClientError) as ctx:
+                    c.action_status(f"cycle-{i}")
+                self.assertIn("404", str(ctx.exception))
+                self.assertEqual((ws / f"cycle-{i}.txt").read_text(),
+                                 f"value-{i}")
+        finally:
+            _shutdown(srv, th)
+        _assert_released(self, srv, th, port)
 
 
 class TestSessionLifecycleRecovery(IntakeBase):
