@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
@@ -129,6 +130,9 @@ def main() -> int:
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     resp.read()
                 return f"ok:{resp.status}"
+            except urllib.error.HTTPError as exc:
+                detail = exc.read()[:120].decode("utf-8", "replace")
+                return f"HTTP:{exc.code}:{detail}"
             except Exception as exc:  # noqa: BLE001
                 return f"{type(exc).__name__}:{getattr(exc, 'errno', None)}"
 

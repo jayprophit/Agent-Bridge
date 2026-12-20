@@ -50,6 +50,7 @@ VERIFIED = [
     "ci/m1j_proof.py",
     "ci/m1j_repro.py",
     "tests/test_terminal_api.py",
+    "tests/test_supervised_workers.py",
 ]
 
 
