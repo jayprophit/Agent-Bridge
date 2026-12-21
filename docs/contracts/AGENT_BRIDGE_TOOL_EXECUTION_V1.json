@@ -1,0 +1,75 @@
+{
+  "auth_assurance": [
+    "unverified",
+    "claimed",
+    "fixture",
+    "authenticated"
+  ],
+  "authority_rules": [
+    "caller-supplied owner/reviewer strings do not grant authority",
+    "approval is bound to request_id, tool manifest digest, permission scope and actor identity",
+    "unauthenticated/fixture identities cannot authorize operational actions",
+    "simulated execution cannot be represented as real isolation",
+    "external execution outcomes are conservative until reconciled"
+  ],
+  "contract_version": "agent-bridge-tool-execution/v1",
+  "environments": [
+    "simulated",
+    "github-actions-container",
+    "gvisor",
+    "firecracker",
+    "docker-container",
+    "podman-container",
+    "vm",
+    "microvm",
+    "cabbox-linux"
+  ],
+  "identity_types": [
+    "owner",
+    "user",
+    "reviewer",
+    "agent",
+    "subagent",
+    "worker",
+    "service",
+    "device"
+  ],
+  "recovery_classes": [
+    "NOT_DISPATCHED",
+    "DISPATCH_UNCERTAIN",
+    "DISPATCHED",
+    "RESULT_RECEIVED",
+    "SETTLEMENT_PENDING",
+    "SETTLED",
+    "COMPLETION_PENDING",
+    "COMPLETED",
+    "CANCELLED",
+    "RECOVERY_REQUIRED"
+  ],
+  "request_schema": "agent-bridge-tool-request/v1",
+  "result_schema": "agent-bridge-tool-result/v1",
+  "result_statuses": [
+    "completed",
+    "failed",
+    "cancelled",
+    "denied",
+    "uncertain"
+  ],
+  "schema": "agent-bridge-contract/v1",
+  "side_effects": [
+    "read_only",
+    "local_write",
+    "external_write",
+    "network",
+    "credential_access",
+    "personal_data",
+    "financial",
+    "device_control",
+    "privileged",
+    "destructive",
+    "persistent"
+  ],
+  "supported_versions": [
+    "agent-bridge-tool-execution/v1"
+  ]
+}
