@@ -120,16 +120,23 @@ class HygieneTests(unittest.TestCase):
         missing = [entry for entry in REQUIRED_GITIGNORE if entry not in text]
         self.assertEqual(missing, [], f".gitignore missing: {missing}")
 
-    def test_no_open_source_license_added(self):
-        for name in ("LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING",
-                     "UNLICENSE"):
-            self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, name)),
-                             f"{name} must not exist without owner approval")
+    def test_owner_approved_license_and_ai_disclosure(self):
+        # The owner approved AGPL-3.0-or-later for the estate on 2026-12-22.
+        lic_path = os.path.join(REPO_ROOT, "LICENSE")
+        self.assertTrue(os.path.exists(lic_path), "LICENSE must exist")
+        with open(lic_path, encoding="utf-8") as f:
+            licence = f.read()
+        self.assertIn("GNU AFFERO GENERAL PUBLIC LICENSE", licence)
+        self.assertIn("Version 3", licence)
+        self.assertTrue(os.path.exists(os.path.join(REPO_ROOT, "AI_ASSISTANCE.md")),
+                        "AI_ASSISTANCE.md must exist")
         with open(os.path.join(REPO_ROOT, "README.md"), encoding="utf-8") as f:
             readme = f.read()
-        for grant in ("MIT License", "Apache License", "GNU GENERAL PUBLIC",
-                      "BSD 3-Clause", "The Unlicense"):
-            self.assertNotIn(grant, readme)
+        self.assertIn("AI assistance disclosure", readme)
+        self.assertIn("AGPL-3.0-or-later", readme)
+        with open(os.path.join(REPO_ROOT, "pyproject.toml"), encoding="utf-8") as f:
+            pyproject = f.read()
+        self.assertIn("AGPL-3.0-or-later", pyproject)
 
     def test_no_personal_absolute_paths_in_source(self):
         hits = []
