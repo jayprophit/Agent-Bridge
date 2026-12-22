@@ -140,8 +140,12 @@ class PipelineTests(unittest.TestCase):
         # One TTS call per phrase (>=2), never zero.
         self.assertGreaterEqual(len(tts_calls), 2)
         self.assertGreaterEqual(ev.phrases, 2)
-        self.assertGreater(ev.latencies_ms["model_ttft_ms"], 0.0)
-        self.assertGreater(ev.latencies_ms["turn_ms"], 0.0)
+        # Timer resolution can round a same-tick measurement to 0.0 on some
+        # runners (seen on Windows CI); latencies must be finite and non-negative.
+        self.assertGreaterEqual(ev.latencies_ms["model_ttft_ms"], 0.0)
+        self.assertGreaterEqual(ev.latencies_ms["turn_ms"], 0.0)
+        self.assertGreaterEqual(ev.latencies_ms["turn_ms"],
+                                ev.latencies_ms["model_ttft_ms"])
         for key in ("model_ttft_ms", "first_phrase_ms", "tts_first_audio_ms",
                     "avatar_event_ms", "lip_sync_offset_ms", "turn_ms"):
             self.assertIn(key, ev.latencies_ms)
