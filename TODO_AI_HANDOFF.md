@@ -10,3 +10,4 @@
 - [ ] Add real device integrations (USB/serial/Bluetooth/MIDI/robotics/IoT) with explicit permission gates; no live actuation by default.
 - [ ] Complete cross-repository Genesis integration and native Aetherius bridge.
 - [ ] Keep proprietary-brand/legal constraints; validate all external providers licences.
+- [ ] Apply estate Decentralised Data Policy (`DECENTRALISED_DATA_POLICY.md`): all persistent app/project data on-chain or Nostr; private data encrypted; no central app DB.
