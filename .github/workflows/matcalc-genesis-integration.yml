@@ -1,0 +1,55 @@
+name: matcalc-genesis-integration
+
+on:
+  push:
+    branches: ['integration/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matcalc-genesis-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: Materialize pinned MAT and Genesis revisions via API
+        run: |
+          set -eu
+          mkdir mat genesis
+          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/jayprophit/Materials-Atlas-Table-Codex---MAT/tarball/8e91007465ea3c4a02e058d76b99c90deb5a6167" -o mat.tgz
+          tar -xzf mat.tgz -C mat --strip-components=1
+          rm mat.tgz
+          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/jayprophit/Genesis/tarball/80ad4bd8273f738464626d927eadae415a483faa" -o genesis.tgz
+          tar -xzf genesis.tgz -C genesis --strip-components=1
+          rm genesis.tgz
+      - name: Test MAT API unit contract
+        run: node --test mat/scripts/tests/matcalc_api.test.mjs
+      - name: Test Agent Bridge Matcalc client
+        run: python -m unittest tests.test_matcalc_client -v
+      - name: Run real MAT service and cross-project Genesis World integration
+        run: |
+          set -eu
+          export MATCALC_API_TOKEN="ci-$(python -c 'import secrets;print(secrets.token_hex(16))')"
+          node mat/scripts/matcalc_api.mjs --host 127.0.0.1 --port 18765 > mat-api.log 2>&1 &
+          PID=$!
+          trap 'kill $PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:18765/health >/dev/null 2>&1; then break; fi
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:18765/health
+          python integrations/matcalc_genesis_e2e.py --url http://127.0.0.1:18765 --token "$MATCALC_API_TOKEN" --genesis-root genesis --out mat-genesis-evidence.json
+          cat mat-genesis-evidence.json
+      - name: Upload cross-project integration evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: matcalc-genesis-integration-evidence
+          retention-days: 90
+          path: |
+            mat-genesis-evidence.json
+            mat-api.log
