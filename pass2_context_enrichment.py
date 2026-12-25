@@ -51,6 +51,11 @@ def _load_py(name, path):
     return mod
 
 
+def _load_json(name, path):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 reconciler = _load_py("reconciler_p2", AB / "reconcile_unknown_requirements.py")
 KW_MATCHERS = reconciler.KW_MATCHERS
 
@@ -363,8 +368,8 @@ def main():
                                  ("SUPERSESSION_REGISTER", AB / "SUPERSESSION_REGISTER.json", "SUPERSESSION_CHAINS"),
                                  ("CONTRADICTION_REGISTER", AB / "CONTRADICTION_REGISTER.json", "CONTRADICTIONS")]:
         try:
-            mod = _load_py("reg_" + attr.lower(), path)
-            registers.append((reg_name, getattr(mod, attr, [])))
+            data = _load_json("reg_" + attr.lower(), path)
+            registers.append((reg_name, data.get(attr, []) if isinstance(data, dict) else []))
         except Exception as e:
             print(f"  WARN: register {reg_name} unloadable ({e}); continuing without it")
             registers.append((reg_name, []))

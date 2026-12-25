@@ -93,9 +93,9 @@ def main():
 
     idx, _ = p2.load_records()
     id_index = p2.build_id_index([
-        ("DECISION_LEDGER", p2._load_py("d2", p2.AB / "DECISION_LEDGER.json").KEY_DECISIONS),
-        ("SUPERSESSION_REGISTER", p2._load_py("s2", p2.AB / "SUPERSESSION_REGISTER.json").SUPERSESSION_CHAINS),
-        ("CONTRADICTION_REGISTER", p2._load_py("c2", p2.AB / "CONTRADICTION_REGISTER.json").CONTRADICTIONS)])
+        ("DECISION_LEDGER", p2._load_json("d2", p2.AB / "DECISION_LEDGER.json")["KEY_DECISIONS"]),
+        ("SUPERSESSION_REGISTER", p2._load_json("s2", p2.AB / "SUPERSESSION_REGISTER.json")["SUPERSESSION_CHAINS"]),
+        ("CONTRADICTION_REGISTER", p2._load_json("c2", p2.AB / "CONTRADICTION_REGISTER.json")["CONTRADICTIONS"])])
 
     enriched = []
     for rec in items:
