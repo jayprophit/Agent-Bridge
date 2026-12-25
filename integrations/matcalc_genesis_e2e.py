@@ -12,6 +12,7 @@ import math
 import os
 import sys
 import time
+import importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BRIDGE_ROOT = os.path.dirname(HERE)
@@ -26,8 +27,13 @@ def main():
     ap.add_argument("--genesis-root", required=True)
     ap.add_argument("--out", default="mat-genesis-evidence.json")
     args = ap.parse_args()
-    sys.path.insert(0, os.path.abspath(args.genesis_root))
-    from genesis_model.embodied_world import EmbodiedWorld  # noqa: E402
+    world_path = os.path.join(os.path.abspath(args.genesis_root), "genesis_model", "embodied_world.py")
+    if not os.path.isfile(world_path):
+        raise SystemExit("Genesis embodied_world.py not found")
+    spec = importlib.util.spec_from_file_location("genesis_embodied_world", world_path)
+    world_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(world_mod)
+    EmbodiedWorld = world_mod.EmbodiedWorld
 
     client = MatcalcClient(args.url, args.token)
     caps = client.capabilities()
