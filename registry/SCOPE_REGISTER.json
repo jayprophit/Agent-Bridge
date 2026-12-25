@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-12-25T13:18:31Z",
+  "policy_id": "POL-SCOPE-0001",
+  "schema": "aetherius.scope-register/v1",
+  "scope_items": [
+    {
+      "area": "Protocols: MCP, A2A, REST, GraphQL, gRPC, WebSockets, IPC",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-001",
+      "owner": "AB"
+    },
+    {
+      "area": "Agent communication discovery/negotiation/delegation/coordination",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-002",
+      "owner": "AB"
+    },
+    {
+      "area": "Model interoperability native/local/remote",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-003",
+      "owner": "AB"
+    },
+    {
+      "area": "Registered permission-controlled tools",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-004",
+      "owner": "AB"
+    },
+    {
+      "area": "Hardware devices/instruments/sensors/actuators",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-005",
+      "owner": "AB"
+    },
+    {
+      "area": "Authenticated workers and isolated execution",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-006",
+      "owner": "AB"
+    },
+    {
+      "area": "OS/browser/cloud/app/database/robotics integration",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-007",
+      "owner": "AB"
+    },
+    {
+      "area": "Binary/ternary/quantum representation reverse engineering",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-008",
+      "owner": "AB"
+    },
+    {
+      "area": "Identity, permissions, trust, audit, verification",
+      "canonical_ref": "registry/POL-SCOPE-0001.json",
+      "disposition": "PRESERVED_TARGET_NOT_VERIFIED",
+      "id": "AB-SCOPE-009",
+      "owner": "AB"
+    }
+  ],
+  "status": "owner_authorised"
+}
