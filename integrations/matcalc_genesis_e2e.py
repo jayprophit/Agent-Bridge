@@ -32,6 +32,7 @@ def main():
         raise SystemExit("Genesis embodied_world.py not found")
     spec = importlib.util.spec_from_file_location("genesis_embodied_world", world_path)
     world_mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = world_mod
     spec.loader.exec_module(world_mod)
     EmbodiedWorld = world_mod.EmbodiedWorld
 
