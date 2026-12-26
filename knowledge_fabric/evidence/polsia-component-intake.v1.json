@@ -1,0 +1,481 @@
+{
+  "schema": "aetherius-component-intake/v1",
+  "source": {
+    "repository": "jayprophit/Polsia-free-v1-unlimited",
+    "revision": "8a650412e862b98e90e75bdc7c9884743ccd03bb8a52784f0337dd9aabe60bf2",
+    "tree": "cdf469ccae6171b4a209a9252aea382e20208517a6f35f815fca9d61906148ab",
+    "git_object_format": "sha256"
+  },
+  "inventory": {
+    "files": 8246,
+    "directories": 833,
+    "bytes": 465375905,
+    "unique_blobs": 5285,
+    "repeated_file_entries": 2961,
+    "repeated_bytes": 109055990
+  },
+  "destination_revisions": {
+    "Aetherius-OS": "6dd6b9c3c0d3ad8a4bf5d615e82990f4dc031a8b",
+    "Aetherius_One": "48b32b0c001404d5951defb14e7d8412a3611b1a0825203078de6aee6f69d208",
+    "Genesis": "b4354c8919be756d919ffade140802ba4d7c0d2e",
+    "Agent-Bridge": "5dda30a7895e2414a0e0340a4474179f94215b26",
+    "Materials-Atlas-Table-Codex---MAT": "c5d7cd2d9c8c59c9d41e33ed3b1289814c8fa372"
+  },
+  "components": [
+    {
+      "key": "team-workflow",
+      "project": "Aetherius_One",
+      "title": "Role-based company teams and action lifecycle",
+      "summary": "Role selection by task, shared action journal, pause/retry and approval cards; preserve existing Hive Mind, task leases and approval authority.",
+      "source_files": [
+        {
+          "path": "app/src/studio.js",
+          "git_blob": "62910ce2f92d5f1db02cd6ce587b151356d52bf82b632d7fcc509e79d3549777",
+          "bytes": 213378
+        },
+        {
+          "path": "app/src/actions.js",
+          "git_blob": "19f167d577e10a8728ec87790ee47f0203b9b09ed7745da5fe447f1cb52d8805",
+          "bytes": 16424
+        },
+        {
+          "path": "app/src/solo.js",
+          "git_blob": "e14ec1c46a4c0af06214b6a74836d3276244d643e2c73819c9d8bc916fdb27ff",
+          "bytes": 3462
+        },
+        {
+          "path": "app/src/chat.js",
+          "git_blob": "49ce339614648efcb8c0a2eb97b8d0d3650fe2dcd477e957e85de1d3d041dc89",
+          "bytes": 25086
+        }
+      ],
+      "destination_paths": [
+        "harness/hive_mind_orchestrator.py",
+        "harness/hive_mind_rea.py",
+        "harness/programme_control.py"
+      ],
+      "disposition": "adapt_existing"
+    },
+    {
+      "key": "rea-discovery",
+      "project": "Aetherius_One",
+      "title": "Research evaluation and reliability",
+      "summary": "Reference evidence states, source-linked competitive research and continuous review patterns; carry claims as unverified until independently benchmarked.",
+      "source_files": [
+        {
+          "path": "app/src/rea-targets.js",
+          "git_blob": "111fbf8c13ad7ff056ecefdcbe5428b292e2d16723b58aea6249849f99a72ec2",
+          "bytes": 16788
+        },
+        {
+          "path": "app/src/competitive-intel.js",
+          "git_blob": "fac3f9dfc5899a5289565fd86d3b5e3b14d6248eeacbe671c1974c0f7202453a",
+          "bytes": 10392
+        },
+        {
+          "path": "app/src/mechanisms.js",
+          "git_blob": "2e9e8fba9f6986510cc7797212ede48342c6172ade5b15fc908d66254a154469",
+          "bytes": 5639
+        }
+      ],
+      "destination_paths": [
+        "registry/COMPETITOR_RESEARCH.json",
+        "harness/hive_mind_rea.py"
+      ],
+      "disposition": "reference_and_adapt"
+    },
+    {
+      "key": "model-capabilities",
+      "project": "Agent-Bridge",
+      "title": "Engine capability and protocol registry",
+      "summary": "Provider-neutral engine selection, capability catalogue and tool permission patterns; reconcile against existing model/provider registries rather than a duplicate runtime.",
+      "source_files": [
+        {
+          "path": "app/src/registries.js",
+          "git_blob": "77fa4a8e7c441f1ff888fa1c94ae615bab1b805a6ccf14ac980c9b019894c633",
+          "bytes": 20431
+        },
+        {
+          "path": "app/src/models.js",
+          "git_blob": "f3da90d46626f625fafa2e2b67109978507eece690174644a424c882867f14e7",
+          "bytes": 4830
+        },
+        {
+          "path": "app/src/agent-platforms.js",
+          "git_blob": "3683fa13a7b5e911bfd7b52e06b23a77bca8d8c556c9071c84a8d7b6000ce231",
+          "bytes": 3796
+        }
+      ],
+      "destination_paths": [
+        "models/provider_registry.py",
+        "models/model_registry.py",
+        "tools/registry.py",
+        "language_registry.py"
+      ],
+      "disposition": "adapt_existing"
+    },
+    {
+      "key": "local-search",
+      "project": "Agent-Bridge",
+      "title": "Local ranked document search",
+      "summary": "SQLite FTS5/BM25 search with a local fallback; improve bounded, permission-scoped retrieval without treating lexical ranking as embeddings.",
+      "source_files": [
+        {
+          "path": "app/bridge/server.py",
+          "git_blob": "ba3c8c10325a2c53e5db6c0013a174a2c28d129c2e0b8d3b7517af3d77651efd",
+          "bytes": 31480
+        },
+        {
+          "path": "app/bridge/test_search.py",
+          "git_blob": "baea836bff1cfbd10666e59df4c3026c0cfe6a5d1ef51d06ea9e535ef562a57f",
+          "bytes": 1626
+        },
+        {
+          "path": "app/src/tools.js",
+          "git_blob": "c91c8e89d1ab6120f8e4b5bd79305098e028f00434169fefbfeca2befc5202f5",
+          "bytes": 32258
+        }
+      ],
+      "destination_paths": [
+        "knowledge_fabric/context_broker.py",
+        "knowledge_fabric/github_adapter.py"
+      ],
+      "disposition": "adapt_existing"
+    },
+    {
+      "key": "external-connectors",
+      "project": "Agent-Bridge",
+      "title": "Connectors and optional bridge",
+      "summary": "Provider connector contracts for email, OAuth, public web, media and webhooks; reconstruct under existing authenticated provider/tool boundaries; no raw bridge exposure.",
+      "source_files": [
+        {
+          "path": "app/bridge/connectors.py",
+          "git_blob": "dc98c0b67b19b9183f9baf1c7ae67aa6c96c7d209c7a417ef08170d1ed39113e",
+          "bytes": 4423
+        },
+        {
+          "path": "app/bridge/server.py",
+          "git_blob": "ba3c8c10325a2c53e5db6c0013a174a2c28d129c2e0b8d3b7517af3d77651efd",
+          "bytes": 31480
+        },
+        {
+          "path": "app/bridge/client.js",
+          "git_blob": "fc9fe0fce185ff38818dfff946532f020f5009b1cb1eb5c3b49c6528abb1ff44",
+          "bytes": 4573
+        },
+        {
+          "path": "app/src/connectors.js",
+          "git_blob": "140eea79278cc4d165d804fdaf8f7c457c9483a067bc64982c6a297ea791d133",
+          "bytes": 5975
+        },
+        {
+          "path": "app/src/web.js",
+          "git_blob": "a844de74c034ac962754cc933a63f2125647e67e830733e046b3ef0f7ccbd55f",
+          "bytes": 1904
+        }
+      ],
+      "destination_paths": [
+        "tools/registry.py",
+        "models/provider_registry.py",
+        "worker_runtime.py",
+        "knowledge_fabric/source_adapter.py"
+      ],
+      "disposition": "security_rework"
+    },
+    {
+      "key": "human-interaction",
+      "project": "Genesis",
+      "title": "Persistent assistant interaction",
+      "summary": "User intent, local memory, speech, camera and avatar control; original Genesis interface only, preserve privacy consent and independent evaluation.",
+      "source_files": [
+        {
+          "path": "app/src/ai-human.js",
+          "git_blob": "44fa18f4077225f417ec061f2c9555e5f5ff9e7505c6d57485f8fd727b8e72de",
+          "bytes": 10213
+        },
+        {
+          "path": "app/tests/human-fabric.test.js",
+          "git_blob": "d76948dcf5b9f66bd4cba9191f4858efcd68fe8316cd26c6a0a4bb3ef96baa9d",
+          "bytes": 3445
+        }
+      ],
+      "destination_paths": [
+        "genesis_model/identity.py",
+        "genesis_model/agent_approval.py",
+        "genesis_model/native_hive.py"
+      ],
+      "disposition": "adapt_existing"
+    },
+    {
+      "key": "second-brain",
+      "project": "Genesis",
+      "title": "Hive knowledge and graph integration",
+      "summary": "Graphify and Obsidian integration patterns; database content and graph exports require separate schema, privacy, licence and evidence review before row ingestion.",
+      "source_files": [
+        {
+          "path": "app/src/tools.js",
+          "git_blob": "c91c8e89d1ab6120f8e4b5bd79305098e028f00434169fefbfeca2befc5202f5",
+          "bytes": 32258
+        },
+        {
+          "path": ".opencode/plugins/graphify.js",
+          "git_blob": "5f408803fb669f47e1174978895e3c611da98b7b58553c1f1ef98faf0121fb68",
+          "bytes": 3085
+        }
+      ],
+      "destination_paths": [
+        "genesis_model/hive_knowledge.py",
+        "genesis_model/native_hive.py"
+      ],
+      "disposition": "reference_and_adapt"
+    },
+    {
+      "key": "company-workspace",
+      "project": "Aetherius-OS",
+      "title": "Company setup and organisation",
+      "summary": "Business types, company-local namespace, roles, onboarding and operations workspace; implement distinct original UI and server-enforced tenant boundaries.",
+      "source_files": [
+        {
+          "path": "app/src/companies.js",
+          "git_blob": "74703a6d39fad6c0fe982670f1a3aec135e2e8960db7c1729e557959ed88db61",
+          "bytes": 4717
+        },
+        {
+          "path": "app/src/accounts.js",
+          "git_blob": "5b98fded7692974c8aa70bd649b6a3304366326be7f6813ade7d29d4661722ef",
+          "bytes": 3701
+        },
+        {
+          "path": "app/src/onboarding.js",
+          "git_blob": "e8d293d7c13e21f507614e58391ca66a135546d065067a08c777bb1bb1552fb5",
+          "bytes": 6025
+        },
+        {
+          "path": "app/src/operations.js",
+          "git_blob": "8250d6c8bdb4d2dd0251845e2ee7781ca0c940adcbef35f8b1197837575327cd",
+          "bytes": 6843
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-commerce/src/commerce.ts",
+        "apps/aetherius-finance/src/domain.ts"
+      ],
+      "disposition": "adapt_existing"
+    },
+    {
+      "key": "commerce",
+      "project": "Aetherius-OS",
+      "title": "Commerce, fulfilment and invoice workflow",
+      "summary": "Order lifecycle, receipts, refunds, marketplace and customer operations; integrate local test mode with the existing commerce service and explicit approvals.",
+      "source_files": [
+        {
+          "path": "app/src/operations.js",
+          "git_blob": "8250d6c8bdb4d2dd0251845e2ee7781ca0c940adcbef35f8b1197837575327cd",
+          "bytes": 6843
+        },
+        {
+          "path": "app/src/marketplaces.js",
+          "git_blob": "6cefbebb2d229888870200a3114f7b15c739fe1b7c629512ddd272bf7903fdee",
+          "bytes": 4360
+        },
+        {
+          "path": "app/bridge/payments.py",
+          "git_blob": "1cdbec5a3316bd98f81b3f7ac47cdf4cd514d1060c0cfea3c825f8f6a97c9eca",
+          "bytes": 15969
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-commerce/src/commerce.ts"
+      ],
+      "disposition": "security_rework"
+    },
+    {
+      "key": "finance",
+      "project": "Aetherius-OS",
+      "title": "Treasury and paper trading research",
+      "summary": "Risk policy, asset-class catalogue, paper trading and backtest prototypes; independently validate calculations and keep live trading and settlement disabled.",
+      "source_files": [
+        {
+          "path": "app/src/finance.js",
+          "git_blob": "4ae1bbb78658b1f6c88bf77318c7e10906f56112e59e749a3dbb4056975c88f7",
+          "bytes": 5640
+        },
+        {
+          "path": "app/src/fintech.js",
+          "git_blob": "5e888d97264570038b9035d6fd67206bf8d9b374b2c217c899351b29286804a5",
+          "bytes": 2946
+        },
+        {
+          "path": "app/src/capital.js",
+          "git_blob": "d982d4947e93ad9784275a34336f54e94ae51eafa756b12d5753a37f4003c3b5",
+          "bytes": 5887
+        },
+        {
+          "path": "app/src/treasury.js",
+          "git_blob": "7a990107c2c7f924f8c35621c45fa996ef013dc2a863d7d9cfa64145bf6f5a4b",
+          "bytes": 8517
+        },
+        {
+          "path": "app/tests/treasury-backtest.test.js",
+          "git_blob": "22482bbcf08b239785cfddce9255b2965980a6ae5ba57499886da6b7347fa3f7",
+          "bytes": 1926
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-finance/src/domain.ts"
+      ],
+      "disposition": "reference_and_adapt"
+    },
+    {
+      "key": "contracts",
+      "project": "Aetherius-OS",
+      "title": "Contract intelligence and procurement",
+      "summary": "Notice normalisation, deduplication and matching; original procurement UI; never treat automated legal conclusions as established.",
+      "source_files": [
+        {
+          "path": "app/src/contracts.js",
+          "git_blob": "aae04347ede4fd8a1aacb35e1543fb3da6afd25f1b109eaacda91266cdf02694",
+          "bytes": 3122
+        },
+        {
+          "path": "app/src/contract-intel.js",
+          "git_blob": "7a439a607071d290614bf1295ddfa5ea30ca0a2557977fdc159a7ed34428fbee",
+          "bytes": 6540
+        },
+        {
+          "path": "app/tests/contract-intel.test.js",
+          "git_blob": "3c0c32938f0b137eec397b303cb18bab9096864dc44c90203c2c8e22520b8cc1",
+          "bytes": 3146
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-commerce/src/commerce.ts"
+      ],
+      "disposition": "reference_and_adapt"
+    },
+    {
+      "key": "cloud",
+      "project": "Aetherius-OS",
+      "title": "Free-first cloud policy and routing",
+      "summary": "Quota thresholds, data classification, provider descriptions, replication and fallback; reconcile against cloud control plane with measured quotas and no automatic spending.",
+      "source_files": [
+        {
+          "path": "app/src/cloud-fabric.js",
+          "git_blob": "989694192d606cd9017e9f1995e80296bf68b63f1a0dfce98f35019848e90466",
+          "bytes": 9231
+        },
+        {
+          "path": "app/src/provision-log.js",
+          "git_blob": "41c8807193a2e2ad582afcebef860641012ae912ce50c79c78f98cb00f859e71",
+          "bytes": 1833
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-cloud/src/control-plane.ts",
+        "apps/aetherius-cloud/src/fabric.ts",
+        "apps/aetherius-cloud/src/providers.ts"
+      ],
+      "disposition": "adapt_existing"
+    },
+    {
+      "key": "privacy-governance",
+      "project": "Aetherius-OS",
+      "title": "Privacy governance and export",
+      "summary": "Data ownership, export/erasure, privacy controls, approval and audit conventions; keep system policy and IdentityStore authoritative.",
+      "source_files": [
+        {
+          "path": "app/src/governance.js",
+          "git_blob": "a93b6feb26483ff9cf2e9d8d4e41e18973fc5964ea1b579dd25f7339f54c12fb",
+          "bytes": 4306
+        },
+        {
+          "path": "app/src/data-ownership.js",
+          "git_blob": "38863306315f017d0fbb08f3c0823cb0104b4c5ff5e09014d92205c38304a3b1",
+          "bytes": 4379
+        },
+        {
+          "path": "app/src/security.js",
+          "git_blob": "85bb2434c6c50bc0873ca404be116113fb0d41152a2cc91aaad25e2a93e3a0f2",
+          "bytes": 4722
+        },
+        {
+          "path": "app/tests/governance.test.js",
+          "git_blob": "c1cc30e4f56bfb9217219d5d093ffd366a5eb07c16774ac2f22c4124280839f3",
+          "bytes": 1238
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-archive/src/domain.ts",
+        "tools/audf_fabric.py",
+        "tools/audf_protocols.py"
+      ],
+      "disposition": "reference_and_adapt"
+    },
+    {
+      "key": "dashboard-ux",
+      "project": "Aetherius-OS",
+      "title": "Business management dashboard functions",
+      "summary": "Product-level navigation, status reporting, task and document workflows; original accessible responsive design only, no captured assets or exact competitor interface.",
+      "source_files": [
+        {
+          "path": "app/src/dash-data.js",
+          "git_blob": "915a7a247e365c2c3ec8c3bd6135848d2422539df1badd54236b2841bc6daa1c",
+          "bytes": 23428
+        },
+        {
+          "path": "app/src/dashboard.js",
+          "git_blob": "845e9412b0b48b3c72dc34648804cebe106fd1cb7f516fdfe02f8a80abae562f",
+          "bytes": 18373
+        },
+        {
+          "path": "app/src/dashhome.js",
+          "git_blob": "1a88a2566bfa85e4b92b836655bddfde92a04234524de27778cd7eb9e4d870e9",
+          "bytes": 32252
+        },
+        {
+          "path": "app/src/nav.js",
+          "git_blob": "4209c3d54e99d0b6b339f38703f55dcb0bb47d58d1db2f99ee8b8d70971d2e3a",
+          "bytes": 9037
+        },
+        {
+          "path": "app/src/gaps.js",
+          "git_blob": "e1865b5abe1533217b6b9da7c99a0c872f603b9fc7126df25fdc0fc727652297",
+          "bytes": 48929
+        }
+      ],
+      "destination_paths": [
+        "apps/aetherius-engineering-studio/src/shared/contracts.ts"
+      ],
+      "disposition": "functional_reference_only"
+    },
+    {
+      "key": "scientific-evidence",
+      "project": "Materials-Atlas-Table-Codex---MAT",
+      "title": "Scientific research workflow support",
+      "summary": "Source deduplication, evidence review, experiment and report tasks may be linked through the existing MAT provenance and Agent Bridge contract; no Polsia claims become material data.",
+      "source_files": [
+        {
+          "path": "app/src/rea-targets.js",
+          "git_blob": "111fbf8c13ad7ff056ecefdcbe5428b292e2d16723b58aea6249849f99a72ec2",
+          "bytes": 16788
+        },
+        {
+          "path": "app/src/contract-intel.js",
+          "git_blob": "7a439a607071d290614bf1295ddfa5ea30ca0a2557977fdc159a7ed34428fbee",
+          "bytes": 6540
+        },
+        {
+          "path": "app/bridge/server.py",
+          "git_blob": "ba3c8c10325a2c53e5db6c0013a174a2c28d129c2e0b8d3b7517af3d77651efd",
+          "bytes": 31480
+        }
+      ],
+      "destination_paths": [
+        "docs/02-data/05-Evidence-and-Provenance.md",
+        "docs/02-data/08-Relationships-and-Knowledge-Graph.md",
+        "docs/09-production/MAT-Knowledge-Integration-2026-10-03.md"
+      ],
+      "disposition": "reference_only"
+    }
+  ]
+}
