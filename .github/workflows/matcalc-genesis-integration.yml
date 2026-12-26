@@ -25,7 +25,7 @@ jobs:
           curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/jayprophit/Materials-Atlas-Table-Codex---MAT/tarball/a98170226b93330c4c35339635814b9a24f6da66" -o mat.tgz
           tar -xzf mat.tgz -C mat --strip-components=1
           rm mat.tgz
-          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/jayprophit/Genesis/tarball/b33a72b6abc1f3795053fb36ae3f4578ec633f9c" -o genesis.tgz
+          curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/jayprophit/Genesis/tarball/9d66bb9f068931ad42fc4e3eb1d547fe411d9d4a" -o genesis.tgz
           tar -xzf genesis.tgz -C genesis --strip-components=1
           rm genesis.tgz
       - name: Test MAT Matcalc calculation and API unit contracts
