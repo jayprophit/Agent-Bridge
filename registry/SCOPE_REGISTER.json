@@ -67,5 +67,35 @@
       "owner": "AB"
     }
   ],
-  "status": "owner_authorised"
+  "status": "owner_authorised",
+  "historical_scope_recovery": {
+    "status": "source_bytes_recovered_canonical_published_candidate_mapped",
+    "evidence": "https://github.com/jayprophit/Genesis/blob/9ff0b2316be513303b1a02f58269b8c18c03c9a4/docs/historical/HANDOFF_SECTION_INDEX.v1.json",
+    "sections_total": 145,
+    "proposed_owner_sections": [
+      {
+        "source_id": "master",
+        "sections": [
+          34,
+          35,
+          36,
+          37,
+          56,
+          98
+        ]
+      },
+      {
+        "source_id": "low-bit",
+        "sections": [
+          11,
+          13,
+          31
+        ]
+      }
+    ],
+    "atomic_mapping": "pending",
+    "full_conversation_coverage": false,
+    "programme_task": "TASK-SCOPE-ATOMIC",
+    "independent_acceptance": false
+  }
 }
