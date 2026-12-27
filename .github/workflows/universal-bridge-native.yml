@@ -1,0 +1,19 @@
+name: universal-bridge-native
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-cpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run native C++ protocol capabilities tests
+        run: make -C native/universal_bridge test
+      - name: Run Python-to-C++ native probe
+        run: python3 tools/universal_bridge_native_probe.py --probe native/universal_bridge/build/probe --out universal-bridge-native-report.json
+      - name: Upload native integration report
+        uses: actions/upload-artifact@v4
+        with:
+          name: universal-bridge-native-report
+          path: universal-bridge-native-report.json
