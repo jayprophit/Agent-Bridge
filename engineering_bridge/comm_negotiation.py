@@ -13,6 +13,7 @@ Stdlib only.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
@@ -21,6 +22,15 @@ CLASSIFICATION_RANK = {"public": 0, "internal": 1, "restricted": 2, "secret": 3}
 
 class NegotiationError(ValueError):
     pass
+
+
+def _valid_number(value: Any) -> bool:
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value) and value >= 0
+    except OverflowError:
+        return False
 
 
 @dataclass(frozen=True)
@@ -52,7 +62,7 @@ class ChannelCandidate:
             raise NegotiationError("invalid max_payload")
         for k in ("latency_ms", "bandwidth_bps", "energy_cost", "financial_cost"):
             v = getattr(self, k)
-            if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+            if not _valid_number(v):
                 raise NegotiationError("invalid " + k)
         for k in ("privacy", "reliability", "interpretability"):
             v = getattr(self, k)
@@ -87,13 +97,13 @@ class Requirements:
             raise NegotiationError("invalid classification")
         for k in ("min_privacy", "min_reliability", "min_interpretability"):
             v = getattr(self, k)
-            if not isinstance(v, (int, float)) or not (0.0 <= v <= 1.0):
+            if not _valid_number(v) or v > 1:
                 raise NegotiationError("invalid " + k)
         for k in ("max_latency_ms", "max_energy", "max_cost"):
             v = getattr(self, k)
-            if v is not None and (not isinstance(v, (int, float)) or v < 0):
+            if v is not None and not _valid_number(v):
                 raise NegotiationError("invalid " + k)
-        if not isinstance(self.min_bandwidth_bps, (int, float)) or self.min_bandwidth_bps < 0:
+        if not _valid_number(self.min_bandwidth_bps):
             raise NegotiationError("invalid min_bandwidth_bps")
         return self
 
@@ -104,16 +114,19 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 }
 
 
-def _norm_lower_better(v: float, worst: float) -> float:
+def _norm_lower_better(v: float, worst: float | None) -> float:
+    # A common unit scale preserves ordering when the caller specifies no cap.
+    if worst is None:
+        return 1.0 / (1.0 + v)
     if worst <= 0:
         return 1.0
     return max(0.0, 1.0 - (v / worst))
 
 
 def _score(cand: ChannelCandidate, req: Requirements, weights: dict[str, float]) -> float:
-    latency_worst = max(req.max_latency_ms or 0.0, cand.latency_ms, 1.0)
-    energy_worst = max(req.max_energy or 0.0, cand.energy_cost, 1.0)
-    cost_worst = max(req.max_cost or 0.0, cand.financial_cost, 1.0)
+    latency_worst = req.max_latency_ms
+    energy_worst = req.max_energy
+    cost_worst = req.max_cost
     return (
         weights["privacy"] * cand.privacy
         + weights["reliability"] * cand.reliability
@@ -157,12 +170,14 @@ def negotiate(candidates: Iterable[ChannelCandidate], req: Requirements, *,
     w = dict(DEFAULT_WEIGHTS)
     if weights is not None:
         for k, v in weights.items():
-            if k not in w or not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+            if k not in w or not _valid_number(v):
                 raise NegotiationError("invalid weight: " + str(k)[:30])
             w[k] = float(v)
     ranked: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
     names: set[str] = set()
+    if not math.isfinite(sum(w.values())):
+        raise NegotiationError("combined weights exceed numeric range")
     for cand in candidates:
         cand.validate()
         if cand.name in names:
@@ -173,8 +188,10 @@ def negotiate(candidates: Iterable[ChannelCandidate], req: Requirements, *,
             rejected.append({"name": cand.name, "reasons": reasons})
         else:
             ranked.append({"name": cand.name, "protocol": cand.protocol,
-                           "score": round(_score(cand, req, w), 6)})
+                           "score": _score(cand, req, w)})
     ranked.sort(key=lambda r: (-r["score"], r["name"]))
+    for row in ranked:
+        row["score"] = round(row["score"], 6)
     rejected.sort(key=lambda r: r["name"])
     return {"selected": ranked[0] if ranked else None,
             "fallback": ranked[1] if len(ranked) > 1 else None,

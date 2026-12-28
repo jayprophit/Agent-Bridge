@@ -162,16 +162,28 @@ def _hex_enc(b: bytes) -> str:
 
 def _json_to_canonical_text(value: Any) -> str:
     try:
-        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as e:
         raise TranslationError("not JSON-serialisable: " + str(e)[:60])
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise TranslationError("duplicate JSON key")
+        result[key] = value
+    return result
 
 
 def _canonical_text_to_json(value: Any) -> Any:
     if not isinstance(value, str):
         raise TranslationError("string required")
     try:
-        return json.loads(value)
+        parsed = json.loads(value, object_pairs_hook=_unique_json_object)
+        # Reject NaN, Infinity and decimal exponents that overflow to infinity.
+        _json_to_canonical_text(parsed)
+        return parsed
     except ValueError as e:
         raise TranslationError("invalid JSON: " + str(e)[:60])
 

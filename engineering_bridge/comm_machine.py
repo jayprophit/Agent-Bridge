@@ -114,14 +114,14 @@ def direct_exchange(src: dict[str, Any], dst: dict[str, Any]) -> tuple[bool, lis
         str(src.get("representation_type", "")), str(src.get("representation_version", "")),
         str(src.get("dtype", "")), tuple(src.get("shape", ()) or ()),
         str(src.get("alignment", "unaligned")), str(src.get("quantisation", "none")),
-        bool(src.get("authorised", False)),
+        src.get("authorised", False),
     )
     b = RepresentationDescriptor(
         str(dst.get("model_id", "")), str(dst.get("tokenizer_id", "")),
         str(dst.get("representation_type", "")), str(dst.get("representation_version", "")),
         str(dst.get("dtype", "")), tuple(dst.get("shape", ()) or ()),
         str(dst.get("alignment", "unaligned")), str(dst.get("quantisation", "none")),
-        bool(dst.get("authorised", False)),
+        dst.get("authorised", False),
     )
     for label, d in (("source", a), ("target", b)):
         try:
@@ -162,7 +162,7 @@ def validate_tensor_message(message: dict[str, Any]) -> list[str]:
             str(desc.get("representation_version", "")),
             str(desc.get("dtype", "")), tuple(desc.get("shape", ()) or ()),
             str(desc.get("alignment", "unaligned")),
-            str(desc.get("quantisation", "none")), bool(desc.get("authorised", False)),
+            str(desc.get("quantisation", "none")), desc.get("authorised", False),
         ).validate()
     except MachineRepError as e:
         errs.append("BAD_DESCRIPTOR:" + str(e)[:80])
