@@ -103,6 +103,40 @@ class TestCommunicationRegistry(unittest.TestCase):
         e["canonical_name"] = "HACKED"
         self.assertNotEqual(r.get("lang.kqml")["canonical_name"], "HACKED")
 
+    def test_b28_b35_items_registered_honestly(self):
+        r = default_registry()
+        for i in ("ai.dgn", "ai.emergent-language", "ai.latent-communication",
+                  "ai.vector-symbolic", "ai.referential-game", "ai.codebook",
+                  "ai.self-organising", "ai.memory-exchange", "ai.spike-to-spike",
+                  "ai.light-to-light", "ai.gibberlink", "ai.ggwave", "ai.rial",
+                  "ai.dial", "ai.commnet", "ai.tarmac", "ai.ic3net"):
+            e = r.get(i)
+            self.assertIsNotNone(e, i)
+            self.assertNotIn(e["implementation_status"],
+                             ("implemented", "integrated", "deployed", "independently_verified"))
+            self.assertFalse(e["independent_verification"])
+
+    def test_unverified_aliases_are_quarantined_not_technologies(self):
+        r = default_registry()
+        for i in ("ai.ava-alias", "ai.jubba-alias"):
+            e = r.get(i)
+            self.assertEqual(e["evidence_class"], "speculative")
+            self.assertEqual(e["maturity"], "unverified")
+            self.assertEqual(e["implementation_status"], "registered")
+
+    def test_proposed_ecosystem_languages_are_theoretical_only(self):
+        r = default_registry()
+        for i in ("eco.aetherlang", "eco.genesis-neural", "eco.hivelang",
+                  "eco.bridgelang", "eco.ergynth-business", "eco.mat-scientific",
+                  "eco.ternarylang", "eco.quantumbridge", "eco.neurolink",
+                  "eco.aion-universal"):
+            e = r.get(i)
+            self.assertIsNotNone(e, i)
+            self.assertEqual(e["evidence_class"], "theoretical")
+            self.assertEqual(e["maturity"], "proposed")
+            self.assertEqual(e["implementation_status"], "registered")
+            self.assertEqual(e["integration_status"], "not_integrated")
+
     def test_sets_contain_every_entry_values(self):
         r = default_registry()
         for e in r.export()["entries"]:
