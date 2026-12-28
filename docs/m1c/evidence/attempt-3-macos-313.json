@@ -1,0 +1,1890 @@
+{
+  "environment": {
+    "os": "Darwin",
+    "release": "25.6.0",
+    "machine": "arm64",
+    "python": "3.13.17",
+    "implementation": "CPython",
+    "image_os": "macos26",
+    "image_version": "20261215.0569.1",
+    "packages": {
+      "pytest": "9.1.1",
+      "psutil": "7.2.2",
+      "PyYAML": "6.0.3",
+      "pluggy": "1.6.0",
+      "packaging": "26.3"
+    },
+    "candidate_commit": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+    "ide_commit": "14c3315bb04c3f62eaf1f54208a22a1910a3e2cd",
+    "integration_tree": "65454c006de82e92b9977ceb536c8800d956ebf3",
+    "source_sha256": {
+      "aether_policy_bridge.py": "86612febbf875e1dfd3ea5d9f7a4eefc69c5e64e9755a3cebd1376d7439eaf38",
+      "executor.py": "c421c210d7a5c6422beca9df3843c4c5686d8d1b5425871e41785f5331c27350",
+      "bridge.py": "75224469daca2a614803aff8574723e543ac0f0639172c2d4c19b4a00cc19458",
+      "actions.py": "9243437fae7e8a7ae1b74ff3f67f2182f60513998ea450154a1c84319f6b6ea2",
+      "runtime.py": "102026a8e737cc5a872f537cda2c6c6c84567e1ff2e84c90e9b625e6286bdb0b",
+      "tests/test_m1c_policy_evidence.py": "39667801c958abd8d856450faaafe3b8a27ab5d35d7b47bffb09865a4a155b2b",
+      "ci/m1c_verify.py": "7a7e1d693d4e0dc142aa03184b432c49fdf582b4cd10c2b78e89da75ff8840a3",
+      "ci/m1c_progress.py": "6568fd71ca7cb728f00b26c96191abbb8fc4cb641d0593aeff4230ea604b072e",
+      "ci/m1c_expected_ide_cases.json": "037a3dcffece4cf5352229ba4852534e24d35cb4a76290064fb4f80d06ccdd0b",
+      ".github/workflows/m1c-verification.yml": "e1d9e5e929fabaf700189be2f7d55cc171d15fdb0321dddd73bec765e58ffc06",
+      "requirements-lock.txt": "b4b65f423530916e3c99201ebf48ca48a9f507f3da17620edee00f514be407ed"
+    },
+    "ide_working_python_sha256": {
+      "integration/bridge_service.py": "88079bf86e53e4ed667c138ae00f279aeabaf3d4ca5dc8a524272fcddb3aa69b",
+      "integration/proposal_adapter.py": "2ff26bf9a2a839fa44210f1c6201f0ed1a842905312aa4ccb784d68d99e03c80",
+      "integration/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "integration/bridge_config.py": "ae5ed2c59dffd2205830c7c1e069fc26522e09e937cd6879b93560905e8bc322",
+      "integration/bridge_client.py": "674e8e729d7d1b1065fcf0e7a52a622be0d9b462e5c0d09d132d575ea14e6c8b",
+      "integration/tests/test_bridge_live_loopback.py": "76a8eae3604ca589e084648eae42b7fd9ffe61c663d2361d46c63d4983bd6a64",
+      "integration/tests/test_bridge_vertical_slice.py": "a4c4c230ff15ceeae61278bc0d406c13e359d478f0d4d2687fb421e19c09eb73",
+      "integration/tests/test_expanded_workflow.py": "f10b68334e0489a9ba1b4a87c72d4cc4e871d763c5ffcc74ca2fecdd896fcb7f",
+      "integration/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "integration/tests/test_proposal_adapter_mutations.py": "370bd331f0e0cdf2de0ede602e8141f117ec4ced2caf335530c8c27d46f96e55",
+      "integration/tests/test_proposal_adapter.py": "def4128a825a190b2386a58ff3a08955e6a8467601c6e27f8ff9a1b48701d069",
+      "integration/tests/test_proposal_vertical_slice.py": "3a6b49d7dbfb264635287211c3d43c609010b5621358182484ba35fbbe40fee7"
+    }
+  },
+  "summary": {
+    "kind": "M1C-verification",
+    "accepted": false,
+    "sources_unchanged": true,
+    "original_48_identities_match": false,
+    "new_tests_detect_old_defects": "NOT RUN on this matrix row",
+    "environment": {
+      "os": "Darwin",
+      "release": "25.6.0",
+      "machine": "arm64",
+      "python": "3.13.17",
+      "implementation": "CPython",
+      "image_os": "macos26",
+      "image_version": "20261215.0569.1",
+      "packages": {
+        "pytest": "9.1.1",
+        "psutil": "7.2.2",
+        "PyYAML": "6.0.3",
+        "pluggy": "1.6.0",
+        "packaging": "26.3"
+      },
+      "candidate_commit": "48b67f60d6e6a6171275aeb2d99e9072c75e4bd8",
+      "ide_commit": "14c3315bb04c3f62eaf1f54208a22a1910a3e2cd",
+      "integration_tree": "65454c006de82e92b9977ceb536c8800d956ebf3",
+      "source_sha256": {
+        "aether_policy_bridge.py": "86612febbf875e1dfd3ea5d9f7a4eefc69c5e64e9755a3cebd1376d7439eaf38",
+        "executor.py": "c421c210d7a5c6422beca9df3843c4c5686d8d1b5425871e41785f5331c27350",
+        "bridge.py": "75224469daca2a614803aff8574723e543ac0f0639172c2d4c19b4a00cc19458",
+        "actions.py": "9243437fae7e8a7ae1b74ff3f67f2182f60513998ea450154a1c84319f6b6ea2",
+        "runtime.py": "102026a8e737cc5a872f537cda2c6c6c84567e1ff2e84c90e9b625e6286bdb0b",
+        "tests/test_m1c_policy_evidence.py": "39667801c958abd8d856450faaafe3b8a27ab5d35d7b47bffb09865a4a155b2b",
+        "ci/m1c_verify.py": "7a7e1d693d4e0dc142aa03184b432c49fdf582b4cd10c2b78e89da75ff8840a3",
+        "ci/m1c_progress.py": "6568fd71ca7cb728f00b26c96191abbb8fc4cb641d0593aeff4230ea604b072e",
+        "ci/m1c_expected_ide_cases.json": "037a3dcffece4cf5352229ba4852534e24d35cb4a76290064fb4f80d06ccdd0b",
+        ".github/workflows/m1c-verification.yml": "e1d9e5e929fabaf700189be2f7d55cc171d15fdb0321dddd73bec765e58ffc06",
+        "requirements-lock.txt": "b4b65f423530916e3c99201ebf48ca48a9f507f3da17620edee00f514be407ed"
+      },
+      "ide_working_python_sha256": {
+        "integration/bridge_service.py": "88079bf86e53e4ed667c138ae00f279aeabaf3d4ca5dc8a524272fcddb3aa69b",
+        "integration/proposal_adapter.py": "2ff26bf9a2a839fa44210f1c6201f0ed1a842905312aa4ccb784d68d99e03c80",
+        "integration/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "integration/bridge_config.py": "ae5ed2c59dffd2205830c7c1e069fc26522e09e937cd6879b93560905e8bc322",
+        "integration/bridge_client.py": "674e8e729d7d1b1065fcf0e7a52a622be0d9b462e5c0d09d132d575ea14e6c8b",
+        "integration/tests/test_bridge_live_loopback.py": "76a8eae3604ca589e084648eae42b7fd9ffe61c663d2361d46c63d4983bd6a64",
+        "integration/tests/test_bridge_vertical_slice.py": "a4c4c230ff15ceeae61278bc0d406c13e359d478f0d4d2687fb421e19c09eb73",
+        "integration/tests/test_expanded_workflow.py": "f10b68334e0489a9ba1b4a87c72d4cc4e871d763c5ffcc74ca2fecdd896fcb7f",
+        "integration/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "integration/tests/test_proposal_adapter_mutations.py": "370bd331f0e0cdf2de0ede602e8141f117ec4ced2caf335530c8c27d46f96e55",
+        "integration/tests/test_proposal_adapter.py": "def4128a825a190b2386a58ff3a08955e6a8467601c6e27f8ff9a1b48701d069",
+        "integration/tests/test_proposal_vertical_slice.py": "3a6b49d7dbfb264635287211c3d43c609010b5621358182484ba35fbbe40fee7"
+      }
+    },
+    "suites": [
+      {
+        "label": "candidate-ide",
+        "exit_code": null,
+        "timed_out": true,
+        "counts": null,
+        "classification": "TIMED_OUT",
+        "expected_baseline_failure": false,
+        "case_counts_complete": false,
+        "pytest_started": true,
+        "progress_reporting_available": true,
+        "progress_tail": [
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 423.938816041
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 423.939338541
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 459.5760845
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 459.593002625
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 459.593838791
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 459.594712083
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 495.797766958
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 495.813476791
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 495.819937083
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 495.820888708
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 531.790195041
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 531.798718541
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 531.805201083
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 531.806390458
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 568.496911666
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 568.505879333
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 568.507169375
+          },
+          {
+            "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 568.508652541
+          }
+        ]
+      },
+      {
+        "label": "new-security-regressions",
+        "exit_code": 0,
+        "timed_out": false,
+        "counts": {
+          "PASS": 40,
+          "FAIL": 0,
+          "ERROR": 0,
+          "SKIP": 0
+        },
+        "classification": "PASS",
+        "expected_baseline_failure": false,
+        "case_counts_complete": true,
+        "pytest_started": true,
+        "progress_reporting_available": true,
+        "progress_tail": [
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 605.382827708
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 605.38314325
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 641.204725625
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 641.20729925
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 641.208649
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 641.210730333
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 642.027932333
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 642.0291455
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 642.029779041
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 642.030559333
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 642.884772958
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 642.885663625
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 642.886222083
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 642.887017333
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 643.767185666
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 643.7690095
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 643.769919708
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 643.771585583
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 644.685596666
+          },
+          {
+            "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 644.686800291
+          }
+        ]
+      },
+      {
+        "label": "existing-relevant",
+        "exit_code": 0,
+        "timed_out": false,
+        "counts": {
+          "PASS": 152,
+          "FAIL": 0,
+          "ERROR": 0,
+          "SKIP": 2
+        },
+        "classification": "PARTIAL",
+        "expected_baseline_failure": false,
+        "case_counts_complete": true,
+        "pytest_started": true,
+        "progress_reporting_available": true,
+        "progress_tail": [
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 786.676377333
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 786.676641125
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 786.678594625
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 786.679078041
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 786.679394291
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 786.679821666
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 786.681871833
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 786.682235791
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 786.682483041
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 786.682784416
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 786.684375541
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 786.684688125
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 786.684885375
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 786.685195333
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 786.687065083
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 786.687377375
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+            "phase": "start",
+            "outcome": "RUNNING",
+            "monotonic": 786.687600875
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+            "phase": "setup",
+            "outcome": "passed",
+            "monotonic": 786.687885166
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+            "phase": "call",
+            "outcome": "passed",
+            "monotonic": 786.689923458
+          },
+          {
+            "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+            "phase": "teardown",
+            "outcome": "passed",
+            "monotonic": 786.690519916
+          }
+        ]
+      }
+    ]
+  },
+  "suites": [
+    {
+      "label": "candidate-ide",
+      "exit_code": null,
+      "timed_out": true,
+      "counts": null,
+      "classification": "TIMED_OUT",
+      "expected_baseline_failure": false,
+      "cases": [],
+      "case_counts_complete": false,
+      "pytest_started": true,
+      "progress_reporting_available": true,
+      "progress_tail": [
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 423.938816041
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 423.939338541
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 459.5760845
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 459.593002625
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 459.593838791
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 459.594712083
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 495.797766958
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 495.813476791
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 495.819937083
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 495.820888708
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 531.790195041
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 531.798718541
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 531.805201083
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 531.806390458
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 568.496911666
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 568.505879333
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 568.507169375
+        },
+        {
+          "nodeid": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 568.508652541
+        }
+      ]
+    },
+    {
+      "label": "new-security-regressions",
+      "exit_code": 0,
+      "timed_out": false,
+      "counts": {
+        "PASS": 40,
+        "FAIL": 0,
+        "ERROR": 0,
+        "SKIP": 0
+      },
+      "classification": "PASS",
+      "expected_baseline_failure": false,
+      "cases": [
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_aliases_only_name_same_in_workspace_effect",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_command_argv_aliases_are_not_path_equivalences",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_command_prefix_does_not_authorize_lexical_escape",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_default_deny_and_principal_is_not_authority",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_exact_posix_or_native_write_query_matches",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_exact_test_command_query_matches",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_globs_absolute_and_escape_references_refused",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_neighbor_and_capability_escalation_denied",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_other_session_cannot_use_exact_grant",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_precise_revocation_not_workspace_wide",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CPolicy",
+          "name": "test_principal_impersonation_and_malformed_context_denied",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_approved_write_actual_readback_hash_and_journal",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_authorized_backslash_alias_resolves_to_same_file",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_launch_failure_is_not_execution",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_mocked_readback_mismatch_is_not_verified_success",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_neighbor_refused_before_execution_and_no_journal",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_portable_escape_names_are_not_posix_filenames",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_real_failed_test_is_executed_not_policy_denied",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_real_successful_test_command_and_event_order",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_real_timeout_reports_launched_but_not_completed",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_rejected_command_never_enters_launch_method",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_replay_reads_world_not_fresh_execution",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_shell_profile_refusal_not_fabricated_command",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_symlink_escape_not_authorized_by_lexical_grant",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_tampered_replay_fails_world_verification",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CRealExecutor",
+          "name": "test_utf8_and_newlines_preserve_exact_requested_bytes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1COutcome",
+          "name": "test_completed_loop_without_operation_evidence_is_unknown",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1COutcome",
+          "name": "test_failed_readback_journal_does_not_claim_verified_effect",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1COutcome",
+          "name": "test_prelaunch_refusal_survives_misleading_legacy_history_flag",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1COutcome",
+          "name": "test_read_succeeds_without_mutation_effect",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1COutcome",
+          "name": "test_unsuccessful_write_not_succeeded_by_loop_completion",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CGrantLifetime",
+          "name": "test_cancel_between_approval_and_dispatch_revokes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CGrantLifetime",
+          "name": "test_exception_revokes_grant_without_fake_success",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CGrantLifetime",
+          "name": "test_partial_multi_resource_issue_is_cleaned",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CGrantLifetime",
+          "name": "test_real_postapproval_revocation_preserves_policy_denial",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CLiveApproval",
+          "name": "test_approval_id_is_consumed_before_worker_can_drain",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CLiveApproval",
+          "name": "test_live_cancel_waiting_approval_has_no_effect",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CLiveApproval",
+          "name": "test_live_duplicate_request_keeps_one_verified_task",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CLiveApproval",
+          "name": "test_resolved_deny_is_not_listed_as_waiting",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_m1c_policy_evidence.TestM1CLiveApproval",
+          "name": "test_single_use_approval_and_verified_file",
+          "status": "PASS"
+        }
+      ],
+      "case_counts_complete": true,
+      "pytest_started": true,
+      "progress_reporting_available": true,
+      "progress_tail": [
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 605.382827708
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 605.38314325
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 641.204725625
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_approval_id_is_consumed_before_worker_can_drain",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 641.20729925
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 641.208649
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 641.210730333
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 642.027932333
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_cancel_waiting_approval_has_no_effect",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 642.0291455
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 642.029779041
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 642.030559333
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 642.884772958
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_live_duplicate_request_keeps_one_verified_task",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 642.885663625
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 642.886222083
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 642.887017333
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 643.767185666
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_resolved_deny_is_not_listed_as_waiting",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 643.7690095
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 643.769919708
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 643.771585583
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 644.685596666
+        },
+        {
+          "nodeid": "tests/test_m1c_policy_evidence.py::TestM1CLiveApproval::test_single_use_approval_and_verified_file",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 644.686800291
+        }
+      ]
+    },
+    {
+      "label": "existing-relevant",
+      "exit_code": 0,
+      "timed_out": false,
+      "counts": {
+        "PASS": 152,
+        "FAIL": 0,
+        "ERROR": 0,
+        "SKIP": 2
+      },
+      "classification": "PARTIAL",
+      "expected_baseline_failure": false,
+      "cases": [
+        {
+          "class": "tests.test_executor_v01.TestSandbox",
+          "name": "test_absolute_inside_allowed",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestSandbox",
+          "name": "test_absolute_outside_blocked",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestSandbox",
+          "name": "test_dot_is_workspace",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestSandbox",
+          "name": "test_relative_ok",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestSandbox",
+          "name": "test_traversal_blocked",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestFileTools",
+          "name": "test_dispatch_unknown",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestFileTools",
+          "name": "test_edit_ok_and_missing",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestFileTools",
+          "name": "test_write_escape_blocked",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestFileTools",
+          "name": "test_write_read_list",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestShell",
+          "name": "test_blocked_binary",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestShell",
+          "name": "test_blocked_chaining",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestShell",
+          "name": "test_failing_command_reports_real_code",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v01.TestShell",
+          "name": "test_python_ok",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_copy_move",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_delete_file_ok",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_delete_protection",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_mkdir",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_patch_unique",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_run_test_action",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_executor_v02.TestNewFileActions",
+          "name": "test_search_exists_stat",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_deny_gate.PolicyDenyGateTests",
+          "name": "test_deny_is_subject_scoped",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_deny_gate.PolicyDenyGateTests",
+          "name": "test_explicit_grant_allows",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_deny_gate.PolicyDenyGateTests",
+          "name": "test_ungranted_capability_denied_before_execution",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_deny_gate.MatUnavailableTests",
+          "name": "test_unknown_symbol_reports_not_found",
+          "status": "SKIP",
+          "detail_sha256": "02341ff2a80d14c255eb6c432d18403cacf3b65b751ec3835005cac960a099ee",
+          "exception_type": "pytest.skip",
+          "source_locations": [
+            [
+              "test_policy_deny_gate.py",
+              "120"
+            ]
+          ]
+        },
+        {
+          "class": "tests.test_policy_hardening_codex.CodexPolicyHardeningTests",
+          "name": "test_approval_driven_modes_grant_baseline_reads_only",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_hardening_codex.CodexPolicyHardeningTests",
+          "name": "test_bridge_and_executor_share_one_action_capability_map",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_hardening_codex.CodexPolicyHardeningTests",
+          "name": "test_delete_and_restore_are_workspace_scoped_policy_grants",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_hardening_codex.CodexPolicyHardeningTests",
+          "name": "test_prefix_grants_are_boundary_aware_after_traversal_resolution",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_policy_hardening_codex.CodexPolicyHardeningTests",
+          "name": "test_session_bound_grants_do_not_leak_across_sessions",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_absolute_escapes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_dispatch_delete_root_refused",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_dotdot_variants",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_encoded_traversal",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_mixed_separators",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_shell_cwd_escape_denied",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_symlink_escape",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_unc_paths",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_bad_owner_mode_is_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_escapes_and_absolute_refs_are_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_globs_are_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_identical_slot_value_merges_harmlessly",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_loop_control_is_refused",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_malformed_json_is_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_malformed_principal_is_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_missing_action_fields_are_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_missing_fields_are_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_move_without_dest_is_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_payload_dest_cannot_override_src",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_payload_path_cannot_override_resource",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_session_label_bound_elsewhere_is_409",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_token_enforced",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_unknown_action_id_is_404",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_unknown_session_label_without_workspace_is_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_unknown_verbs_are_400",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeValidation",
+          "name": "test_workspace_escape_is_403",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_bare_verb_executes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_get_status_tracks_a_running_action",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_journal_records_the_directed_action",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_namespaced_write_executes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_read_executes_without_effect_claim",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_session_label_correlates_actions",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeExecution",
+          "name": "test_wait_zero_returns_unsettled_honestly",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeAuthority",
+          "name": "test_ask_pauses_for_a_resolvable_approval",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeAuthority",
+          "name": "test_ask_without_interactive_denies_fail_closed",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeAuthority",
+          "name": "test_deny_blocks_with_truth",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeAuthority",
+          "name": "test_interactive_refused_when_runtime_disallows",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeAuthority",
+          "name": "test_owner_mode_without_authorization_is_403",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeAuthority",
+          "name": "test_valid_principal_is_accepted_as_context",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeOwnerAuthorized",
+          "name": "test_owner_mode_executes_when_runtime_authorized",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeReplay",
+          "name": "test_replay_ignores_a_different_label",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeReplay",
+          "name": "test_same_id_different_action_is_409",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeReplay",
+          "name": "test_same_id_same_action_does_not_reexecute",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeMultiResource",
+          "name": "test_copy_needs_both_grants",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeMultiResource",
+          "name": "test_move_gates_both_sides",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeMultiResource",
+          "name": "test_move_to_outside_workspace_is_refused",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeEffectTruth",
+          "name": "test_all_denied_is_blocked_not_success",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeEffectTruth",
+          "name": "test_cancelled_action_maps_cancelled",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_actions_intake.TestIntakeEffectTruth",
+          "name": "test_completed_without_effect_is_not_denied",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_events_approval.TestEventBus",
+          "name": "test_of_filter",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_events_approval.TestEventBus",
+          "name": "test_subscribe_emit",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_events_approval.TestEventBus",
+          "name": "test_wildcard",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_events_approval.TestApprovalEvents",
+          "name": "test_approve_once_allows_exactly_intended",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_events_approval.TestApprovalEvents",
+          "name": "test_deny_emits_requested_and_denied",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_events_approval.TestApprovalEvents",
+          "name": "test_interactive_approve_once",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestChannelIsOptIn",
+          "name": "test_ask_is_denied_not_auto_answered",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestChannelIsOptIn",
+          "name": "test_capabilities_advertise_the_channel_as_closed",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestChannelIsOptIn",
+          "name": "test_default_session_is_not_interactive",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestChannelIsOptIn",
+          "name": "test_interactive_session_refused_when_channel_disabled",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_approval_does_not_leave_a_standing_grant",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_approve_executes_the_bounded_action",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_ask_pauses_and_surfaces_pending_approval",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_auto_safe_session_still_auto_approves_safe_writes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_bad_decision_refused",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_cancellation_ends_a_waiting_approval",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_capabilities_advertise_the_channel_as_open",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_deny_is_enforced_and_reported_as_no_effect",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_deny_then_approve_still_refuses",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestExternalApprovalOverHTTP",
+          "name": "test_token_enforced_on_the_approval_channel",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestOwnerProfileHasNoDeadChannel",
+          "name": "test_owner_auto_approve_profile_is_not_interactive",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_a_glob_filename_would_not_become_a_workspace_grant",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_absolute_and_namespaced_references_are_refused",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_approved_move_cannot_carry_an_unchecked_destination",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_approved_write_authorizes_exactly_that_file",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_executor_gates_every_touched_resource",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_full_move_executes_when_both_sides_are_approved",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_glob_resources_are_never_granted",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_grant_is_single_use",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_revoking_an_ungranted_resource_is_harmless",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_external_approvals.TestApprovedActionGrantIsNarrow",
+          "name": "test_workspace_escape_is_never_granted",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_modes_approval.TestModes",
+          "name": "test_build_can_mutate",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_modes_approval.TestModes",
+          "name": "test_hybrid_functions",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_modes_approval.TestModes",
+          "name": "test_plan_cannot_mutate",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_modes_approval.TestApprovals",
+          "name": "test_ask_all_writes_noninteractive_denies",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_modes_approval.TestApprovals",
+          "name": "test_auto_safe_denies_delete_noninteractive",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_modes_approval.TestApprovals",
+          "name": "test_read_only_denies_writes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ActionIdUniqueness",
+          "name": "test_ids_differ_across_runs",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ActionIdUniqueness",
+          "name": "test_ids_differ_across_tasks",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ExecutorIdempotency",
+          "name": "test_different_actions_same_id_both_execute",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ExecutorIdempotency",
+          "name": "test_forged_record_cannot_certify_an_effect_that_never_happened",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ExecutorIdempotency",
+          "name": "test_legacy_entry_without_fingerprint_executes_fresh",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ExecutorIdempotency",
+          "name": "test_recorded_success_is_refused_when_the_world_disagrees",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ExecutorIdempotency",
+          "name": "test_returned_record_leaks_no_private_keys",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.ExecutorIdempotency",
+          "name": "test_same_action_same_id_returns_recorded",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_action_id_uniqueness.CrossTaskExecution",
+          "name": "test_two_tasks_in_one_session_both_take_effect",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestQuotas",
+          "name": "test_bad_quota_rejected",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestQuotas",
+          "name": "test_max_active_sessions",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestMultiRoot",
+          "name": "test_plan_only_root_rejects_build",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestMultiRoot",
+          "name": "test_root_can_restrict",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestMultiRoot",
+          "name": "test_root_cannot_weaken_global",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestHumanGate",
+          "name": "test_accept_completes",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestHumanGate",
+          "name": "test_cancel_long_task",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestHumanGate",
+          "name": "test_revise_spawns_linked_child",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestHumanGate",
+          "name": "test_timeout_never_auto_accepts",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestHumanGate",
+          "name": "test_user_revision_links",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestInventoryHistoryDiag",
+          "name": "test_diagnostics_selfcheck",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestInventoryHistoryDiag",
+          "name": "test_history_filters",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestInventoryHistoryDiag",
+          "name": "test_inventory_shape",
+          "status": "SKIP",
+          "detail_sha256": "8ff5322dff6f28a562fde58d6d9c8052e5ad4573ff6ce2c425515fc7e1fd800a",
+          "exception_type": "pytest.skip",
+          "source_locations": [
+            [
+              "test_runtime_v05.py",
+              "261"
+            ]
+          ]
+        },
+        {
+          "class": "tests.test_runtime_v05.TestSessionEvidence",
+          "name": "test_diff_manifest_scorecard_timeline",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_v05.TestSessionEvidence",
+          "name": "test_export_redacted",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestRoots",
+          "name": "test_inside_roots_ok",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestRoots",
+          "name": "test_outside_roots_rejected",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestSessionLifecycle",
+          "name": "test_delete_session",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestSessionLifecycle",
+          "name": "test_different_text_same_key_runs",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestSessionLifecycle",
+          "name": "test_events_observable",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestSessionLifecycle",
+          "name": "test_idempotent_submit",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestSessionLifecycle",
+          "name": "test_run_task_evidence_result",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestPersistenceRecovery",
+          "name": "test_interrupted_recovery",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_dot_workspace_rejected_when_bridge_repo_not_allowed",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_dot_workspace_resolves_to_allowed_root",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_nonexistent_workspace_rejected",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_preflight_rejects_before_planner",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_valid_external_workspace_passes_preflight",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_valid_nested_workspace_accepted",
+          "status": "PASS"
+        },
+        {
+          "class": "tests.test_runtime_api.TestWorkspaceCanonicalization",
+          "name": "test_workspace_outside_allowed_root_rejected",
+          "status": "PASS"
+        }
+      ],
+      "case_counts_complete": true,
+      "pytest_started": true,
+      "progress_reporting_available": true,
+      "progress_tail": [
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 786.676377333
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 786.676641125
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 786.678594625
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_nonexistent_workspace_rejected",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 786.679078041
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 786.679394291
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 786.679821666
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 786.681871833
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_preflight_rejects_before_planner",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 786.682235791
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 786.682483041
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 786.682784416
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 786.684375541
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_external_workspace_passes_preflight",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 786.684688125
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 786.684885375
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 786.685195333
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 786.687065083
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_valid_nested_workspace_accepted",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 786.687377375
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+          "phase": "start",
+          "outcome": "RUNNING",
+          "monotonic": 786.687600875
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+          "phase": "setup",
+          "outcome": "passed",
+          "monotonic": 786.687885166
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+          "phase": "call",
+          "outcome": "passed",
+          "monotonic": 786.689923458
+        },
+        {
+          "nodeid": "tests/test_runtime_api.py::TestWorkspaceCanonicalization::test_workspace_outside_allowed_root_rejected",
+          "phase": "teardown",
+          "outcome": "passed",
+          "monotonic": 786.690519916
+        }
+      ]
+    }
+  ]
+}

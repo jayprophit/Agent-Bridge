@@ -1,0 +1,9 @@
+{
+  "os": "iPadOS",
+  "python": "3.14.7",
+  "policy_smoke": "PASS",
+  "assertions": 9,
+  "source_ast_checks": 6,
+  "native_subprocess_or_integration_tests": "NOT RUN on iPad",
+  "observed_effects": "in-memory policy only; no Executor or command invocation"
+}

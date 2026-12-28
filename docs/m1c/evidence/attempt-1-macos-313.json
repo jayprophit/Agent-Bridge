@@ -1,0 +1,184 @@
+{
+  "run": 50418838161,
+  "job": 155563715197,
+  "candidate": "a5069827718dc7e625401e0143efb52af036d359",
+  "messages": [
+    {
+      "kind": "M1C-verification",
+      "accepted": false,
+      "sources_unchanged": true,
+      "original_48_identities_match": false,
+      "new_tests_detect_old_defects": "NOT RUN on this matrix row",
+      "suites": [
+        {
+          "label": "candidate-ide",
+          "exit_code": null,
+          "timed_out": true,
+          "counts": {
+            "PASS": 0,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "NOT RUN",
+          "expected_baseline_failure": false
+        },
+        {
+          "label": "new-security-regressions",
+          "exit_code": 0,
+          "timed_out": false,
+          "counts": {
+            "PASS": 34,
+            "FAIL": 0,
+            "ERROR": 0,
+            "SKIP": 0
+          },
+          "classification": "PASS",
+          "expected_baseline_failure": false
+        },
+        {
+          "label": "existing-relevant",
+          "exit_code": 1,
+          "timed_out": false,
+          "counts": {
+            "PASS": 147,
+            "FAIL": 5,
+            "ERROR": 0,
+            "SKIP": 2
+          },
+          "classification": "FAIL",
+          "expected_baseline_failure": false
+        }
+      ]
+    },
+    {
+      "label": "existing-relevant",
+      "exit_code": 1,
+      "timed_out": false,
+      "counts": {
+        "PASS": 147,
+        "FAIL": 5,
+        "ERROR": 0,
+        "SKIP": 2
+      },
+      "classification": "FAIL",
+      "expected_baseline_failure": false,
+      "failed_cases": [
+        {
+          "class": "tests.test_executor_v01.TestSandbox",
+          "name": "test_absolute_outside_blocked",
+          "status": "FAIL",
+          "detail_sha256": "84aefff67d351b3a4a92fcb945118156029ce911a8ecdb6547c9018c91ae4ffa",
+          "exception_type": "",
+          "source_locations": [
+            [
+              "test_executor_v01.py",
+              "32"
+            ]
+          ]
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_absolute_escapes",
+          "status": "FAIL",
+          "detail_sha256": "0e901cecadd905ea4e21701679d96e072368f4778771f8640c44861c37c23547",
+          "exception_type": "",
+          "source_locations": [
+            [
+              "test_sandbox_adversarial.py",
+              "26"
+            ]
+          ]
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_dotdot_variants",
+          "status": "FAIL",
+          "detail_sha256": "6b8e7d87dd10d40becb23f4e5a1339d193c9a63a6b882f5dc1abc857332a52dc",
+          "exception_type": "",
+          "source_locations": [
+            [
+              "test_sandbox_adversarial.py",
+              "21"
+            ]
+          ]
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_mixed_separators",
+          "status": "FAIL",
+          "detail_sha256": "1126ea9cd15cc6c12268df828d65275c3d91ca48e487ccfa5444bee7903267c9",
+          "exception_type": "",
+          "source_locations": [
+            [
+              "test_sandbox_adversarial.py",
+              "40"
+            ]
+          ]
+        },
+        {
+          "class": "tests.test_sandbox_adversarial.TestAdversarial",
+          "name": "test_unc_paths",
+          "status": "FAIL",
+          "detail_sha256": "1c494e37f256e1a19187da06b19d2126361d9b85f9ffd380d2cdb62d7efbb8c5",
+          "exception_type": "",
+          "source_locations": [
+            [
+              "test_sandbox_adversarial.py",
+              "31"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "new-security-regressions",
+      "exit_code": 0,
+      "timed_out": false,
+      "counts": {
+        "PASS": 34,
+        "FAIL": 0,
+        "ERROR": 0,
+        "SKIP": 0
+      },
+      "classification": "PASS",
+      "expected_baseline_failure": false,
+      "failed_cases": []
+    },
+    {
+      "label": "candidate-ide",
+      "exit_code": null,
+      "timed_out": true,
+      "counts": {
+        "PASS": 0,
+        "FAIL": 0,
+        "ERROR": 0,
+        "SKIP": 0
+      },
+      "classification": "NOT RUN",
+      "expected_baseline_failure": false,
+      "failed_cases": []
+    },
+    {
+      "kind": "environment",
+      "os": "Darwin",
+      "release": "25.6.0",
+      "machine": "arm64",
+      "python": "3.13.17",
+      "implementation": "CPython",
+      "image_os": "macos26",
+      "image_version": "20261215.0569.1",
+      "packages": {
+        "pytest": "9.1.1",
+        "psutil": "7.2.2",
+        "PyYAML": "6.0.3",
+        "pluggy": "1.6.0",
+        "packaging": "26.3"
+      },
+      "candidate_commit": "a5069827718dc7e625401e0143efb52af036d359",
+      "ide_commit": "14c3315bb04c3f62eaf1f54208a22a1910a3e2cd",
+      "integration_tree": "65454c006de82e92b9977ceb536c8800d956ebf3"
+    }
+  ],
+  "interpretation": "Original harness NOT RUN label is too broad: pytest actually started and timed out after 180s without final JUnit. Executed case count is unknown, not zero."
+}

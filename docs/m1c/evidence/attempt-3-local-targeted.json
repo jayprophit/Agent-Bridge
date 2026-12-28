@@ -1,0 +1,24 @@
+{
+  "os": "iPadOS",
+  "python": "3.14.7",
+  "checks": [
+    {
+      "identity": "tests.test_deterministic_execution.VerificationEvidenceTests.test_content_mismatch_is_verification_failure_not_success",
+      "result": "PASS"
+    },
+    {
+      "identity": "tests.test_m1c_policy_evidence.TestM1CRealExecutor.test_approved_write_actual_readback_hash_and_journal",
+      "result": "PASS"
+    },
+    {
+      "identity": "tests.test_m1c_policy_evidence.TestM1CRealExecutor.test_utf8_and_newlines_preserve_exact_requested_bytes",
+      "result": "PASS"
+    },
+    {
+      "identity": "tests.test_m1c_policy_evidence.TestM1CRealExecutor.test_mocked_readback_mismatch_is_not_verified_success",
+      "result": "PASS"
+    }
+  ],
+  "native_subprocess_or_hosted_os_suite": "NOT RUN locally",
+  "scope": "standard-library policy/filesystem verification in iOS app sandbox only"
+}
