@@ -25,11 +25,35 @@ def file_hash(path: Path) -> str:
         return "missing"
 
 
+def _error_location_basename(path: str) -> str:
+    """Filename component of a path in error text, on any host OS.
+
+    Both ``/`` and ``\\`` are treated as separators regardless of the host
+    platform, so Windows paths embedded in logs normalise identically on
+    Linux/macOS/Windows. Windows drive prefixes (``C:``) and UNC prefixes
+    (``\\\\server\\share``) are directory information and are removed; only the
+    final filename component is returned. Traversal-only or separator-only
+    inputs yield an empty location rather than leaking a directory name.
+    """
+    raw = (path or "").strip()
+    if not raw or raw.endswith(("/", "\\")):
+        return ""
+    norm = raw.replace("\\", "/")
+    if len(norm) >= 2 and norm[1] == ":" and norm[0].isalpha():
+        norm = norm[2:]  # Windows drive prefix (C:...)
+    name = norm.rsplit("/", 1)[-1]
+    if name in (".", ".."):
+        return ""
+    return name
+
+
 def normalize_error(text: str) -> str:
     """Reduce an error to a stable signature.
 
     Generalized: numeric instance data, absolute paths, line numbers.
     Preserved (structurally meaningful): error type, filename, exit code.
+    Path separators are normalised independently of the host OS so a
+    Windows error observed on POSIX yields the same signature as on Windows.
     """
     t = text or ""
     m = re.search(r"(\w*(Error|Exception|Failure|error))\s*:?\s*([^\n]{0,120})", t)
@@ -37,7 +61,8 @@ def normalize_error(text: str) -> str:
     detail = re.sub(r"\d+", "N", m.group(3).strip() if m else t[:120])
     detail = re.sub(r"[A-Za-z]:[\\/][\w\-\\.\\/ ]+", "<path>", detail)
     m2 = re.search(r'File "([^"]+)"', t)
-    loc = Path(m2.group(1)).name if m2 else ""
+    loc = _error_location_basename(m2.group(1)) if m2 else ""
+
     m3 = re.search(r"exit[_\s]*code\s*[:=]?\s*(\d+)", t, re.I)
     code = m3.group(1) if m3 else ""
     sig = f"{etype}: {detail}"

@@ -326,7 +326,8 @@ class Session:
                 if h.get("executed"):
                     self.metrics["executed"] += 1
                 elif h.get("kind") in ("APPROVAL_DENIED", "VALIDATION_ERROR",
-                                       "MODEL_OUTPUT_ERROR"):
+                                       "MODEL_OUTPUT_ERROR", "POLICY_DENIED",
+                                       "SANDBOX_VIOLATION", "EXECUTION_POLICY_VIOLATION"):
                     self.metrics["blocked"] += 1
                 self.metrics["actions"] += 1
             self.runtime.metrics["tasks_completed"] += 1
@@ -505,7 +506,9 @@ class Session:
         if decision not in (DECIDE_APPROVE_ONCE, DECIDE_APPROVE_SESSION, DECIDE_DENY):
             raise ValueError(f"bad decision: {decision!r}")
         with self.lock:
-            evt = self.pending_approvals.get(approval_id)
+            # Consume atomically before waking the worker. A resolved event
+            # must not remain listable/re-resolvable while the worker drains.
+            evt = self.pending_approvals.pop(approval_id, None)
             if not evt:
                 raise KeyError(f"unknown approval: {approval_id}")
             evt["decision"] = decision

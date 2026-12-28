@@ -28,8 +28,8 @@ from executor import Executor, WorkspaceLock
 def _record(ws: str, name: str) -> None:
     """Run in a child process: perform one action and merge its record."""
     from aether_policy_bridge import issue_session_workspace_grants
-    from bridge import persist_completed_records
     from executor import atomic_write_text
+    from bridge import persist_completed_records
     issue_session_workspace_grants("s-" + name, ws, "AUTO_SAFE")
     ex = Executor(Path(ws), session_id="s-" + name)
     action = {"action": "write", "path": f"{name}.txt", "content": name}
@@ -38,19 +38,40 @@ def _record(ws: str, name: str) -> None:
     persist_completed_records(ex, cpath, Path(ws))
 
 
-def _snapshot(ws: str, name: str, before_save) -> None:
-    """Force every child to prepare its snapshot before any can save it."""
-    class CoordinatedCheckpointManager(CheckpointManager):
-        def _save(self, man):
-            # snapshot() has already read the manifest and prepared its
-            # update. All children must reach this point before any enters
-            # the actual save, including its lock, re-read and merge.
-            before_save.wait()
-            super()._save(man)
-
-    mgr = CoordinatedCheckpointManager(Path(ws), "shared")
+def _snapshot(ws: str, name: str) -> None:
+    """Run in a child process: snapshot one file under a shared label."""
+    mgr = CheckpointManager(Path(ws), "shared")
     payload = (name + "-original").encode()
     mgr.snapshot(f"{name}.txt", True, payload)
+
+
+class _SynchronizedCheckpointManager(CheckpointManager):
+    """Pause after snapshot loaded its manifest, immediately before saving.
+
+    The synchronization is outside the implementation under test: once the
+    parent releases ``proceed``, the real ``CheckpointManager._save`` performs
+    its cross-process lock, re-read, merge and atomic commit.
+    """
+
+    def __init__(self, workspace: Path, label: str, ready, proceed, finished):
+        super().__init__(workspace, label)
+        self._ready = ready
+        self._proceed = proceed
+        self._finished = finished
+
+    def _save(self, man):
+        self._ready.set()
+        if not self._proceed.wait(timeout=30):
+            raise TimeoutError("parent did not release synchronized checkpoint save")
+        super()._save(man)
+        self._finished.set()
+
+
+def _synchronized_snapshot(ws: str, name: str, ready, proceed, finished) -> None:
+    """Load a stale manifest, then save only when explicitly released."""
+    mgr = _SynchronizedCheckpointManager(
+        Path(ws), "shared", ready, proceed, finished)
+    mgr.snapshot(f"{name}.txt", True, (name + "-original").encode())
 
 
 class TestCrossProcessIdempotencyStore(unittest.TestCase):
@@ -103,11 +124,55 @@ class TestCrossProcessCheckpoints(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def _snapshot_all(self, names: list[str]) -> None:
+    def test_stale_cross_process_snapshots_merge_deterministically(self):
+        # Both real child processes load the same absent manifest before either
+        # may save. The first is then allowed to commit completely before the
+        # second. Correct _save re-reads under its OS lock and merges the first
+        # record; the overwrite mutation deterministically drops it.
         ctx = mp.get_context("spawn")
-        before_save = ctx.Barrier(len(names), timeout=60)
-        procs = [ctx.Process(target=_snapshot,
-                             args=(str(self.tmp), n, before_save))
+        ready = [ctx.Event(), ctx.Event()]
+        proceed = [ctx.Event(), ctx.Event()]
+        finished = [ctx.Event(), ctx.Event()]
+        names = ["first", "second"]
+        procs = [
+            ctx.Process(target=_synchronized_snapshot,
+                        args=(str(self.tmp), names[i], ready[i], proceed[i],
+                              finished[i]))
+            for i in range(2)
+        ]
+        for p in procs:
+            p.start()
+        try:
+            for event in ready:
+                self.assertTrue(event.wait(timeout=30),
+                                "child did not reach the pre-save barrier")
+            proceed[0].set()
+            self.assertTrue(finished[0].wait(timeout=30),
+                            "first child did not finish its save")
+            proceed[1].set()
+            self.assertTrue(finished[1].wait(timeout=30),
+                            "second child did not finish its save")
+            for p in procs:
+                p.join(timeout=30)
+                self.assertEqual(p.exitcode, 0, f"child exited {p.exitcode}")
+        finally:
+            for event in proceed:
+                event.set()
+            for p in procs:
+                if p.is_alive():
+                    p.terminate()
+                p.join(timeout=10)
+
+        man = json.loads(
+            (self.tmp / ".bridge" / "checkpoints" / "shared" / "manifest.json")
+            .read_text(encoding="utf-8"))
+        self.assertEqual(sorted(man.get("files", {})),
+                         ["first.txt", "second.txt"])
+
+
+    def _snapshot_all(self, names):
+        ctx = mp.get_context("spawn")
+        procs = [ctx.Process(target=_snapshot, args=(str(self.tmp), n))
                  for n in names]
         try:
             for p in procs:
@@ -118,7 +183,7 @@ class TestCrossProcessCheckpoints(unittest.TestCase):
                 self.assertEqual(p.exitcode, 0, f"child exited {p.exitcode}")
         finally:
             # Never leave a child holding a lock or writing into the workspace
-            # after a broken barrier, failed assertion or timeout.
+            # after a failed assertion or timeout.
             for p in procs:
                 if p.pid is not None and p.is_alive():
                     p.terminate()

@@ -1,0 +1,1049 @@
+{
+ "case_count": 48,
+ "cases": [
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_live_loopback.LiveLoopbackTests",
+   "name": "test_health_capabilities_session",
+   "status": "PASS",
+   "time_s": 1.085
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestApprovedVerticalSlice",
+   "name": "test_approve_executes_and_the_world_shows_it",
+   "status": "PASS",
+   "time_s": 1.055
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestApprovedVerticalSlice",
+   "name": "test_the_approval_only_authorizes_the_approved_effect",
+   "status": "PASS",
+   "time_s": 1.053
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestDeniedVerticalSlice",
+   "name": "test_a_denial_cannot_be_overturned_afterwards",
+   "status": "PASS",
+   "time_s": 1.046
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestDeniedVerticalSlice",
+   "name": "test_deny_blocks_the_effect_and_reports_blocked",
+   "status": "PASS",
+   "time_s": 1.046
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestUnansweredVerticalSlice",
+   "name": "test_ask_is_denied_not_routed_to_a_ui_that_cannot_act",
+   "status": "PASS",
+   "time_s": 0.843
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestUnansweredVerticalSlice",
+   "name": "test_session_creation_is_refused_when_the_runtime_has_no_channel",
+   "status": "PASS",
+   "time_s": 0.535
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_bridge_vertical_slice.TestCancelledVerticalSlice",
+   "name": "test_cancel_ends_a_waiting_approval_without_effect",
+   "status": "PASS",
+   "time_s": 0.742
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestExpandedWorkflow",
+   "name": "test_inspect_plan_fix_verify",
+   "status": "PASS",
+   "time_s": 3.144
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_delayed_result_then_poll",
+   "status": "PASS",
+   "time_s": 0.995
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_denied_correction_leaves_world_unchanged",
+   "status": "PASS",
+   "time_s": 0.994
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_malformed_request_fails_closed",
+   "status": "PASS",
+   "time_s": 0.537
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_service_down_fails_loud",
+   "status": "PASS",
+   "time_s": 0.534
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_stale_approval_cannot_authorize",
+   "status": "PASS",
+   "time_s": 1.149
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowFailures",
+   "name": "test_tampered_parameters_refused_before_wire",
+   "status": "PASS",
+   "time_s": 0.534
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_expanded_workflow.TestWorkflowRepeat",
+   "name": "test_core_flow_repeats_cleanly",
+   "status": "PASS",
+   "time_s": 1.453
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_approval_required_disposition_passes_through",
+   "status": "PASS",
+   "time_s": 0.001
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_digest_convention_is_stable",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_digests_do_not_reach_the_wire",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_empty_parameters_with_matching_digest",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_explicit_session_label_overrides_run",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_host_options_pass_through_untouched",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_identity_and_correlation_survive",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptValid",
+   "name": "test_valid_proposal_maps_every_wire_field",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_digest_mismatch_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_finish_verb_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_malformed_digest_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_missing_fields_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_missing_workspace_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_move_with_dest_maps",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_move_without_dest_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_non_dict_parameters_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_non_object_proposal_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_refused_disposition_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptRefusals",
+   "name": "test_unknown_disposition_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_adapter_never_invents_approval",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_banned_keys_in_parameters_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_banned_keys_in_proposal_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_banned_list_is_not_empty",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_host_fields_smuggled_in_proposal_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter.AdaptNoAuthoritySmuggling",
+   "name": "test_nested_banned_keys_refused",
+   "status": "PASS",
+   "time_s": 0.0
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_adapter_mutations.MutationSensitivity",
+   "name": "test_every_mutation_is_caught",
+   "status": "PASS",
+   "time_s": 0.916
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAllow",
+   "name": "test_allow_end_to_end",
+   "status": "PASS",
+   "time_s": 0.693
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioDeny",
+   "name": "test_deny_end_to_end",
+   "status": "PASS",
+   "time_s": 0.995
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAsk",
+   "name": "test_ask_end_to_end",
+   "status": "PASS",
+   "time_s": 0.994
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAsk",
+   "name": "test_non_interactive_runtime_refuses_explicitly",
+   "status": "PASS",
+   "time_s": 1.069
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioMultiResource",
+   "name": "test_move_both_sides_gated",
+   "status": "PASS",
+   "time_s": 0.693
+  },
+  {
+   "class": ".ci.ide.workspace.integration.tests.test_proposal_vertical_slice.TestScenarioAllDenied",
+   "name": "test_all_denied_is_blocked_not_success",
+   "status": "PASS",
+   "time_s": 0.995
+  }
+ ],
+ "counts": {
+  "ERROR": 0,
+  "FAIL": 0,
+  "PASS": 48,
+  "SKIP": 0
+ },
+ "elapsed_s": 23.573342,
+ "environment": {
+  "head_sha": "094c845962044ea6384f6a46d05b85b3f7575b62",
+  "ide_tree": "65454c006de82e92b9977ceb536c8800d956ebf3",
+  "image_os": "ubuntu26",
+  "image_version": "20261214.36.1",
+  "machine": "x86_64",
+  "os": "Linux",
+  "python": "3.13.18",
+  "release": "7.0.0-1024-azure"
+ },
+ "exit_code": 0,
+ "identities_match": true,
+ "kind": "M1D-macos-diagnosis",
+ "lifecycle": {
+  "event_count": 394,
+  "loopback_paths": {
+   "/health": {
+    "count": 47,
+    "max_s": 0.044035,
+    "mean_s": 0.01315,
+    "min_s": 0.000143,
+    "total_s": 0.618068
+   },
+   "/v1/actions": {
+    "count": 22,
+    "max_s": 0.157654,
+    "mean_s": 0.125295,
+    "min_s": 0.000137,
+    "total_s": 2.756485
+   },
+   "/v1/actions/apx-calc-baseline-test-86569e80cf8329e3": {
+    "count": 3,
+    "max_s": 0.001085,
+    "mean_s": 0.000889,
+    "min_s": 0.000733,
+    "total_s": 0.002666
+   },
+   "/v1/actions/apx-calc-rerun-test-9394e00d61449f30": {
+    "count": 3,
+    "max_s": 0.001032,
+    "mean_s": 0.000885,
+    "min_s": 0.000784,
+    "total_s": 0.002655
+   },
+   "/v1/actions/apx-fix-write-write-5936ea15dd60b276": {
+    "count": 3,
+    "max_s": 0.001029,
+    "mean_s": 0.00086,
+    "min_s": 0.000659,
+    "total_s": 0.002581
+   },
+   "/v1/actions/apx-read-read-40aa4d1bdc2f2863": {
+    "count": 1,
+    "max_s": 0.000907,
+    "mean_s": 0.000907,
+    "min_s": 0.000907,
+    "total_s": 0.000907
+   },
+   "/v1/actions/apx-read-read-745cfa858e1dd9c8": {
+    "count": 1,
+    "max_s": 0.000906,
+    "mean_s": 0.000906,
+    "min_s": 0.000906,
+    "total_s": 0.000906
+   },
+   "/v1/actions/apx-read-read-b96b049ee8d1f744-nowait": {
+    "count": 2,
+    "max_s": 0.001053,
+    "mean_s": 0.000912,
+    "min_s": 0.000771,
+    "total_s": 0.001824
+   },
+   "/v1/actions/apx-round0-write-501b4fe11f5b2c0a": {
+    "count": 3,
+    "max_s": 0.001038,
+    "mean_s": 0.000861,
+    "min_s": 0.000725,
+    "total_s": 0.002582
+   },
+   "/v1/actions/apx-round1-write-22d166502067832d": {
+    "count": 3,
+    "max_s": 0.001045,
+    "mean_s": 0.000881,
+    "min_s": 0.00073,
+    "total_s": 0.002644
+   },
+   "/v1/actions/apx-sanity-baseline-test-3ce41d0549330c57": {
+    "count": 3,
+    "max_s": 0.001021,
+    "mean_s": 0.000834,
+    "min_s": 0.000628,
+    "total_s": 0.002502
+   },
+   "/v1/actions/apx-sanity-rerun-test-4cb1985bf221df3c": {
+    "count": 3,
+    "max_s": 0.000971,
+    "mean_s": 0.000804,
+    "min_s": 0.000614,
+    "total_s": 0.002412
+   },
+   "/v1/actions/apx-write-scenario.txt": {
+    "count": 6,
+    "max_s": 0.001263,
+    "mean_s": 0.00102,
+    "min_s": 0.000849,
+    "total_s": 0.006117
+   },
+   "/v1/actions/apx-write-write-3f7962b1df002e75": {
+    "count": 1,
+    "max_s": 0.000845,
+    "mean_s": 0.000845,
+    "min_s": 0.000845,
+    "total_s": 0.000845
+   },
+   "/v1/actions/apx-write-write-61ea11e048b1f31c": {
+    "count": 3,
+    "max_s": 0.001035,
+    "mean_s": 0.000974,
+    "min_s": 0.000908,
+    "total_s": 0.002923
+   },
+   "/v1/actions/apx-write-write-fbde3013b6f62de6": {
+    "count": 3,
+    "max_s": 0.001024,
+    "mean_s": 0.000886,
+    "min_s": 0.000629,
+    "total_s": 0.002659
+   },
+   "/v1/capabilities": {
+    "count": 1,
+    "max_s": 0.000634,
+    "mean_s": 0.000634,
+    "min_s": 0.000634,
+    "total_s": 0.000634
+   },
+   "/v1/models": {
+    "count": 1,
+    "max_s": 0.000716,
+    "mean_s": 0.000716,
+    "min_s": 0.000716,
+    "total_s": 0.000716
+   },
+   "/v1/sessions": {
+    "count": 8,
+    "max_s": 0.002886,
+    "mean_s": 0.00179,
+    "min_s": 0.001017,
+    "total_s": 0.014318
+   },
+   "/v1/sessions/s-21f29e53f6/approvals/ap-025cd77b07": {
+    "count": 1,
+    "max_s": 0.000655,
+    "mean_s": 0.000655,
+    "min_s": 0.000655,
+    "total_s": 0.000655
+   },
+   "/v1/sessions/s-21f29e53f6/approvals/ap-284a614ed7": {
+    "count": 1,
+    "max_s": 0.00063,
+    "mean_s": 0.00063,
+    "min_s": 0.00063,
+    "total_s": 0.00063
+   },
+   "/v1/sessions/s-21f29e53f6/status": {
+    "count": 2,
+    "max_s": 0.000742,
+    "mean_s": 0.000722,
+    "min_s": 0.000702,
+    "total_s": 0.001444
+   },
+   "/v1/sessions/s-3472a2bb54/approvals/ap-13447b29cf": {
+    "count": 1,
+    "max_s": 0.000872,
+    "mean_s": 0.000872,
+    "min_s": 0.000872,
+    "total_s": 0.000872
+   },
+   "/v1/sessions/s-3472a2bb54/export": {
+    "count": 1,
+    "max_s": 0.003287,
+    "mean_s": 0.003287,
+    "min_s": 0.003287,
+    "total_s": 0.003287
+   },
+   "/v1/sessions/s-45218a70d0/export": {
+    "count": 1,
+    "max_s": 0.001141,
+    "mean_s": 0.001141,
+    "min_s": 0.001141,
+    "total_s": 0.001141
+   },
+   "/v1/sessions/s-45218a70d0/status": {
+    "count": 3,
+    "max_s": 0.001151,
+    "mean_s": 0.0009,
+    "min_s": 0.000727,
+    "total_s": 0.002699
+   },
+   "/v1/sessions/s-45218a70d0/tasks": {
+    "count": 1,
+    "max_s": 0.001253,
+    "mean_s": 0.001253,
+    "min_s": 0.001253,
+    "total_s": 0.001253
+   },
+   "/v1/sessions/s-5fb89e7a85/approvals/ap-88a66b0990": {
+    "count": 2,
+    "max_s": 0.000767,
+    "mean_s": 0.000745,
+    "min_s": 0.000723,
+    "total_s": 0.00149
+   },
+   "/v1/sessions/s-5fb89e7a85/status": {
+    "count": 1,
+    "max_s": 0.000867,
+    "mean_s": 0.000867,
+    "min_s": 0.000867,
+    "total_s": 0.000867
+   },
+   "/v1/sessions/s-66ee58aa4f/approvals/ap-0e68169072": {
+    "count": 1,
+    "max_s": 0.000564,
+    "mean_s": 0.000564,
+    "min_s": 0.000564,
+    "total_s": 0.000564
+   },
+   "/v1/sessions/s-66ee58aa4f/approvals/ap-22f3517a72": {
+    "count": 1,
+    "max_s": 0.000578,
+    "mean_s": 0.000578,
+    "min_s": 0.000578,
+    "total_s": 0.000578
+   },
+   "/v1/sessions/s-66ee58aa4f/approvals/ap-36f5b21ba8": {
+    "count": 1,
+    "max_s": 0.000641,
+    "mean_s": 0.000641,
+    "min_s": 0.000641,
+    "total_s": 0.000641
+   },
+   "/v1/sessions/s-66ee58aa4f/approvals/ap-92a62e16b2": {
+    "count": 1,
+    "max_s": 0.000562,
+    "mean_s": 0.000562,
+    "min_s": 0.000562,
+    "total_s": 0.000562
+   },
+   "/v1/sessions/s-66ee58aa4f/approvals/ap-9dc8671584": {
+    "count": 1,
+    "max_s": 0.000591,
+    "mean_s": 0.000591,
+    "min_s": 0.000591,
+    "total_s": 0.000591
+   },
+   "/v1/sessions/s-66ee58aa4f/export": {
+    "count": 1,
+    "max_s": 0.000709,
+    "mean_s": 0.000709,
+    "min_s": 0.000709,
+    "total_s": 0.000709
+   },
+   "/v1/sessions/s-66ee58aa4f/manifest": {
+    "count": 1,
+    "max_s": 0.000855,
+    "mean_s": 0.000855,
+    "min_s": 0.000855,
+    "total_s": 0.000855
+   },
+   "/v1/sessions/s-66ee58aa4f/scorecard": {
+    "count": 1,
+    "max_s": 0.000938,
+    "mean_s": 0.000938,
+    "min_s": 0.000938,
+    "total_s": 0.000938
+   },
+   "/v1/sessions/s-66ee58aa4f/status": {
+    "count": 10,
+    "max_s": 0.000902,
+    "mean_s": 0.000688,
+    "min_s": 0.000585,
+    "total_s": 0.006879
+   },
+   "/v1/sessions/s-66ee58aa4f/timeline": {
+    "count": 1,
+    "max_s": 0.000617,
+    "mean_s": 0.000617,
+    "min_s": 0.000617,
+    "total_s": 0.000617
+   },
+   "/v1/sessions/s-6be0cdbf2d/approvals/ap-a539fda22c": {
+    "count": 2,
+    "max_s": 0.000846,
+    "mean_s": 0.000771,
+    "min_s": 0.000696,
+    "total_s": 0.001542
+   },
+   "/v1/sessions/s-6be0cdbf2d/status": {
+    "count": 4,
+    "max_s": 0.001093,
+    "mean_s": 0.000985,
+    "min_s": 0.000803,
+    "total_s": 0.003939
+   },
+   "/v1/sessions/s-6be0cdbf2d/tasks": {
+    "count": 1,
+    "max_s": 0.001108,
+    "mean_s": 0.001108,
+    "min_s": 0.001108,
+    "total_s": 0.001108
+   },
+   "/v1/sessions/s-80ba60d52d/status": {
+    "count": 1,
+    "max_s": 0.000536,
+    "mean_s": 0.000536,
+    "min_s": 0.000536,
+    "total_s": 0.000536
+   },
+   "/v1/sessions/s-87307592ca/approvals/ap-434ef1e6d6": {
+    "count": 1,
+    "max_s": 0.000818,
+    "mean_s": 0.000818,
+    "min_s": 0.000818,
+    "total_s": 0.000818
+   },
+   "/v1/sessions/s-87307592ca/status": {
+    "count": 4,
+    "max_s": 0.001065,
+    "mean_s": 0.000924,
+    "min_s": 0.000778,
+    "total_s": 0.003695
+   },
+   "/v1/sessions/s-87307592ca/tasks": {
+    "count": 1,
+    "max_s": 0.001107,
+    "mean_s": 0.001107,
+    "min_s": 0.001107,
+    "total_s": 0.001107
+   },
+   "/v1/sessions/s-b5910cc848/approvals/ap-fbd8eaf435": {
+    "count": 1,
+    "max_s": 0.000643,
+    "mean_s": 0.000643,
+    "min_s": 0.000643,
+    "total_s": 0.000643
+   },
+   "/v1/sessions/s-b5910cc848/status": {
+    "count": 1,
+    "max_s": 0.000671,
+    "mean_s": 0.000671,
+    "min_s": 0.000671,
+    "total_s": 0.000671
+   },
+   "/v1/sessions/s-b9224341b9/export": {
+    "count": 1,
+    "max_s": 0.001328,
+    "mean_s": 0.001328,
+    "min_s": 0.001328,
+    "total_s": 0.001328
+   },
+   "/v1/sessions/s-b9224341b9/manifest": {
+    "count": 1,
+    "max_s": 0.000876,
+    "mean_s": 0.000876,
+    "min_s": 0.000876,
+    "total_s": 0.000876
+   },
+   "/v1/sessions/s-b9224341b9/scorecard": {
+    "count": 1,
+    "max_s": 0.000616,
+    "mean_s": 0.000616,
+    "min_s": 0.000616,
+    "total_s": 0.000616
+   },
+   "/v1/sessions/s-b9224341b9/timeline": {
+    "count": 1,
+    "max_s": 0.000582,
+    "mean_s": 0.000582,
+    "min_s": 0.000582,
+    "total_s": 0.000582
+   },
+   "/v1/sessions/s-c4c518ee9d/approvals/ap-e7f8d76d29": {
+    "count": 1,
+    "max_s": 0.000735,
+    "mean_s": 0.000735,
+    "min_s": 0.000735,
+    "total_s": 0.000735
+   },
+   "/v1/sessions/s-c4c518ee9d/export": {
+    "count": 1,
+    "max_s": 0.00125,
+    "mean_s": 0.00125,
+    "min_s": 0.00125,
+    "total_s": 0.00125
+   },
+   "/v1/sessions/s-c4c518ee9d/status": {
+    "count": 4,
+    "max_s": 0.001135,
+    "mean_s": 0.00107,
+    "min_s": 0.001004,
+    "total_s": 0.004279
+   },
+   "/v1/sessions/s-c4c518ee9d/tasks": {
+    "count": 1,
+    "max_s": 0.001065,
+    "mean_s": 0.001065,
+    "min_s": 0.001065,
+    "total_s": 0.001065
+   },
+   "/v1/sessions/s-cb19c5b5d5/approvals/ap-a33a2bd8ab": {
+    "count": 1,
+    "max_s": 0.000605,
+    "mean_s": 0.000605,
+    "min_s": 0.000605,
+    "total_s": 0.000605
+   },
+   "/v1/sessions/s-cb19c5b5d5/approvals/ap-ad3829dca3": {
+    "count": 1,
+    "max_s": 0.000662,
+    "mean_s": 0.000662,
+    "min_s": 0.000662,
+    "total_s": 0.000662
+   },
+   "/v1/sessions/s-cb19c5b5d5/status": {
+    "count": 4,
+    "max_s": 0.001056,
+    "mean_s": 0.000762,
+    "min_s": 0.0006,
+    "total_s": 0.003048
+   },
+   "/v1/sessions/s-d5bf34ded2/approvals/ap-05b45adf53": {
+    "count": 1,
+    "max_s": 0.000625,
+    "mean_s": 0.000625,
+    "min_s": 0.000625,
+    "total_s": 0.000625
+   },
+   "/v1/sessions/s-d5bf34ded2/events": {
+    "count": 1,
+    "max_s": 0.000553,
+    "mean_s": 0.000553,
+    "min_s": 0.000553,
+    "total_s": 0.000553
+   },
+   "/v1/sessions/s-d5bf34ded2/export": {
+    "count": 1,
+    "max_s": 0.004114,
+    "mean_s": 0.004114,
+    "min_s": 0.004114,
+    "total_s": 0.004114
+   },
+   "/v1/sessions/s-d5bf34ded2/manifest": {
+    "count": 1,
+    "max_s": 0.000843,
+    "mean_s": 0.000843,
+    "min_s": 0.000843,
+    "total_s": 0.000843
+   },
+   "/v1/sessions/s-d5bf34ded2/scorecard": {
+    "count": 1,
+    "max_s": 0.000605,
+    "mean_s": 0.000605,
+    "min_s": 0.000605,
+    "total_s": 0.000605
+   },
+   "/v1/sessions/s-d5bf34ded2/status": {
+    "count": 5,
+    "max_s": 0.001074,
+    "mean_s": 0.000899,
+    "min_s": 0.000702,
+    "total_s": 0.004497
+   },
+   "/v1/sessions/s-d5bf34ded2/tasks": {
+    "count": 1,
+    "max_s": 0.000883,
+    "mean_s": 0.000883,
+    "min_s": 0.000883,
+    "total_s": 0.000883
+   },
+   "/v1/sessions/s-d5bf34ded2/timeline": {
+    "count": 1,
+    "max_s": 0.000539,
+    "mean_s": 0.000539,
+    "min_s": 0.000539,
+    "total_s": 0.000539
+   },
+   "/v1/sessions/s-e2f8095b92/approvals/ap-9d90d2e94a": {
+    "count": 1,
+    "max_s": 0.000614,
+    "mean_s": 0.000614,
+    "min_s": 0.000614,
+    "total_s": 0.000614
+   },
+   "/v1/sessions/s-e2f8095b92/export": {
+    "count": 1,
+    "max_s": 0.001005,
+    "mean_s": 0.001005,
+    "min_s": 0.001005,
+    "total_s": 0.001005
+   },
+   "/v1/sessions/s-e2f8095b92/status": {
+    "count": 2,
+    "max_s": 0.000776,
+    "mean_s": 0.000725,
+    "min_s": 0.000674,
+    "total_s": 0.00145
+   },
+   "/v1/sessions/s-ed83a63892/cancel": {
+    "count": 1,
+    "max_s": 0.000684,
+    "mean_s": 0.000684,
+    "min_s": 0.000684,
+    "total_s": 0.000684
+   },
+   "/v1/sessions/s-ed83a63892/status": {
+    "count": 3,
+    "max_s": 0.00104,
+    "mean_s": 0.000776,
+    "min_s": 0.000602,
+    "total_s": 0.002329
+   },
+   "/v1/sessions/s-ed83a63892/tasks": {
+    "count": 1,
+    "max_s": 0.00107,
+    "mean_s": 0.00107,
+    "min_s": 0.00107,
+    "total_s": 0.00107
+   }
+  },
+  "service_methods": {
+   "start": {
+    "count": 1,
+    "max_s": 1.052554,
+    "mean_s": 1.052554,
+    "min_s": 1.052554,
+    "total_s": 1.052554
+   },
+   "start_injected": {
+    "count": 22,
+    "max_s": 0.528172,
+    "mean_s": 0.526611,
+    "min_s": 0.525804,
+    "total_s": 11.585436
+   }
+  },
+  "service_stops": {
+   "count": 24,
+   "max_s": 0.006892,
+   "mean_s": 0.003459,
+   "min_s": 0.000129,
+   "total_s": 0.083011
+  },
+  "slow_loopback_requests": [],
+  "stop_cleanup": [
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003596,
+    "pid": 2641,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_live_loopback.py::LiveLoopbackTests::test_health_capabilities_session"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003403,
+    "pid": 2649,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_approve_executes_and_the_world_shows_it"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003411,
+    "pid": 2669,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestApprovedVerticalSlice::test_the_approval_only_authorizes_the_approved_effect"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003358,
+    "pid": 2682,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_a_denial_cannot_be_overturned_afterwards"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003375,
+    "pid": 2696,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestDeniedVerticalSlice::test_deny_blocks_the_effect_and_reports_blocked"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003355,
+    "pid": 2711,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_ask_is_denied_not_routed_to_a_ui_that_cannot_act"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003393,
+    "pid": 2723,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestUnansweredVerticalSlice::test_session_creation_is_refused_when_the_runtime_has_no_channel"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003324,
+    "pid": 2728,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_bridge_vertical_slice.py::TestCancelledVerticalSlice::test_cancel_ends_a_waiting_approval_without_effect"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003344,
+    "pid": 2740,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestExpandedWorkflow::test_inspect_plan_fix_verify"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.00348,
+    "pid": 2812,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_delayed_result_then_poll"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003403,
+    "pid": 2826,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_denied_correction_leaves_world_unchanged"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003374,
+    "pid": 2838,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_malformed_request_fails_closed"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003419,
+    "pid": 2843,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.000129,
+    "pid": null,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_service_down_fails_loud"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.004503,
+    "pid": 2845,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_stale_approval_cannot_authorize"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003411,
+    "pid": 2867,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowFailures::test_tampered_parameters_refused_before_wire"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003412,
+    "pid": 2869,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_expanded_workflow.py::TestWorkflowRepeat::test_core_flow_repeats_cleanly"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003385,
+    "pid": 2897,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllow::test_allow_end_to_end"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.00342,
+    "pid": 2908,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioDeny::test_deny_end_to_end"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003371,
+    "pid": 2921,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_ask_end_to_end"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003375,
+    "pid": 2933,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003461,
+    "pid": 2935,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAsk::test_non_interactive_runtime_refuses_explicitly"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.006892,
+    "pid": 2940,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioMultiResource::test_move_both_sides_gated"
+   },
+   {
+    "child_alive": false,
+    "descendants": [],
+    "duration_s": 0.003417,
+    "pid": 2947,
+    "socket_open": false,
+    "test": ".ci/ide/workspace/integration/tests/test_proposal_vertical_slice.py::TestScenarioAllDenied::test_all_denied_is_blocked_not_success"
+   }
+  ]
+ },
+ "sources_unchanged": true,
+ "timed_out": false
+}

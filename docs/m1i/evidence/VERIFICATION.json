@@ -1,0 +1,130 @@
+{
+ "phase": "M1I",
+ "kind": "M1I-cross-platform-corrections-verification",
+ "status": "candidate verified on three OS; SELF-REVIEW ONLY; independent human approval NOT DONE; not for merge/release",
+ "branch": "fix/m1i-cross-platform-portability",
+ "base_m1h_head": "60b0cf4e7c4a311311f97c5751c5fa7c4a0c3b7b",
+ "commits": [
+  {"oid": "a25e8274364958df5a27cd169f8a727aaad8504f", "parent": "60b0cf4e7c4a311311f97c5751c5fa7c4a0c3b7b", "tree": "4b3f83fcbf66e4af7fc4af9831387121758ad438", "group": "Batch A", "headline": "fix: M1I Batch A portability corrections and TLS fixture conformance"},
+  {"oid": "d5dda1ec45e4c0f0f8ba47d27fa6fc31fcf152a6", "parent": "a25e8274364958df5a27cd169f8a727aaad8504f", "group": "Batch B", "headline": "test: M1I Batch B platform contracts, fixtures and supervised-worker race"},
+  {"group": "docs", "headline": "docs: add M1I cross-platform corrections report, evidence and handoff update"}
+ ],
+ "changed_files_sha256": {
+  "device/hardware_profiler.py": {"batch": "A", "bytes": 26341, "sha256": "11f88c1ca367cc2294eed01cd17de1fa6b89be17e041e7ac6a36d1858a4626eb"},
+  "proc.py": {"batch": "A", "bytes": 11071, "sha256": "ed1991b1cb38fa436bcf38abced11fd499c0d9967cdcc9164cdd4c4a0f765d9b"},
+  "progress.py": {"batch": "A", "bytes": 6691, "sha256": "dc8892c182fe55c9da0864830205c5156e021e3f3146dd0346fef34870f373e9"},
+  "sysinfo.py": {"batch": "A", "bytes": 3197, "sha256": "505b006ed61c47ceec92dedf0f55c3b0386de1d989af98e46a45a15213cca485"},
+  "net.py": {"batch": "A", "bytes": 4351, "sha256": "ec44f81c9fdd82bda7c64b43e7e6775ccb628e43b722ff42cc3f8d2bf52aed4c"},
+  "tests/test_node_transport.py": {"batch": "A", "bytes": 34233, "sha256": "660b5ac1e6222fcfb8be26c8dbc4254041c224c73d70718e8215d44d7b47c4d2"},
+  "tests/test_m1i_portability.py": {"batch": "A+B", "bytes": 15464, "sha256": "8a6703c2ba2910acd3bf3c2573a8ba4548dfe428799f4a5d0b9a9cd698ca2d6c"},
+  "ci/m1i_proof.py": {"batch": "A", "bytes": 8539, "sha256": "0a82ac07dbb97e5b7836464d97ef722793ecda25487e428dc85047f41530272b"},
+  ".github/workflows/m1i-verify.yml": {"batch": "A", "bytes": 7716, "sha256": "5959859b1bf116559929c416474b05bcafa2f603e1735445d7d4533dd9dd52cb"},
+  "tests/test_app_registry.py": {"batch": "B", "bytes": 4624, "sha256": "6e3a03a9c9cac6883ffa133e32d1912ddcad865cf223f8a4e3a630376494f1abe5"},
+  "tests/test_ocr_stt_image.py": {"batch": "B", "bytes": 6359, "sha256": "bc53f4bf930c393102c16b1837de8ccaa173f965e4c491b6d38aaaf1fe898dbc"},
+  "tests/test_owner_activation.py": {"batch": "B", "bytes": 7937, "sha256": "634a09e633c3b54c4592aa138ea3f8daad7cc952e3a43338ff76a07a7cd3f57e"},
+  "tests/test_v090_phase1.py": {"batch": "B", "bytes": 22227, "sha256": "eb272d792c6b40dbb76ebbf4826d1bb1ea6920b3104f3c44b62f5551c67fd48b"},
+  "tests/test_supervised_workers.py": {"batch": "B", "bytes": 26113, "sha256": "5540a7758c8d31e4cb5958313e65f8bc5018c75fa167c9a97da7ff2350ee4f26"}
+ },
+ "batch_a_matrix": [
+  {"id": "A1", "root": "M1H R9", "file": "device/hardware_profiler.py profile_cpu", "fix": "guarded optional psutil attributes (getattr cpu_freq, per-probe try/except); absent/failed -> honest default frequency_mhz 0; ImportError fallback preserved", "tests_fixed": ["test_hardware_profiler::test_probes_degrade_instead_of_raising", "test_node_routing::test_local_owner_node_from_device_profile"], "result": "verified on ubuntu/windows/macos"},
+  {"id": "A2", "root": "M1H R4", "file": "proc.py", "fix": "POSIX child registry (Popen per spawn), waitid(WNOWAIT) peek running/exited_unreaped/exited, Popen.poll() reap own child, bounded _REAPED tombstone (1024), handle-based terminate with bounded wait+kill+reap, untracked PIDs never reaped/signalled differently, Windows paths unchanged", "tests_fixed": ["test_owner_tools::TestProc::test_spawn_status_kill"], "new_tests": ["test_m1i_portability::ProcPosixLifecycleTests (4 tests: real subprocess kill+reap, natural exit, exited_unreaped where waitid allows, untracked PID not tracked/reaped)"], "result": "verified ubuntu/macos (Windows class skipped; original Windows TestProc test passes)"},
+  {"id": "A3", "root": "M1H R6", "file": "progress.py _error_location_basename / normalize_error", "fix": "host-independent basename (both separators, drive/UNC stripped, ./.. and separator-only rejected); detail/etype/exit-code/200-char bound unchanged", "tests_fixed": ["test_progress_semantic::test_normalize_stable"], "new_tests": ["test_m1i_portability::ProgressNormalizationPortabilityTests (7 tests: drive equality, UNC, mixed separators/private dirs, POSIX, malformed inputs, drive-relative, category/exit code)"], "result": "verified on ubuntu/windows/macos"},
+  {"id": "A4", "root": "M1H R5", "file": "sysinfo.py inventory drives", "fix": "Windows keeps str(Path) drive/home entries; POSIX dedupes root anchor '/' (no home path, no fabricated devices)", "tests_fixed": ["test_owner_tools::TestSysinfo::test_inventory_no_secrets"], "new_tests": ["test_m1i_portability::SysinfoPortabilityTests"], "result": "verified on ubuntu/windows/macos"},
+  {"id": "A5", "root": "M1H R10", "file": "net.py _elapsed_s", "fix": "raw float seconds for success and HTTPError responses; no rounding to 0.0; no minimum/delay; timeout/cancel/max_bytes/header security unchanged", "tests_fixed": ["test_owner_tools::TestNet::test_get_real (timing flake)"], "new_tests": ["test_m1i_portability::NetDurationPrecisionTests (4 tests: 25 loopback repeats durations >0, 41us success/404 boundaries, existing limits/security)"], "result": "verified on ubuntu/windows/macos"},
+  {"id": "A6", "root": "M1H R11", "file": "tests/test_node_transport.py _make_dev_certs", "fix": "RFC 5280 conformant disposable CA+leaf: SKI/AKI on both, CA:TRUE/keyCertSign for CA, CA:FALSE/keyUsage/serverAuth EKU/SAN for leaf; verification strict and negative tests retained", "tests_fixed": ["test_node_transport::HttpsLoopbackTests::test_tls_version_and_security_mode", "test_node_transport::HttpsLoopbackTests::test_https_handshake_pairing_delegation"], "new_tests": ["test_m1i_portability::TlsFixtureConformanceTests (openssl x509 -text extension assertions)"], "result": "verified on ubuntu/windows/macos (all HttpsLoopbackTests pass incl. unverified-client rejection)"}
+ ],
+ "batch_b_matrix": [
+  {"id": "B1", "root": "M1H R1", "file": "tests/test_app_registry.py + test_m1i_portability::RegistryPlaceholderContractTests", "fix": "cross-platform placeholder hygiene; platform-honest expansion assertions (Windows resolves %LOCALAPPDATA% + isabs; POSIX leaves %VAR% literal, not isabs)", "skip": "none"},
+  {"id": "B2", "root": "M1H R2", "file": "tests/test_ocr_stt_image.py", "fix": "gate test_engine_available/test_fixture_roundtrip to win32 (WinRT OCR documented Windows-only); keep test_missing_file_is_not_verified cross-platform; add OcrUnsupportedPlatformContractTests (non-Windows present False/backend none/NOT_INSTALLED/non-ok render)", "skip_windows": 2, "skip_posix": 2},
+  {"id": "B3", "root": "M1H R3", "file": "tests/test_owner_activation.py", "fix": "gate two UAC/ADMIN_REQUIRED denial tests to win32; add posix contract test admin_state()==ADMIN_UNKNOWN and requires_admin False; keep admin_state honesty + emergency stop cross-platform", "skip_windows": 1, "skip_posix": 2},
+  {"id": "B4", "root": "M1H R7", "file": "tests/test_v090_phase1.py", "fix": "gate test_wsl_detection_mock to win32; add non-Windows contract test (no wsl command invoked, wsl_distros empty)", "skip_windows": 1, "skip_posix": 1},
+  {"id": "B5", "root": "M1H R8", "file": "tests/test_v090_phase1.py", "fix": "fixture sets machine.os = OSInfo(platform='Windows', architecture='x86_64') for WSL2 scenario; assertions unchanged", "skip": "none"},
+  {"id": "B6", "root": "M1H R12", "file": "tests/test_supervised_workers.py", "fix": "kill test workload 300k->2M lines; asserts alive(), result.json absent, check_health()=='RUNNING' before real terminate(); interruption/recovery/verified retry assertions preserved", "skip": "none"}
+ ],
+ "new_skips": {
+  "linux_macos": [
+   {"node": "tests.test_ocr_stt_image.WindowsOcrTests::test_engine_available", "reason": "WinRT OCR (Windows.Media.Ocr via powershell) is Windows-only; see docs/REPRODUCIBLE_SETUP.md"},
+   {"node": "tests.test_ocr_stt_image.WindowsOcrTests::test_fixture_roundtrip", "reason": "WinRT OCR (Windows.Media.Ocr via powershell) is Windows-only; see docs/REPRODUCIBLE_SETUP.md"},
+   {"node": "tests.test_owner_activation.TestAdminAndEstop::test_admin_gate_end_to_end", "reason": "Windows UAC/ADMIN_REQUIRED gate is Windows-only (owner.py); POSIX has no elevation concept"},
+   {"node": "tests.test_owner_activation.TestAdminAndEstop::test_admin_required_without_elevation", "reason": "Windows UAC/ADMIN_REQUIRED gate is Windows-only (owner.py); POSIX has no elevation concept"},
+   {"node": "tests.test_v090_phase1.TestMachineProfile::test_wsl_detection_mock", "reason": "WSL probing (wsl.exe) only runs on Windows hosts (machine_capability._discover_virtualization)"}
+  ],
+  "windows": [
+   {"node": "tests.test_m1i_portability.ProcPosixLifecycleTests (4 tests)", "reason": "exercises POSIX child reaping / zombie lifecycle"},
+   {"node": "tests.test_ocr_stt_image.OcrUnsupportedPlatformContractTests::test_non_windows_reports_not_installed_honestly", "reason": "Windows engine behaviour is covered by WindowsOcrTests"},
+   {"node": "tests.test_ocr_stt_image.OcrUnsupportedPlatformContractTests::test_non_windows_fixture_render_is_not_faked", "reason": "Windows engine behaviour is covered by WindowsOcrTests"},
+   {"node": "tests.test_owner_activation.TestAdminAndEstop::test_posix_admin_state_is_unknown_and_not_faked", "reason": "the UAC denial path is covered on Windows"},
+   {"node": "tests.test_v090_phase1.TestMachineProfile::test_wsl_probe_is_not_attempted_on_non_windows_hosts", "reason": "WSL probing is covered on Windows"}
+  ],
+  "note": "Windows baseline already skipped the two admin denial tests with existing reason 'running elevated; cannot test denial path' (pre-existing)."
+ },
+ "final_run": {
+  "workflow_run": 50602328119,
+  "workflow_run_conclusion": "success",
+  "ci_run": 50602328179,
+  "ci_conclusion": "success (fast gate job 156139882872 08:32:25Z-08:39:12Z; full/slow job skipped - NOT RUN)",
+  "results": {
+   "ubuntu_latest": {"python": "3.13.18", "fast_suite": {"PASS": 2277, "FAIL": 0, "ERROR": 0, "SKIP": 112, "deselected": 55, "cases": 2389, "seconds": 197.49, "job": 156139883072},
+     "intake_baseline_108": "success (108 PASS, 0 FAIL/ERROR/SKIP) job 156139883026", "security_baseline_65": "success (65 PASS) job 156139883052",
+     "realtime_x10": "success (21 tests x 10 = 210 PASS, every repetition clean) job 156139883137", "recovery_x5": "success (11 tests x 5 = 55 PASS) job 156139883181"},
+   "windows_latest": {"python": "3.13.17", "fast_suite": {"PASS": 2272, "FAIL": 0, "ERROR": 0, "SKIP": 117, "deselected": 55, "cases": 2389, "seconds": 387.38, "job": 156139883087},
+     "intake_baseline_108": "success job 156139883066", "security_baseline_65": "success job 156139883142",
+     "realtime_x10": "success job 156139883025", "recovery_x5": "success job 156139883030",
+     "ci_fast_gate": "success (run 50602328179, job 156139882872)"},
+   "macos_latest_arm64": {"python": "3.13.17", "fast_suite": {"PASS": 2277, "FAIL": 0, "ERROR": 0, "SKIP": 112, "deselected": 55, "cases": 2389, "seconds": 599.31, "job": 156139883090},
+     "intake_baseline_108": "success job 156139883003", "security_baseline_65": "success job 156139882981",
+     "realtime_x10": "success job 156139882847", "recovery_x5": "success job 156139883188"},
+   "intake_mutations_ubuntu": {"job": 156139883088, "conclusion": "success", "completed_at": "2026-12-20T08:46:54Z", "detail": "ci/m1f_proof.py --expect-mutations 23 exited 0 on corrected candidate (also succeeded on Batch A job 156135337213)"}
+  },
+  "artifacts": [
+   {"name": "m1i-fast-suite-ubuntu-latest-50602328119", "id": 17356303025, "bytes": 3651, "digest": "sha256:c61d4aff9e311d386999f60e7003cbe1797d6a17af62f118a936d4fc24d2e2c3"},
+   {"name": "m1i-fast-suite-windows-latest-50602328119", "id": 17356457670, "bytes": 3796, "digest": "sha256:7fe46bfad34af3b8007138fabda6462bc0c2a8576a5d1949508591f25a0a227b"},
+   {"name": "m1i-fast-suite-macos-latest-50602328119", "id": 17357100244, "bytes": 3650, "digest": "sha256:41ff612dbfaf3a1311b37e3e504d48d4253573528c160521b0541b8211851d07"},
+   {"name": "m1i-intake-mutations-50602328119", "id": 17357250911, "bytes": 6365, "digest": "sha256:8b77946d8f49e732a260557809bb450c84d1930d4949799a3a441f571356aa8e"},
+   {"name": "m1i-intake-baseline-ubuntu-latest-50602328119", "id": 17356198177, "bytes": 610, "digest": "sha256:24e21eab238ec209c0fe5fd593c7e488cfe3267f3cd0dcb18c1064fc6009d4d5"},
+   {"name": "m1i-intake-baseline-windows-latest-50602328119", "id": 17356770283, "bytes": 619, "digest": "sha256:50eea200e6e9c381fa9c672c48d9003a79ad0af3ba89ae4d6da7cdd9448b3800"},
+   {"name": "m1i-intake-baseline-macos-latest-50602328119", "id": 17355429493, "bytes": 622, "digest": "sha256:9b8ae41487d673ff8069287a1316515e68184f37ac4dd1948ccbd9f5634f0b1f"},
+   {"name": "m1i-security-baseline-ubuntu-latest-50602328119", "id": 17356765317, "bytes": 584, "digest": "sha256:8ed6e16353380cd1184e6cb8f5af0f70db3d7bd054e5564db52dfefa92aede76"},
+   {"name": "m1i-security-baseline-windows-latest-50602328119", "id": 17355728367, "bytes": 593, "digest": "sha256:fc39af809e44e6b460c9271d0c983bc0a73a836507dd260611604d2865bca9fc"},
+   {"name": "m1i-security-baseline-macos-latest-50602328119", "id": 17356386016, "bytes": 583, "digest": "sha256:f06d7c541027ccd47873362ca881b1ffb2423ede8f29691fdddb8f61b5b62aa6"},
+   {"name": "m1i-realtime-ubuntu-latest-50602328119", "id": 17355849760, "bytes": 609, "digest": "sha256:5acb94b1cf6f7dedbc5cc5f58ad15ffa4d86d4d495a125ef312ca5785e223885"},
+   {"name": "m1i-realtime-windows-latest-50602328119", "id": 17355932937, "bytes": 635, "digest": "sha256:cdbae971dd451830cb9754a6c20c1fb9ad8200ee85b5b487a86078eecb97b7da"},
+   {"name": "m1i-realtime-macos-latest-50602328119", "id": 17355519067, "bytes": 633, "digest": "sha256:13f4cedfaf3f56162be9444a072bee2232a680525907610c73a9f832d66dd44e"},
+   {"name": "m1i-recovery-ubuntu-latest-50602328119", "id": 17356630801, "bytes": 595, "digest": "sha256:119085cd160b0d21fe0d0e2889fdf2e5c100f99f964b1effd229e63fde7db016"},
+   {"name": "m1i-recovery-windows-latest-50602328119", "id": 17356675579, "bytes": 610, "digest": "sha256:24abffdc7fd39689e54a7832ca2e91208f38e069b4615c3aa95739042f8d8e05"},
+   {"name": "m1i-recovery-macos-latest-50602328119", "id": 17355579282, "bytes": 603, "digest": "sha256:180ef793f0e5302c6789c51b16e521a02e77900a97101d0d2148ea1645c8e0ee"}
+  ]
+ },
+ "batch_a_gate": {
+  "run": 50600893638, "conclusion": "failure",
+  "fast_suite": {"ubuntu": {"PASS": 2269, "FAIL": 7, "SKIP": 107, "cases": 2383, "failed_only": "the 7 Batch-B-pending tests (#0-4,8,9 types)"}, "windows": {"PASS": 2269, "FAIL": 0, "SKIP": 113, "note": "windows fast-suite job success"}, "macos": {"PASS": 2268, "FAIL": 8, "SKIP": 107, "failed_only": "the 8 Batch-B-pending tests incl. supervised race"}},
+  "other_jobs": "all success (23 mutations job 156135337213 success; 108/65 baselines ubuntu/macos/windows; realtime x10 and recovery x5 all OS)",
+  "ci_run": {"run": 50600893550, "conclusion": "failure", "detail": "1 failed (tests/test_terminal_api.py::TerminalRouteTests::test_create_list_get ConnectionAbortedError [WinError 10053]), 2269 passed, 113 skipped, 55 deselected in 394.89s; passed on final Batch B run and was passing on Batch A windows fast suite - recorded as observed unrelated Windows flake, not fixed"}
+ },
+ "preserved_guarantees": {
+  "ide_integration_48": "preserved from M1C/M1D evidence; not rerun in M1I — no M1I commit touches IDE chain, harness or 48-case suite (source-equivalence)",
+  "approved_grant_mutations_8": "preserved from M1E evidence (docs/m1e/); not rerun in M1I — no M1I commit touches bridge.py, aether_policy_bridge.py, executor.py, runtime.py, actions.py, tests/test_approved_grant_mutations.py, tests/test_external_approvals.py or tests/test_m1c_policy_evidence.py; M1E files byte-identical to M1E head 807ab222 via commit file lists",
+  "intake_mutations_23": "23/23 detected on corrected candidate (job 156139883088, also Batch A job 156135337213)",
+  "security_baseline_65": "success on ubuntu/windows/macos in final run 50602328119",
+  "intake_baseline_108": "success on ubuntu/windows/macos in final run 50602328119",
+  "realtime_precision": "21 tests x10 clean on 3 OS in final run 50602328119",
+  "recovery_lifecycle": "11 tests x5 clean on 3 OS in final run 50602328119",
+  "historical_failures_preserved": ["50585437418", "50585437294", "50587577380", "50594685353 (triage)", "50600893638 (Batch A)", "50600893550 (Batch A ci)", "50595713778 (M1H docs ci)"]
+ },
+ "residual_risks": [
+  "POSIX owner-mode privilege contract still OPEN (no ADMIN_REQUIRED on POSIX; resolve_owner_path drive guard inert); not changed by M1I",
+  "proc untracked-PID terminate keeps original PID-only owner-authorized semantics; tracked children use handle-based kill+reap; _REAPED bounded 1024",
+  "progress.normalize_error signature format changes on POSIX for Windows-style paths (privacy-positive; historical grouping changes; Windows output unchanged)",
+  "net.http_get duration_s now raw float seconds (display/report consumers only; tools/router unaffected)",
+  "TLS fixture only; production verification strict and unchanged",
+  "observed once: Windows test_terminal_api ConnectionAbortedError (GET body + Connection: close RST race suspected, pre-existing; passed in later runs; not fixed)",
+  "full/slow proof NOT RUN; MAT/Ollama absent (persistent skips); 8/8 and 48/48 retained by source-equivalence not rerun; mutation proof ubuntu-3.13 only; independent human approval NOT DONE"
+ ],
+ "release_blockers": [
+  "independent human security/code review NOT DONE (self-review only)",
+  "full/slow release proof NOT RUN (ci full job skipped)",
+  "MAT checkout and real Ollama model inventory absent (persistent skips)",
+  "PR #1/#2 remain drafts; no M1I PR authorized; no merge authorized",
+  "non-Windows fast suites are green in m1i-verify but ci.yml still gates only Windows; decision to promote non-Windows gates is a reviewer decision"
+ ]
+}

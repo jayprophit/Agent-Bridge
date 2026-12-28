@@ -1,0 +1,182 @@
+{
+  "main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+  "root_tree": "85f23c38ab794df630de281e3e308f630b06ed87",
+  "main_protected": false,
+  "open_pull_requests_at_inspection": [],
+  "prior_branches": [
+    {
+      "name": "canonical/main",
+      "sha": "434f53bddae7ffbfd8fd9696e4cd599de5d04768",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": null,
+        "executor.py": null,
+        "actions.py": null
+      }
+    },
+    {
+      "name": "feature/v0.10.0",
+      "sha": "126820b858e7a95767fac53f9b8199a4b95a17cf",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": "ee2e6230a3ad72bf561d23e72436c2778e2f1c23",
+        "executor.py": "893bc2c683219af514a300d873fd837c0ca67753",
+        "actions.py": null
+      }
+    },
+    {
+      "name": "main",
+      "sha": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+      "source_oids": {
+        "aether_policy_bridge.py": "11f961b8523397cdf4b153e80e9cc83fc52de254",
+        "bridge.py": "3299621804877124cae4433e10a57b8dda7d2641",
+        "executor.py": "db2c1c3964fd1f2487dcbaf684ed8325fd6c2e21",
+        "actions.py": "cefbd01e68e3bb77db4be35349b266e5a8b364d4"
+      }
+    },
+    {
+      "name": "recovery/agent-bridge-main",
+      "sha": "126820b858e7a95767fac53f9b8199a4b95a17cf",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": "ee2e6230a3ad72bf561d23e72436c2778e2f1c23",
+        "executor.py": "893bc2c683219af514a300d873fd837c0ca67753",
+        "actions.py": null
+      }
+    },
+    {
+      "name": "recovery/feature-v0.9.0",
+      "sha": "f989dfbc3d56f6483e2165024a7a7ed987e6f513",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": "b0e4fadff07f2660f974aaa358118461e4303514",
+        "executor.py": "893bc2c683219af514a300d873fd837c0ca67753",
+        "actions.py": null
+      }
+    },
+    {
+      "name": "recovery/feature-v0.10.0",
+      "sha": "126820b858e7a95767fac53f9b8199a4b95a17cf",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": "ee2e6230a3ad72bf561d23e72436c2778e2f1c23",
+        "executor.py": "893bc2c683219af514a300d873fd837c0ca67753",
+        "actions.py": null
+      }
+    },
+    {
+      "name": "recovery/maintenance-v0.8.1",
+      "sha": "8347ca9a7a52865e8f120a3f912d067e7c3fbb34",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": "b0e4fadff07f2660f974aaa358118461e4303514",
+        "executor.py": "c0087314700e6a373560662a8f358870668bd865",
+        "actions.py": null
+      }
+    },
+    {
+      "name": "recovery/maintenance-v0.8.2",
+      "sha": "87a9f484bc1eca0518e30bf5e8b9b3ef1626da3f",
+      "source_oids": {
+        "aether_policy_bridge.py": null,
+        "bridge.py": "b0e4fadff07f2660f974aaa358118461e4303514",
+        "executor.py": "c0087314700e6a373560662a8f358870668bd865",
+        "actions.py": null
+      }
+    },
+    {
+      "name": "review/genesis-ide-integration-20261025",
+      "sha": "d1927fbb5389f28410563d366a03d0a1e255ffd5",
+      "source_oids": {
+        "aether_policy_bridge.py": "11f961b8523397cdf4b153e80e9cc83fc52de254",
+        "bridge.py": "3299621804877124cae4433e10a57b8dda7d2641",
+        "executor.py": "db2c1c3964fd1f2487dcbaf684ed8325fd6c2e21",
+        "actions.py": "cefbd01e68e3bb77db4be35349b266e5a8b364d4"
+      }
+    },
+    {
+      "name": "unit/cloud-hybrid-runtime",
+      "sha": "3fdf3694ce2c022e7b9d7389656c3966d55daefc",
+      "source_oids": {
+        "aether_policy_bridge.py": "11f961b8523397cdf4b153e80e9cc83fc52de254",
+        "bridge.py": "4160fbef1993ea85652f529f2888038b46ac6ed5",
+        "executor.py": "db2c1c3964fd1f2487dcbaf684ed8325fd6c2e21",
+        "actions.py": "6e0c89ea6809968e97ab78704888b74fa57ee8d5"
+      }
+    },
+    {
+      "name": "unit/external-worker-telemetry",
+      "sha": "205d13a011a43cb87f9c76ab44255db13ebd784e",
+      "source_oids": {
+        "aether_policy_bridge.py": "c4e703c2441890c4f9408578c37fb11339f54b09",
+        "bridge.py": "4160fbef1993ea85652f529f2888038b46ac6ed5",
+        "executor.py": "db2c1c3964fd1f2487dcbaf684ed8325fd6c2e21",
+        "actions.py": "6e0c89ea6809968e97ab78704888b74fa57ee8d5"
+      }
+    },
+    {
+      "name": "unit/runtime-safety-fixes",
+      "sha": "b726ec5040dd9a7108745b0fc767cb7a2ce7c451",
+      "source_oids": {
+        "aether_policy_bridge.py": "11f961b8523397cdf4b153e80e9cc83fc52de254",
+        "bridge.py": "4160fbef1993ea85652f529f2888038b46ac6ed5",
+        "executor.py": "db2c1c3964fd1f2487dcbaf684ed8325fd6c2e21",
+        "actions.py": "6e0c89ea6809968e97ab78704888b74fa57ee8d5"
+      }
+    },
+    {
+      "name": "unit/supervisor-dashboard",
+      "sha": "bf5350635272706a2006d059fa8ca1903d65cd07",
+      "source_oids": {
+        "aether_policy_bridge.py": "11f961b8523397cdf4b153e80e9cc83fc52de254",
+        "bridge.py": "4160fbef1993ea85652f529f2888038b46ac6ed5",
+        "executor.py": "db2c1c3964fd1f2487dcbaf684ed8325fd6c2e21",
+        "actions.py": "6e0c89ea6809968e97ab78704888b74fa57ee8d5"
+      }
+    }
+  ],
+  "latest_main_commits": [
+    {
+      "sha": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+      "title": "Add the approval-gated phase 4 adapter and working notes"
+    },
+    {
+      "sha": "4db4d1e3cf16c9c1f1442321645eeda7d1ac095d",
+      "title": "Scope external proofs out of the fast gate"
+    },
+    {
+      "sha": "3e69b1319ac1a067c141b7dcdae341e0e75a1799",
+      "title": "The Desktop guard protects the account that is running"
+    },
+    {
+      "sha": "9a23ebe24d59b28225c580c76cb07ef2e0759556",
+      "title": "Find the OpenCode executable instead of hard-coding one person's path"
+    },
+    {
+      "sha": "eec00b42380eaf0a6e32da6b7e4e608ae9dff617",
+      "title": "Take the validated units for the headless supervision, and stop a provider failure stalling the lanes"
+    },
+    {
+      "sha": "e0fad260d30e3d23baa66b2423a2bea86e2e38af",
+      "title": "Make the last two CI failures impossible to fail for the wrong reason"
+    }
+  ],
+  "branch_source_review": [
+    {
+      "branch_commit": "205d13a011a43cb87f9c76ab44255db13ebd784e",
+      "path": "aether_policy_bridge.py",
+      "blob": "c4e703c2441890c4f9408578c37fb11339f54b09",
+      "contains_exact_resource_helper": true,
+      "records_executed_true_unconditionally": false,
+      "contains_operation_success_field": false
+    },
+    {
+      "branch_commit": "b726ec5040dd9a7108745b0fc767cb7a2ce7c451",
+      "path": "bridge.py",
+      "blob": "4160fbef1993ea85652f529f2888038b46ac6ed5",
+      "contains_exact_resource_helper": false,
+      "records_executed_true_unconditionally": true,
+      "contains_operation_success_field": false
+    }
+  ]
+}

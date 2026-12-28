@@ -5,6 +5,7 @@ performed separately via scripts, not in this suite.
 """
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -18,6 +19,7 @@ from machine_capability import (
     MachineCapability,
     MachineCapabilityRegistry,
     MemoryInfo,
+    OSInfo,
     ToolInfo,
     VirtualizationInfo,
 )
@@ -123,6 +125,10 @@ class TestMachineProfile(unittest.TestCase):
         self.assertEqual({t.name for t in tools}, {"tool-a", "tool-b"})
         self.assertEqual(tools[0].executable, tools[1].executable)
 
+    @unittest.skipUnless(
+        sys.platform == "win32",
+        "WSL probing (wsl.exe) only runs on Windows hosts "
+        "(machine_capability._discover_virtualization)")
     def test_wsl_detection_mock(self):
         reg = MachineCapabilityRegistry()
         status_out = "Default Distribution: Ubuntu\nWSL version: 2.0.0\n"
@@ -146,6 +152,26 @@ class TestMachineProfile(unittest.TestCase):
         names = [d.get("name") for d in info.wsl_distros]
         self.assertIn("Ubuntu", names)
         self.assertIn("Debian", names)
+
+    @unittest.skipIf(sys.platform == "win32",
+                     "WSL probing is covered on Windows")
+    def test_wsl_probe_is_not_attempted_on_non_windows_hosts(self):
+        reg = MachineCapabilityRegistry()
+        seen = []
+
+        def fake_run(cmd, **kw):
+            seen.append(list(cmd))
+            m = mock.Mock()
+            m.returncode = 1
+            m.stdout = ""
+            m.stderr = ""
+            return m
+
+        with mock.patch("machine_capability.subprocess.run", side_effect=fake_run), \
+             mock.patch("machine_capability.shutil.which", return_value=None):
+            info = reg._discover_virtualization()
+        self.assertEqual(info.wsl_distros, [])
+        self.assertFalse(any(cmd[:1] == ["wsl"] for cmd in seen), seen)
 
     def test_scan_cache_and_forced_rescan(self):
         reg = MachineCapabilityRegistry(cache_ttl_seconds=3600.0)
@@ -191,6 +217,9 @@ class TestExecutionEnvironments(unittest.TestCase):
     def test_windows_paths_conversion(self):
         reg = ExecutionEnvironmentRegistry()
         machine = self._machine()
+        # A WSL2 host is a Windows machine: declare it on the profile so
+        # discovery does not depend on the host OS of the test runner.
+        machine.os = OSInfo(platform="Windows", architecture="x86_64")
         machine.virtualization = VirtualizationInfo(
             enabled=True, hypervisor="WSL2", wsl_version="2.0",
             wsl_distros=[{"name": "Ubuntu", "state": "Running", "version": "2", "default": True}])

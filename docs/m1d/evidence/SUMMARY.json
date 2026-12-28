@@ -1,0 +1,140 @@
+{
+ "artifacts": {
+  "linux": {
+   "expires": "2027-01-09T09:16:35Z",
+   "id": 17302236993,
+   "sha256": "b4f27fcf75a661be340642426a229606f3449293878420ce518fca68e06d45d2"
+  },
+  "macos": {
+   "expires": "2027-01-09T09:30:01Z",
+   "id": 17302912141,
+   "sha256": "86eb1bcf80d85782102b4d5d6dca87663f2f5a269cc422f71d347e21a4fd2934"
+  }
+ },
+ "linux": {
+  "case_count": 48,
+  "counts": {
+   "ERROR": 0,
+   "FAIL": 0,
+   "PASS": 48,
+   "SKIP": 0
+  },
+  "elapsed_s": 23.573342,
+  "environment": {
+   "head_sha": "094c845962044ea6384f6a46d05b85b3f7575b62",
+   "ide_tree": "65454c006de82e92b9977ceb536c8800d956ebf3",
+   "image_os": "ubuntu26",
+   "image_version": "20261214.36.1",
+   "machine": "x86_64",
+   "os": "Linux",
+   "python": "3.13.18",
+   "release": "7.0.0-1024-azure"
+  },
+  "exit_code": 0,
+  "health": {
+   "count": 47,
+   "max_s": 0.044035,
+   "mean_s": 0.01315,
+   "min_s": 0.000143,
+   "total_s": 0.618068
+  },
+  "identities_match": true,
+  "max_case_time_s": 3.144,
+  "service_methods": {
+   "start": {
+    "count": 1,
+    "max_s": 1.052554,
+    "mean_s": 1.052554,
+    "min_s": 1.052554,
+    "total_s": 1.052554
+   },
+   "start_injected": {
+    "count": 22,
+    "max_s": 0.528172,
+    "mean_s": 0.526611,
+    "min_s": 0.525804,
+    "total_s": 11.585436
+   }
+  },
+  "service_stops": {
+   "count": 24,
+   "max_s": 0.006892,
+   "mean_s": 0.003459,
+   "min_s": 0.000129,
+   "total_s": 0.083011
+  },
+  "slow_loopback_count": 0,
+  "sources_unchanged": true,
+  "stop_cleanup_anomalies": [],
+  "stop_cleanup_count": 24,
+  "timed_out": false
+ },
+ "macos": {
+  "case_count": 48,
+  "counts": {
+   "ERROR": 0,
+   "FAIL": 0,
+   "PASS": 48,
+   "SKIP": 0
+  },
+  "elapsed_s": 833.107861,
+  "environment": {
+   "head_sha": "094c845962044ea6384f6a46d05b85b3f7575b62",
+   "ide_tree": "65454c006de82e92b9977ceb536c8800d956ebf3",
+   "image_os": "macos26",
+   "image_version": "20261215.0569.1",
+   "machine": "arm64",
+   "os": "Darwin",
+   "python": "3.13.17",
+   "release": "25.6.0"
+  },
+  "exit_code": 0,
+  "health": {
+   "count": 184,
+   "max_s": 5.098091,
+   "mean_s": 3.928972,
+   "min_s": 0.00033,
+   "total_s": 722.930901
+  },
+  "identities_match": true,
+  "max_case_time_s": 70.685,
+  "service_methods": {
+   "start": {
+    "count": 1,
+    "max_s": 35.275127,
+    "mean_s": 35.275127,
+    "min_s": 35.275127,
+    "total_s": 35.275127
+   },
+   "start_injected": {
+    "count": 22,
+    "max_s": 36.138052,
+    "mean_s": 35.611289,
+    "min_s": 35.167918,
+    "total_s": 783.448351
+   }
+  },
+  "service_stops": {
+   "count": 24,
+   "max_s": 0.023201,
+   "mean_s": 0.010873,
+   "min_s": 0.001705,
+   "total_s": 0.260955
+  },
+  "slow_loopback_count": 160,
+  "sources_unchanged": true,
+  "stop_cleanup_anomalies": [],
+  "stop_cleanup_count": 24,
+  "timed_out": false
+ },
+ "packet_sha256": {
+  "linux": "1975bdb165d857c8c88396c1fbafc5193ba50885716913e7b383bd0645bda6fa",
+  "macos": "bf137f57ec6840763c88d9ca25dc87b2ddd8ee8d9a7e9150c3bc83b7e7dff29d"
+ },
+ "run": {
+  "head_sha": "094c845962044ea6384f6a46d05b85b3f7575b62",
+  "id": 50469687647,
+  "linux_job": 155727647778,
+  "macos_job": 155727647516
+ }
+}
