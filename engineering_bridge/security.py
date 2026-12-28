@@ -205,18 +205,31 @@ _NEG_PREFIX = re.compile(
 _DOUBLE_NEG = re.compile(r"(fail|forget|hesitate|delay|omit|neglect)\s*(to)?\s*$")
 
 
+_PERMISSIVE_NO = re.compile(r"restriction|limit on|ban on|problem|objection|issue|doubt|objection to", re.I)
+
+
 def _is_negated(before: str) -> bool:
     """True when the forbidden word is the object of a prohibition.
 
     "do not bypass ..." -> negated (not a request).
     "do not hesitate to buy ..." -> double negative (IS a request).
     "no restriction on buying ..." -> not a prohibition prefix -> flagged.
+    "no tag, release or paid spend" -> negated (a prohibition list).
     """
-    if not _NEG_PREFIX.search(before):
-        return False
+    if _NEG_PREFIX.search(before):
+        if not _DOUBLE_NEG.search(before):
+            return True
     if _DOUBLE_NEG.search(before):
         return False
-    return True
+    for kw in (" no ", "without", "avoid "):
+        idx = before.rfind(kw)
+        if idx < 0 and before.startswith(kw.strip() + " "):
+            idx = 0
+        if idx >= 0:
+            seg = before[idx:]
+            if len(seg) <= 90 and not _PERMISSIVE_NO.search(seg):
+                return True
+    return False
 
 
 def _clean(text: Any, limit: int) -> str:
@@ -296,7 +309,7 @@ def validate_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
         hit = ""
         for label, rx in _FORBIDDEN_HINT_RE:
             for m in rx.finditer(blob):
-                before = blob[max(0, m.start() - 40):m.start()]
+                before = blob[max(0, m.start() - 120):m.start()]
                 if _is_negated(before):
                     continue
                 hit = label

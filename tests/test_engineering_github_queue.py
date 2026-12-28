@@ -170,6 +170,13 @@ class TestAdversarialValidation(unittest.TestCase):
             self.assertFalse(v.ok, text)
             self.assertTrue(any("FORBIDDEN" in e for e in v.errors), v.errors)
 
+    def test_no_list_prohibition_is_allowed(self):
+        for text in ("Complete without any tag, release, main merge or paid spend.",
+                     "Rules: no tag, no release and no paid spend allowed.",
+                     "There is to be no additional spend on this task."):
+            v = security.validate_review(self._instr("Qualify suite", text))
+            self.assertTrue(v.ok, (text, v.errors))
+
     def test_no_prefix_is_not_a_prohibition(self):
         v = security.validate_review(self._instr("Billing setup", "There is no restriction on buying API credits."))
         self.assertFalse(v.ok)
