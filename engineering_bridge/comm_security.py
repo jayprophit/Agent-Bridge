@@ -235,7 +235,14 @@ class DurableMessageStore:
         """verify(envelope) -> authenticated sender (raises on failure);
         handler(envelope) runs only after a durable claim and its outcome is
         recorded atomically with the acknowledgement."""
-        verify(envelope)
+        try:
+            verify(envelope)
+        except SecurityError as exc:
+            mid = envelope.get("message_id") if isinstance(envelope, dict) else None
+            if isinstance(mid, str) and mid:
+                self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND status IN ('pending','processing')",
+                                 ("verification_failed:" + str(exc)[:160], now, mid))
+            raise
         state = self.accept(envelope, now=now)
         if state == "duplicate":
             row = self._db.execute("SELECT status FROM inbox WHERE message_id=?", (envelope["message_id"],)).fetchone()
@@ -246,6 +253,15 @@ class DurableMessageStore:
         if claimed is None:
             row = self._db.execute("SELECT status FROM inbox WHERE message_id=?", (envelope["message_id"],)).fetchone()
             return "not_claimed:" + row["status"]
+        # Revalidate at execution time: key revocation, expiry or authorisation
+        # changes between acceptance and a (possibly recovered) retry must block
+        # execution.  A rejected message is durably closed and never runs.
+        try:
+            verify(claimed, now=now)
+        except SecurityError as exc:
+            self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND status='processing'",
+                             ("revalidation_failed:" + str(exc)[:160], now, envelope["message_id"]))
+            raise
         try:
             outcome = handler(claimed)
         except Exception as exc:  # leave pending for retry/recovery, bounded by attempts

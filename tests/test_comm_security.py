@@ -132,8 +132,8 @@ class DurableStoreTests(unittest.TestCase):
     def signed(self, **over):
         return cs.sign_envelope(env(**over), kid="pi-1", registry=self.reg, now=NOW)
 
-    def verify(self, e):
-        return cs.verify_envelope(e, self.reg, now=NOW, authorisation=self.policy)
+    def verify(self, e, now=None):
+        return cs.verify_envelope(e, self.reg, now=NOW if now is None else now, authorisation=self.policy)
 
     def handler(self, e):
         self.calls.append(e["message_id"])
@@ -179,6 +179,27 @@ class DurableStoreTests(unittest.TestCase):
         self.assertEqual(self.store.status("m-2")["status"], "dead")
         self.assertEqual(self.store.process(e2, self.verify, self.handler, now=NOW + 3), "duplicate:dead")
         self.assertNotIn("m-2", self.calls)
+
+    def test_revocation_between_acceptance_and_execution_blocks_handler(self):
+        e = self.signed()
+        self.store.accept(e, now=NOW)
+        # signer key revoked after durable acceptance but before execution
+        self.reg.revoke("pi-1")
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(e, self.verify, self.handler, now=NOW + 1)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.store.status("m-1")["status"], "rejected")
+
+    def test_expired_message_retried_after_recovery_is_not_executed(self):
+        e = self.signed(expires_at=NOW + 5)
+        self.store.accept(e, now=NOW)
+        self.assertIsNotNone(self.store.claim("m-1", now=NOW))
+        self.store.recover(now=NOW + 1)
+        # retry long after expiry (beyond bounded clock tolerance)
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(e, self.verify, self.handler, now=NOW + 500)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.store.status("m-1")["status"], "rejected")
 
     def test_acknowledgement_requires_claimed_state_and_restart_persistence(self):
         self.assertEqual(self.store.acknowledge("m-1", now=NOW, result="x"), "conflict")
