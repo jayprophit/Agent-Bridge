@@ -87,7 +87,16 @@ class Sandbox:
             if (dec.startswith("/") or re.match(r"^[a-zA-Z]:", dec)
                     or dec.startswith("//")):
                 raise SandboxViolation(f"blocked: encoded absolute path: {user_path!r}")
-        p = Path(s)
+        # Policy paths use forward slashes on every host. Never turn a foreign
+        # drive/UNC absolute name or backslash traversal into a POSIX filename.
+        normalized = s.replace("\\", "/")
+        if (re.match(r"^[a-zA-Z]:(?!/)", normalized)
+                or (os.name != "nt" and
+                    (re.match(r"^[a-zA-Z]:", normalized) or normalized.startswith("//")))):
+            raise SandboxViolation("blocked: foreign or drive-relative absolute path")
+        p = Path(normalized)
+        if os.name == "nt" and p.drive and p.drive.lower() != self.workspace.drive.lower():
+            raise SandboxViolation("blocked: foreign drive or UNC share")
         candidate = p.resolve() if p.is_absolute() else (self.workspace / p).resolve()
         try:
             rel = candidate.relative_to(self.workspace)
@@ -227,7 +236,7 @@ def atomic_write_text(target: Path, content: str, mode: int | None = None) -> No
     fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".bridge-tmp-",
                                suffix=".part")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
@@ -246,6 +255,9 @@ def atomic_write_text(target: Path, content: str, mode: int | None = None) -> No
 
 
 class Executor:
+    POLICY_GATED_ACTIONS = frozenset({"write", "edit", "patch", "mkdir", "delete",
+                                      "restore", "move", "copy", "shell", "test"})
+
     def __init__(self, workspace: Path, shell_timeout_s: int = 60,
                  max_output_chars: int = 8000, shell_profile: str = "dev",
                  cache: Any | None = None, session_id: str = "",
@@ -277,6 +289,7 @@ class Executor:
         self.journal: list[dict[str, Any]] = []  # mutation evidence for diff/rollback
         self.context: dict[str, Any] = {}  # set by bridge (capabilities/status)
         self.completed: dict[str, dict[str, Any]] = {}  # action_id -> result
+        self.execution_observer = None  # optional trusted event sink, never authority
         # Per-path write serialization: concurrent same-file writers take
         # turns (write+verify+record), so every writer's self-verification
         # reads back its own content and the file is never torn.
@@ -284,6 +297,13 @@ class Executor:
         self._write_locks_guard = threading.Lock()
         if setup_dirs:
             self._ensure_bridge_dirs()
+
+    def _execution_event(self, name: str, **facts: Any) -> None:
+        if callable(self.execution_observer):
+            try:
+                self.execution_observer(name, facts)
+            except Exception:
+                pass  # observation must not replace the real operation/result
 
     def _check_policy(self, action: str, resource: str, principal: Any = None) -> dict[str, Any]:
         """Check policy for an action before execution.
@@ -302,6 +322,12 @@ class Executor:
         norm_resource = resource.replace("\\", "/")
         if not norm_resource.startswith("workspace:"):
             norm_resource = f"workspace:{ws_str}/{norm_resource}".replace("\\", "/")
+        if action in ("shell", "test"):
+            from aether_policy_bridge import command_policy_resource
+            norm_resource = command_policy_resource(ws_str, resource)
+            if not norm_resource:
+                return {"allowed": False, "decision": "deny",
+                        "reason": "refused: ambiguous command resource"}
         # Shared canonical mapping (same as bridge gate).
         cap = action_to_capability(action)
         capability = f"{cap.service}:{cap.action}"
@@ -499,18 +525,24 @@ class Executor:
             except OSError as e:
                 return {"ok": False, "error": f"EXECUTION_ERROR: write failed: {e}"}
             try:
-                actual = target.read_text(encoding="utf-8")
+                # newline="" keeps readback byte-exact (no CRLF/LF translation)
+                # while still flowing through Path.read_text so callers can mock
+                # readback content to prove a mismatch is a verification failure.
+                actual = target.read_text(encoding="utf-8", newline="")
             except OSError as e:
-                return {"ok": False, "error": f"EXECUTION_ERROR: verify failed: {e}"}
+                return {"ok": False, "error": f"EXECUTION_ERROR: verify failed: {e}",
+                        "executed": True, "effect_verified": False}
             if actual != content:
                 self._record({"action": "write", "action_id": action_id, "path": rel,
                               "ok": False, "verification": "content-mismatch"})
                 return {"ok": False, "error": "VERIFICATION_FAILED: content mismatch after write",
-                        "kind": "VERIFICATION_FAILED", "verified": False}
+                        "kind": "VERIFICATION_FAILED", "verified": False,
+                        "executed": True, "effect_verified": False}
             self._cache_invalidate(path)
             self._record({"action": "write", "action_id": action_id, "path": rel,
-                          "existed": existed, "backup": original, "bytes": len(content)})
-        return {"ok": True, "path": rel, "bytes": target.stat().st_size, "verified": True}
+                          "existed": existed, "backup": original, "bytes": len(content.encode("utf-8"))})
+        return {"ok": True, "path": rel, "bytes": target.stat().st_size,
+                "verified": True, "executed": True, "effect_verified": True}
 
     def _write_lock_for(self, target: Path) -> threading.Lock:
         """Return (creating if needed) the serialization lock for a path."""
@@ -1026,25 +1058,35 @@ class Executor:
             return self._do_shell_owner(command)
         denied = self._shell_allowed(command)
         if denied and not (approval_override and "blocked executable" in denied):
-            return {"ok": False, "error": denied, "exit_code": None}
+            return {"ok": False, "error": denied, "exit_code": None, "command_launched": False, "executed": False}
         if denied and approval_override and "blocked executable" not in denied:
-            return {"ok": False, "error": denied, "exit_code": None}
+            return {"ok": False, "error": denied, "exit_code": None, "command_launched": False, "executed": False}
         try:
             parts = shlex.split(command, posix=False)
         except ValueError as e:
-            return {"ok": False, "error": f"unparseable command: {e}", "exit_code": None}
+            return {"ok": False, "error": f"unparseable command: {e}", "exit_code": None, "command_launched": False, "executed": False}
         try:
-            proc = subprocess.run(parts, cwd=str(self.workspace), capture_output=True,
-                                  text=True, timeout=self.shell_timeout_s, shell=False)
-        except FileNotFoundError:
-            return {"ok": False, "error": f"executable not found: {parts[0]!r}", "exit_code": None}
+            proc = subprocess.Popen(parts, cwd=str(self.workspace),
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    text=True, shell=False)
+        except (OSError, ValueError) as e:
+            return {"ok": False, "error": f"launch failed: {type(e).__name__}",
+                    "exit_code": None, "command_launched": False, "executed": False}
+        self._execution_event("command.launched", pid=proc.pid)
+        try:
+            out, err = proc.communicate(timeout=self.shell_timeout_s)
         except subprocess.TimeoutExpired:
-            return {"ok": False, "error": "TIMEOUT: shell timeout", "exit_code": None}
-        except OSError as e:
-            return {"ok": False, "error": f"shell failed: {e}", "exit_code": None}
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            proc.communicate(timeout=5)  # bounded reap; never claim completion
+            return {"ok": False, "error": "TIMEOUT: shell timeout", "exit_code": None,
+                    "command_launched": True, "executed": True, "pid": proc.pid}
         return {"ok": proc.returncode == 0, "exit_code": proc.returncode,
-                "stdout": (proc.stdout or "")[: self.max_output],
-                "stderr": (proc.stderr or "")[: self.max_output]}
+                "stdout": (out or "")[: self.max_output],
+                "stderr": (err or "")[: self.max_output],
+                "command_launched": True, "executed": True, "pid": proc.pid}
 
     def _do_shell_owner(self, command: str) -> dict[str, Any]:
         """OWNER shell profile: arbitrary commands as the current Windows
@@ -1053,17 +1095,18 @@ class Executor:
         stopped, _ = emergency_active()
         if stopped:
             return {"ok": False, "error": "EMERGENCY_STOPPED: new commands refused",
-                    "exit_code": None}
+                    "exit_code": None, "command_launched": False, "executed": False}
         if not command.strip():
-            return {"ok": False, "error": "empty command", "exit_code": None}
+            return {"ok": False, "error": "empty command", "exit_code": None, "command_launched": False, "executed": False}
         t0 = time.monotonic()
         try:
             proc = subprocess.Popen(
                 command, cwd=str(self.workspace), stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, shell=True)
         except OSError as e:
-            return {"ok": False, "error": f"launch failed: {e}", "exit_code": None}
+            return {"ok": False, "error": f"launch failed: {e}", "exit_code": None, "command_launched": False, "executed": False}
         pid = proc.pid
+        self._execution_event("command.launched", pid=pid)
         try:
             out, err = proc.communicate(timeout=self.shell_timeout_s)
         except subprocess.TimeoutExpired:
@@ -1071,13 +1114,16 @@ class Executor:
                 proc.kill()
             except OSError:
                 pass
+            proc.communicate(timeout=5)
             return {"ok": False, "error": "TIMEOUT: shell timeout",
-                    "exit_code": None, "pid": pid}
+                    "exit_code": None, "pid": pid,
+                    "command_launched": True, "executed": True}
         res = {"ok": proc.returncode == 0, "command": command,
                "cwd": str(self.workspace), "exit_code": proc.returncode,
                "stdout": (out or "")[: self.max_output],
                "stderr": (err or "")[: self.max_output],
-               "duration_s": round(time.monotonic() - t0, 3), "pid": pid}
+               "duration_s": round(time.monotonic() - t0, 3), "pid": pid,
+               "command_launched": True, "executed": True}
         self._audit("shell", {"command": command, "exit_code": proc.returncode,
                               "pid": pid})
         return res
@@ -1091,6 +1137,9 @@ class Executor:
                "duration_s": dur, "passed": bool(r.get("ok")), "ok": bool(r.get("ok"))}
         if not r.get("ok") and r.get("error"):
             out["error"] = r["error"]
+        for key in ("executed", "command_launched", "pid", "kind"):
+            if key in r:
+                out[key] = r[key]
         return out
 
     # -- effect assertions ----------------------------------------------------
@@ -1192,9 +1241,16 @@ class Executor:
                                  "path": (claim or {}).get("path", ""), "reason": reason})
                     return {"ok": False, "executed": False,
                             "kind": "STALE_IDEMPOTENCY_RECORD",
+                            "dispatch_requested": True, "authorization_granted": None,
+                            "execution_started": False, "command_launched": False,
+                            "effect_verified": False,
                             "action_id": action_id,
                             "error": ("recorded completion cannot be confirmed against the "
                                       f"workspace: {reason}")}
+                prior["recorded_executed"] = prior.get("executed")
+                prior.update(dispatch_requested=True, authorization_granted=None,
+                             execution_started=False, command_launched=False,
+                             executed=False, replayed=True)
                 prior["dedup"] = True
                 prior["effect_verified"] = True
                 prior["note"] = ("duplicate action_id: recorded result returned, not "
@@ -1204,6 +1260,16 @@ class Executor:
             res = self._dispatch_inner(action, approval_override, action_id)
         finally:
             self._active_principal = None
+        # Unknown legacy failure evidence stays unknown, never assumed executed.
+        from protocol import ACTIONS
+        act = action.get("action", "")
+        res.setdefault("dispatch_requested", True)
+        res.setdefault("authorization_granted", True if act in self.POLICY_GATED_ACTIONS else None)
+        res.setdefault("execution_started", act in ACTIONS and act != "finish")
+        res.setdefault("command_launched", False)
+        res.setdefault("executed", (res["command_launched"] if act in ("shell", "test")
+                                   else True if res.get("ok") is True else None))
+        res.setdefault("effect_verified", res.get("verified") is True)
         if action_id and action.get("action") in _MUT:
             stored = dict(res)
             stored["_action_fingerprint"] = action_fingerprint(action)
@@ -1241,8 +1307,7 @@ class Executor:
         # Policy evaluation gate for mutating actions. delete/restore are
         # included: AUTO_SAFE/OWNER grants scope them to the workspace and
         # the approval gate still makes the risk decision.
-        mutating_actions = {"write", "edit", "patch", "mkdir", "delete",
-                           "restore", "move", "copy", "shell", "test"}
+        mutating_actions = self.POLICY_GATED_ACTIONS
         if act in mutating_actions:
             # Determine resource path(s): every target is gated, not just the
             # first one, so an approved move/copy cannot carry an unchecked
@@ -1251,8 +1316,13 @@ class Executor:
                 policy_eval = self._check_policy(act, resource,
                                                  action.get("principal"))
                 if not policy_eval.get("allowed", False):
+                    self._execution_event("authorization.refused", action_id=action_id,
+                                          action=act, kind="POLICY_DENIED")
                     return {"ok": False, "error": policy_eval.get("reason", "Policy denied"),
-                            "kind": "POLICY_DENIED", "executed": False}
+                            "kind": "POLICY_DENIED", "executed": False,
+                            "authorization_granted": False, "execution_started": False,
+                            "command_launched": False, "effect_verified": False}
+            self._execution_event("authorization.granted", action_id=action_id, action=act)
             # Validated principal only (gate already rejected invalid ones):
             # journal evidence for this mutation, cleared by dispatch().
             from aether_policy_bridge import parse_principal as _parse_principal
@@ -1263,6 +1333,9 @@ class Executor:
                 if parsed_principal is not None else None
             )
 
+        from protocol import ACTIONS
+        if act in ACTIONS and act != "finish":
+            self._execution_event("execution.started", action_id=action_id, action=act)
         if act == "list":
             return self.do_list(action.get("path", "."))
         if act == "read":

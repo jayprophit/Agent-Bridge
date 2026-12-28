@@ -32,6 +32,16 @@ def _clean_headers(extra: dict[str, str] | None) -> dict[str, str]:
     return out
 
 
+def _elapsed_s(t0: float) -> float:
+    """Measured wall time in seconds, kept at full float precision.
+
+    Never rounded to milliseconds: a genuine sub-millisecond local request
+    must remain strictly positive timing evidence (no artificial minimum and
+    no fabricated value). Used for success and HTTP-error responses alike.
+    """
+    return time.monotonic() - t0
+
+
 def http_get(url: str, timeout_s: int = DEFAULT_TIMEOUT_S,
              max_bytes: int = DEFAULT_MAX_BYTES,
              headers: dict[str, str] | None = None,
@@ -60,7 +70,7 @@ def http_get(url: str, timeout_s: int = DEFAULT_TIMEOUT_S,
             truncated = remaining <= 0
     except urllib.error.HTTPError as e:
         return {"ok": False, "status": e.code, "url": url,
-                "error": f"HTTP {e.code}", "duration_s": round(time.monotonic() - t0, 3)}
+                "error": f"HTTP {e.code}", "duration_s": _elapsed_s(t0)}
     except urllib.error.URLError as e:
         raise NetError(f"network error: {e.reason}")
     except TimeoutError:
@@ -70,7 +80,7 @@ def http_get(url: str, timeout_s: int = DEFAULT_TIMEOUT_S,
             "text": body.decode("utf-8", "replace")[:20000],
             "_raw": body,
             "truncated": truncated,
-            "duration_s": round(time.monotonic() - t0, 3)}
+            "duration_s": _elapsed_s(t0)}
 
 
 def safe_filename(url: str, content_type: str = "") -> str:

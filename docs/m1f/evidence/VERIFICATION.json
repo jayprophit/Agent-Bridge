@@ -1,0 +1,985 @@
+{
+ "phase": "M1F",
+ "base_head_m1e": "807ab222b0308010c93cfcead2b534c3129c7836",
+ "branch": "verification/m1f-intake-mutation-proof",
+ "commits": {
+  "code_harness": {
+   "sha": "f5356ca84154c036ed6c4eb259dfa69578ab85b5",
+   "parent": "807ab222b0308010c93cfcead2b534c3129c7836",
+   "files": {
+    "tests/test_actions_intake_mutations.py": {
+     "status": "modified",
+     "blob": "3214bcc7e110091869b3629d7c953cc5996fe848",
+     "sha256": "da14a9050fd882cd396f036720747a07e4186766d5d570d7ac023e11c52fa767"
+    },
+    "ci/m1f_proof.py": {
+     "status": "added",
+     "blob": "3d8c6fe9fda50dfe37ac586ccf16d397e4df8e28",
+     "sha256": "5fe8b8826c5c965014d23465d83b03637066c60e0246cfb907b6355114ea4729"
+    },
+    "ci/m1f_realtime_probe.py": {
+     "status": "added",
+     "blob": "4e63ac6e13ae12372976cd151d5bcadec1a8bbe6",
+     "sha256": "fee402605fba8e37a25feeb3b7adb740de15e790b7636b674cae7e8fad0f1dc7"
+    },
+    ".github/workflows/m1f-verify.yml": {
+     "status": "added",
+     "blob": "17499cc60495be1a9941b456fb994cea39eb36f1",
+     "sha256": "a2e5a0c2d16a841554492b5d0368b447e0feeabd12b6de77b929ac13e23e348f"
+    }
+   }
+  },
+  "diag_workflow": {
+   "sha": "08967aa5fe51cd895d107597e4831eef27e08fb5",
+   "parent": "f5356ca84154c036ed6c4eb259dfa69578ab85b5",
+   "files": {
+    ".github/workflows/m1f-baseline-diag.yml": {
+     "status": "added",
+     "blob": "66af873b93e47eacf7e731ef07d461d6b0e68602"
+    }
+   }
+  },
+  "docs_and_evidence": "docs/m1f/REPORT.md + docs/m1f/evidence/* on top of 08967aa5"
+ },
+ "preflight": {
+  "mutations": [
+   {
+    "mutation": "intake bypasses protocol.validate_action",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_missing_action_fields_are_400"
+    ]
+   },
+   {
+    "mutation": "intake stops refusing patterns and escapes",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 3,
+    "expected_tests": [
+     "test_globs_are_400",
+     "test_escapes_and_absolute_refs_are_400",
+     "test_move_to_outside_workspace_is_refused"
+    ]
+   },
+   {
+    "mutation": "intake grants owner elevation without authorization",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_owner_mode_without_authorization_is_403"
+    ]
+   },
+   {
+    "mutation": "intake reports success for denied work",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_deny_blocks_with_truth",
+     "test_all_denied_is_blocked_not_success"
+    ]
+   },
+   {
+    "mutation": "intake silently drops interactivity",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 4,
+    "expected_tests": [
+     "test_ask_pauses_for_a_resolvable_approval",
+     "test_deny_blocks_with_truth",
+     "test_all_denied_is_blocked_not_success",
+     "test_cancelled_action_maps_cancelled"
+    ]
+   },
+   {
+    "mutation": "approval pauses never surface as WAITING_APPROVAL",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 4,
+    "expected_tests": [
+     "test_ask_pauses_for_a_resolvable_approval",
+     "test_deny_blocks_with_truth",
+     "test_all_denied_is_blocked_not_success",
+     "test_cancelled_action_maps_cancelled"
+    ]
+   },
+   {
+    "mutation": "denied content persists to disk unredacted",
+    "target": "memory.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_denied_content_boundary"
+    ]
+   },
+   {
+    "mutation": "action id collisions are silently aliased",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_same_id_different_action_is_409"
+    ]
+   },
+   {
+    "mutation": "payload path silently overrides the validated resource (D5)",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_payload_path_cannot_override_resource"
+    ]
+   },
+   {
+    "mutation": "action ids restart per task, aliasing cross-task effects (D4a)",
+    "target": "state.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_ids_differ_across_tasks"
+    ]
+   },
+   {
+    "mutation": "idempotency ignores the requested effect (D4b)",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_different_actions_same_id_both_execute"
+    ]
+   },
+   {
+    "mutation": "recorded completions are replayed without checking the world",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 3,
+    "expected_tests": [
+     "test_forged_success_for_an_unperformed_write_is_refused",
+     "test_recorded_success_is_refused_when_the_world_disagrees",
+     "test_checkable_record_still_fails_when_the_world_disagrees"
+    ]
+   },
+   {
+    "mutation": "unverifiable claims are treated as holding",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_forged_delete_record_cannot_hide_a_surviving_file",
+     "test_unverifiable_record_is_audited"
+    ]
+   },
+   {
+    "mutation": "recovery adopts records with no checkable effect",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_forged_success_without_a_checkable_effect_is_dropped"
+    ]
+   },
+   {
+    "mutation": "internal directories are protected only at the root",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_nested_internal_directory_is_protected"
+    ]
+   },
+   {
+    "mutation": "checkpoint labels are treated as paths",
+    "target": "checkpoints.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_traversal_labels_are_rejected",
+     "test_manager_cannot_be_pointed_outside_the_checkpoint_store"
+    ]
+   },
+   {
+    "mutation": "rollback trusts the backup path named by the manifest",
+    "target": "checkpoints.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_manifest_cannot_retarget_a_backup_outside_the_store"
+    ]
+   },
+   {
+    "mutation": "credential-shaped keys persist unredacted",
+    "target": "memory.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_credential_shaped_keys_are_redacted",
+     "test_runtime_and_transport_redaction_sets_are_covered"
+    ]
+   },
+   {
+    "mutation": "state files are written in place",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_a_write_that_cannot_commit_changes_nothing",
+     "test_a_concurrent_reader_never_sees_a_partial_file"
+    ]
+   },
+   {
+    "mutation": "untrusted file bytes reach the model unfenced",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_result_text_fences_content_stdout_and_stderr",
+     "test_a_file_read_reaches_the_model_inside_the_envelope"
+    ]
+   },
+   {
+    "mutation": "the data envelope can be closed by its own payload",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_content_cannot_close_the_envelope_early",
+     "test_content_cannot_open_a_fake_envelope"
+    ]
+   },
+   {
+    "mutation": "the idempotency store is overwritten instead of merged",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 1,
+    "expected_tests": [
+     "test_concurrent_writers_do_not_lose_each_others_records"
+    ]
+   },
+   {
+    "mutation": "the checkpoint manifest is overwritten instead of merged",
+    "target": "checkpoints.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "expected_test_count": 2,
+    "expected_tests": [
+     "test_concurrent_snapshots_keep_every_file",
+     "test_every_surviving_backup_is_actually_restorable"
+    ]
+   }
+  ],
+  "anchors_match_exactly_once": true,
+  "all_applied": true,
+  "all_compiled": true,
+  "all_expected_tests_exist": true,
+  "anchor_corrections_made": 0
+ },
+ "m1f_run": {
+  "run": 50525302954,
+  "head": "f5356ca84154c036ed6c4eb259dfa69578ab85b5",
+  "jobs": {
+   "intake_baseline": 155899502881,
+   "intake_mutations": 155899503167,
+   "security_baseline": 155899503190,
+   "realtime_probe_ubuntu": 155899503285,
+   "realtime_probe_windows": 155899503036,
+   "realtime_probe_macos": 155899503221
+  },
+  "artifacts": {
+   "m1f-intake-mutations-50525302954": {
+    "id": 17324927544,
+    "sha256": "84239a1d012f93fd8a501f2ba0d3c78363bfb119e7dbc34e677b0c771cc4b397",
+    "bytes": 6389,
+    "expires": "2027-01-09T18:57:00Z"
+   },
+   "m1f-intake-baseline-50525302954": {
+    "id": 17325075409,
+    "sha256": "ce6bcc34436f1f2023811a33c3d56bec89cc2a3cc6f425addc2231122894f725",
+    "bytes": 521,
+    "expires": "2027-01-09T18:44:46Z"
+   },
+   "m1f-security-baseline-50525302954": {
+    "id": 17325220146,
+    "sha256": "799a3c9a074023bbe74e8830af8e6d516f88d360a6810a1bb48d9d55ba79371e",
+    "bytes": 483,
+    "expires": "2027-01-09T18:44:20Z"
+   },
+   "m1f-realtime-probe-macos-latest-50525302954": {
+    "id": 17324462814,
+    "sha256": "0f873f7c4543d01fd74f50fd53a7b6bf02926186f64a8be3234dbf2c07b906a4",
+    "bytes": 865
+   },
+   "m1f-realtime-probe-windows-latest-50525302954": {
+    "id": 17324791842,
+    "sha256": "15c2f04724124a750610c86697e76ebb8b2ca327961ad26a23c88f05be15ce92",
+    "bytes": 817
+   },
+   "m1f-realtime-probe-ubuntu-latest-50525302954": {
+    "id": 17324965601,
+    "sha256": "bfcab7b3c876bd509e5af96ef9f86c35c3e040960078e0129a93eef38c3127a8",
+    "bytes": 909
+   }
+  }
+ },
+ "mutation_results": {
+  "elapsed_s": 774.136,
+  "outer": {
+   "PASS": 1,
+   "FAIL": 0,
+   "ERROR": 0,
+   "SKIP": 0,
+   "raw_tail": "1 passed, 23 subtests passed in 773.75s (0:12:53)"
+  },
+  "records": [
+   {
+    "mutation": "intake bypasses protocol.validate_action",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_missing_action_fields_are_400"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeValidation::test_missing_action_fields_are_400"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 34.0
+   },
+   {
+    "mutation": "intake stops refusing patterns and escapes",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_globs_are_400",
+     "test_escapes_and_absolute_refs_are_400",
+     "test_move_to_outside_workspace_is_refused"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeMultiResource::test_move_to_outside_workspace_is_refused",
+     "tests/test_actions_intake.py::TestIntakeValidation::test_escapes_and_absolute_refs_are_400",
+     "tests/test_actions_intake.py::TestIntakeValidation::test_globs_are_400",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.788
+   },
+   {
+    "mutation": "intake grants owner elevation without authorization",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_owner_mode_without_authorization_is_403"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_owner_mode_without_authorization_is_403",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.764
+   },
+   {
+    "mutation": "intake reports success for denied work",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_deny_blocks_with_truth",
+     "test_all_denied_is_blocked_not_success"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_ask_without_interactive_denies_fail_closed",
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_deny_blocks_with_truth",
+     "tests/test_actions_intake.py::TestIntakeEffectTruth::test_all_denied_is_blocked_not_success",
+     "tests/test_recovery_privacy.py::TestJournalPrivacy::test_denied_content_boundary"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.651
+   },
+   {
+    "mutation": "intake silently drops interactivity",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_ask_pauses_for_a_resolvable_approval",
+     "test_deny_blocks_with_truth",
+     "test_all_denied_is_blocked_not_success",
+     "test_cancelled_action_maps_cancelled"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_ask_pauses_for_a_resolvable_approval",
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_deny_blocks_with_truth",
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_interactive_refused_when_runtime_disallows",
+     "tests/test_actions_intake.py::TestIntakeEffectTruth::test_all_denied_is_blocked_not_success",
+     "tests/test_actions_intake.py::TestIntakeEffectTruth::test_cancelled_action_maps_cancelled",
+     "tests/test_recovery_privacy.py::TestJournalPrivacy::test_denied_content_boundary",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes",
+     "tests/test_recovery_privacy.py::TestSessionLifecycleRecovery::test_cancel_while_waiting_maps_cancelled",
+     "tests/test_recovery_privacy.py::TestSessionLifecycleRecovery::test_delete_active_session_refused_then_allowed"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 31.519
+   },
+   {
+    "mutation": "approval pauses never surface as WAITING_APPROVAL",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_ask_pauses_for_a_resolvable_approval",
+     "test_deny_blocks_with_truth",
+     "test_all_denied_is_blocked_not_success",
+     "test_cancelled_action_maps_cancelled"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_ask_pauses_for_a_resolvable_approval",
+     "tests/test_actions_intake.py::TestIntakeAuthority::test_deny_blocks_with_truth",
+     "tests/test_actions_intake.py::TestIntakeEffectTruth::test_all_denied_is_blocked_not_success",
+     "tests/test_actions_intake.py::TestIntakeEffectTruth::test_cancelled_action_maps_cancelled",
+     "tests/test_recovery_privacy.py::TestJournalPrivacy::test_denied_content_boundary",
+     "tests/test_recovery_privacy.py::TestSessionLifecycleRecovery::test_cancel_while_waiting_maps_cancelled",
+     "tests/test_recovery_privacy.py::TestSessionLifecycleRecovery::test_delete_active_session_refused_then_allowed"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 31.52
+   },
+   {
+    "mutation": "denied content persists to disk unredacted",
+    "target": "memory.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_denied_content_boundary"
+    ],
+    "failed_tests": [
+     "tests/test_recovery_privacy.py::TestJournalPrivacy::test_denied_content_boundary",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.734
+   },
+   {
+    "mutation": "action id collisions are silently aliased",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_same_id_different_action_is_409"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeReplay::test_same_id_different_action_is_409"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.756
+   },
+   {
+    "mutation": "payload path silently overrides the validated resource (D5)",
+    "target": "actions.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_payload_path_cannot_override_resource"
+    ],
+    "failed_tests": [
+     "tests/test_actions_intake.py::TestIntakeValidation::test_payload_path_cannot_override_resource"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.751
+   },
+   {
+    "mutation": "action ids restart per task, aliasing cross-task effects (D4a)",
+    "target": "state.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_ids_differ_across_tasks"
+    ],
+    "failed_tests": [
+     "tests/test_action_id_uniqueness.py::ActionIdUniqueness::test_ids_differ_across_tasks"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.727
+   },
+   {
+    "mutation": "idempotency ignores the requested effect (D4b)",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_different_actions_same_id_both_execute"
+    ],
+    "failed_tests": [
+     "tests/test_action_id_uniqueness.py::ExecutorIdempotency::test_different_actions_same_id_both_execute",
+     "tests/test_action_id_uniqueness.py::ExecutorIdempotency::test_legacy_entry_without_fingerprint_executes_fresh",
+     "tests/test_action_id_uniqueness.py::ExecutorIdempotency::test_returned_record_leaks_no_private_keys"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.769
+   },
+   {
+    "mutation": "recorded completions are replayed without checking the world",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_forged_success_for_an_unperformed_write_is_refused",
+     "test_recorded_success_is_refused_when_the_world_disagrees",
+     "test_checkable_record_still_fails_when_the_world_disagrees"
+    ],
+    "failed_tests": [
+     "tests/test_action_id_uniqueness.py::ExecutorIdempotency::test_forged_record_cannot_certify_an_effect_that_never_happened",
+     "tests/test_action_id_uniqueness.py::ExecutorIdempotency::test_recorded_success_is_refused_when_the_world_disagrees",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_forged_delete_record_cannot_hide_a_surviving_file",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_forged_success_for_an_unperformed_write_is_refused",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_record_is_reusable_after_the_effect_comes_back",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_shell_records_are_not_replayable",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_unverifiable_record_is_audited",
+     "tests/test_evidence_integrity.py::TestRecoveryLoaderRejectsUncheckableRecords::test_caller_can_retry_deliberately_and_the_effect_lands",
+     "tests/test_evidence_integrity.py::TestRecoveryLoaderRejectsUncheckableRecords::test_checkable_record_still_fails_when_the_world_disagrees",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.84
+   },
+   {
+    "mutation": "unverifiable claims are treated as holding",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_forged_delete_record_cannot_hide_a_surviving_file",
+     "test_unverifiable_record_is_audited"
+    ],
+    "failed_tests": [
+     "tests/test_action_id_uniqueness.py::ExecutorIdempotency::test_forged_record_cannot_certify_an_effect_that_never_happened",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_forged_delete_record_cannot_hide_a_surviving_file",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_forged_success_for_an_unperformed_write_is_refused",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_shell_records_are_not_replayable",
+     "tests/test_evidence_integrity.py::TestIdempotencyStoreIsNotAuthority::test_unverifiable_record_is_audited"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.808
+   },
+   {
+    "mutation": "recovery adopts records with no checkable effect",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_forged_success_without_a_checkable_effect_is_dropped"
+    ],
+    "failed_tests": [
+     "tests/test_evidence_integrity.py::TestRecoveryLoaderRejectsUncheckableRecords::test_forged_success_without_a_checkable_effect_is_dropped",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.791
+   },
+   {
+    "mutation": "internal directories are protected only at the root",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_nested_internal_directory_is_protected"
+    ],
+    "failed_tests": [
+     "tests/test_evidence_integrity.py::TestProtectedPathsAtDepth::test_nested_internal_directory_is_protected",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.767
+   },
+   {
+    "mutation": "checkpoint labels are treated as paths",
+    "target": "checkpoints.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_traversal_labels_are_rejected",
+     "test_manager_cannot_be_pointed_outside_the_checkpoint_store"
+    ],
+    "failed_tests": [
+     "tests/test_evidence_integrity.py::TestCheckpointLabelIsANameNotAPath::test_manager_cannot_be_pointed_outside_the_checkpoint_store",
+     "tests/test_evidence_integrity.py::TestCheckpointLabelIsANameNotAPath::test_traversal_labels_are_rejected"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.765
+   },
+   {
+    "mutation": "rollback trusts the backup path named by the manifest",
+    "target": "checkpoints.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_manifest_cannot_retarget_a_backup_outside_the_store"
+    ],
+    "failed_tests": [
+     "tests/test_evidence_integrity.py::TestCheckpointLabelIsANameNotAPath::test_manifest_cannot_retarget_a_backup_outside_the_store"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.757
+   },
+   {
+    "mutation": "credential-shaped keys persist unredacted",
+    "target": "memory.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_credential_shaped_keys_are_redacted",
+     "test_runtime_and_transport_redaction_sets_are_covered"
+    ],
+    "failed_tests": [
+     "tests/test_evidence_integrity.py::TestRedactionCoversEveryCredentialKey::test_credential_shaped_keys_are_redacted",
+     "tests/test_evidence_integrity.py::TestRedactionCoversEveryCredentialKey::test_runtime_and_transport_redaction_sets_are_covered",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.791
+   },
+   {
+    "mutation": "state files are written in place",
+    "target": "executor.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_a_write_that_cannot_commit_changes_nothing",
+     "test_a_concurrent_reader_never_sees_a_partial_file"
+    ],
+    "failed_tests": [
+     "tests/test_evidence_integrity.py::TestAtomicDurability::test_a_concurrent_reader_never_sees_a_partial_file",
+     "tests/test_evidence_integrity.py::TestAtomicDurability::test_a_write_that_cannot_commit_changes_nothing",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.798
+   },
+   {
+    "mutation": "untrusted file bytes reach the model unfenced",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_result_text_fences_content_stdout_and_stderr",
+     "test_a_file_read_reaches_the_model_inside_the_envelope"
+    ],
+    "failed_tests": [
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes",
+     "tests/test_untrusted_input.py::TestFencingIsStructural::test_long_content_is_still_truncated_inside_the_fence",
+     "tests/test_untrusted_input.py::TestFencingIsStructural::test_result_text_fences_content_stdout_and_stderr",
+     "tests/test_untrusted_input.py::TestUntrustedTextIsFencedEndToEnd::test_a_file_read_reaches_the_model_inside_the_envelope"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.762
+   },
+   {
+    "mutation": "the data envelope can be closed by its own payload",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_content_cannot_close_the_envelope_early",
+     "test_content_cannot_open_a_fake_envelope"
+    ],
+    "failed_tests": [
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes",
+     "tests/test_untrusted_input.py::TestFencingIsStructural::test_content_cannot_close_the_envelope_early",
+     "tests/test_untrusted_input.py::TestFencingIsStructural::test_content_cannot_open_a_fake_envelope"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.787
+   },
+   {
+    "mutation": "the idempotency store is overwritten instead of merged",
+    "target": "bridge.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_concurrent_writers_do_not_lose_each_others_records"
+    ],
+    "failed_tests": [
+     "tests/test_cross_process_state.py::TestCrossProcessIdempotencyStore::test_concurrent_writers_do_not_lose_each_others_records",
+     "tests/test_cross_process_state.py::TestCrossProcessIdempotencyStore::test_records_written_sequentially_also_survive"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.77
+   },
+   {
+    "mutation": "the checkpoint manifest is overwritten instead of merged",
+    "target": "checkpoints.py",
+    "anchor_match_count": 1,
+    "applied": true,
+    "compiled": true,
+    "returncode": 1,
+    "detected": true,
+    "targeted_tests": [
+     "test_concurrent_snapshots_keep_every_file",
+     "test_every_surviving_backup_is_actually_restorable"
+    ],
+    "failed_tests": [
+     "tests/test_cross_process_state.py::TestCrossProcessCheckpoints::test_concurrent_snapshots_keep_every_file",
+     "tests/test_cross_process_state.py::TestCrossProcessCheckpoints::test_every_surviving_backup_is_actually_restorable",
+     "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes"
+    ],
+    "missing_expected_tests": [],
+    "unexpected_errors_or_skips": [],
+    "duration_s": 33.749
+   }
+  ],
+  "all_23_detected": true,
+  "collateral_baseline_failure_appearances": 12,
+  "collateral_baseline_failure": "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes (OSError EADDRINUSE, test_recovery_privacy.py:52)"
+ },
+ "intake_baseline": {
+  "elapsed_s": 35.133,
+  "case_count": 107,
+  "counts": {
+   "PASS": 106,
+   "FAIL": 1,
+   "ERROR": 0,
+   "SKIP": 0
+  },
+  "raw_tail": "1 failed, 106 passed in 34.59s",
+  "failed_test": "tests/test_recovery_privacy.py::TestRestartBoundary::test_restarted_service_does_not_invent_outcomes",
+  "failure": "OSError: [Errno 98] Address already in use at tests/test_recovery_privacy.py:52 (raw socket bind without SO_REUSEADDR after TIME_WAIT)",
+  "reproduced": {
+   "diag_run": 50525729724,
+   "diag_job": 155900827956,
+   "diag_artifact": 17324169724,
+   "diag_artifact_sha256": "24c96325de52dbb0ae97d2cc2eac3fed82440ebe21ca4a52c7e35e5f1da63a43",
+   "diag_result": "1 failed, 106 passed in 34.15s"
+  }
+ },
+ "security_baseline_recheck": {
+  "elapsed_s": 14.392,
+  "counts": {
+   "PASS": 65,
+   "FAIL": 0,
+   "ERROR": 0,
+   "SKIP": 0
+  },
+  "raw_tail": "65 passed, 18 subtests passed in 14.00s"
+ },
+ "realtime_probe": {
+  "linux_ubuntu": {
+   "python": "3.13.18",
+   "clock": "clock_gettime(CLOCK_MONOTONIC) resolution_s=1e-09",
+   "granularity_min_nonzero_ns": 72.0,
+   "raw_min_ms": 0.0012790000027962378,
+   "raw_median_ms": 0.001543000010428841,
+   "raw_max_ms": 0.00914199998192089,
+   "raw_exact_zero": 0,
+   "reported_zero": 399,
+   "iterations": 400
+  },
+  "windows": {
+   "python": "3.13.17",
+   "clock": "QueryPerformanceCounter() resolution_s=1e-07",
+   "granularity_min_nonzero_ns": 100.0,
+   "raw_min_ms": 0.002999999992425728,
+   "raw_median_ms": 0.0032000000089738023,
+   "raw_max_ms": 0.02579999998886251,
+   "raw_exact_zero": 0,
+   "reported_zero": 395,
+   "iterations": 400
+  },
+  "macos": {
+   "python": "3.13.17",
+   "clock": "mach_absolute_time() resolution_s=4.166666666666666e-08",
+   "granularity_min_nonzero_ns": 41.0,
+   "raw_min_ms": 0.0009580000011055745,
+   "raw_median_ms": 0.001124999997159648,
+   "raw_max_ms": 0.00683300000048348,
+   "raw_exact_zero": 0,
+   "reported_zero": 399,
+   "iterations": 400
+  },
+  "ipados_local": {
+   "python": "3.14.7",
+   "raw_min_ms": 0.0013749995559919626,
+   "raw_median_ms": 0.00145800004247576,
+   "raw_max_ms": 0.007209000614238903,
+   "raw_exact_zero": 0,
+   "reported_zero": 399,
+   "iterations": 400
+  }
+ },
+ "ci": {
+  "run_f5356ca8": {
+   "run": 50525302856,
+   "job": 155899502264,
+   "conclusion": "failure",
+   "summary": "1 failed, 2245 passed, 109 skipped, 55 deselected ... in 377.18s",
+   "failed": "tests/test_realtime.py::PipelineTests::test_streaming_starts_tts_before_full_response - AssertionError: 0.0 not greater than 0.0",
+   "full_slow": "skipped"
+  },
+  "run_08967aa5": {
+   "run": 50525729536,
+   "conclusion": "success",
+   "full_slow": "skipped"
+  },
+  "run_807ab222_branch_creation": {
+   "run": 50525193899,
+   "conclusion": "success",
+   "full_slow": "skipped"
+  },
+  "run_807ab222_m1e_docs": {
+   "run": 50524244241,
+   "conclusion": "failure",
+   "failed": "same realtime assertion (reported in M1F brief: 1 FAILED / 2245 PASS / 109 SKIP)"
+  }
+ },
+ "protected_unchanged": {
+  "bridge_main": "fda42f3f52115df1c8080ecaa84c005ee904af14",
+  "m1c_branch": "3277c036b5c17ea6b58ab09bd0267bc08dbe98e8",
+  "m1d_branch": "10d100a3bc5ebd421e7946a4e21ac176c3170edc",
+  "m1e_branch": "807ab222b0308010c93cfcead2b534c3129c7836",
+  "pr_1": "untouched (draft)",
+  "pr_2": "untouched (draft)"
+ },
+ "limitations": [
+  "independent human review NOT DONE (assistant self-review only)",
+  "full/slow release proof NOT RUN",
+  "23-mutation proof run on ubuntu 3.13 only (historical estimate 35-40 min; measured 12m54s here)",
+  "MAT checkout and local Ollama model inventory still absent (two persistent skips remain)",
+  "one pre-existing Linux-only intermittent baseline test failure (test_recovery_privacy EADDRINUSE probe) discovered; not fixed in M1F",
+  "realtime assertion issue assessed read-only; no source/assertion change made"
+ ]
+}

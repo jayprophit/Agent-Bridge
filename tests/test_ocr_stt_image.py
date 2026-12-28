@@ -1,5 +1,6 @@
 """OCR / STT / image-provider tests (v0.8, real local backends where present)."""
 import os
+import sys
 import tempfile
 import unittest
 
@@ -8,12 +9,19 @@ from multimodal import stt as stt_backend
 from multimodal import image_providers
 
 
+_WINRT_OCR_REASON = (
+    "WinRT OCR (Windows.Media.Ocr via powershell) is Windows-only; "
+    "see docs/REPRODUCIBLE_SETUP.md")
+
+
 class WindowsOcrTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", _WINRT_OCR_REASON)
     def test_engine_available(self):
         res = ocr_backend.is_available()
         self.assertTrue(res.get("present"), res)
         self.assertEqual(res.get("backend"), "windows-ocr")
 
+    @unittest.skipUnless(sys.platform == "win32", _WINRT_OCR_REASON)
     def test_fixture_roundtrip(self):
         with tempfile.TemporaryDirectory(prefix="ab_ocr_test_") as d:
             img = os.path.join(d, "fixture.png")
@@ -33,6 +41,26 @@ class WindowsOcrTests(unittest.TestCase):
     def test_missing_file_is_not_verified(self):
         res = ocr_backend.recognize(os.path.join("nonexistent", "x.png"))
         self.assertFalse(res.get("ok"))
+
+
+class OcrUnsupportedPlatformContractTests(unittest.TestCase):
+    """Non-Windows contract: Windows-only OCR degrades honestly."""
+
+    @unittest.skipIf(sys.platform == "win32",
+                     "Windows engine behaviour is covered by WindowsOcrTests")
+    def test_non_windows_reports_not_installed_honestly(self):
+        res = ocr_backend.is_available()
+        self.assertFalse(res.get("present"), res)
+        self.assertEqual(res.get("backend"), "none")
+        self.assertEqual(res.get("status"), "NOT_INSTALLED")
+
+    @unittest.skipIf(sys.platform == "win32",
+                     "Windows engine behaviour is covered by WindowsOcrTests")
+    def test_non_windows_fixture_render_is_not_faked(self):
+        with tempfile.TemporaryDirectory(prefix="ab_ocr_test_") as d:
+            img = os.path.join(d, "fixture.png")
+            rendered = ocr_backend.render_fixture_text("BRIDGE OCR 4567", img)
+            self.assertFalse(rendered.get("ok"), rendered)
 
 
 class SttInterfaceTests(unittest.TestCase):

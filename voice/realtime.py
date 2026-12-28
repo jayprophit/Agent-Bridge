@@ -355,8 +355,11 @@ class RealtimePipeline:
                 if avatar_first_at is None:
                     avatar_first_at = ms()
 
-        lat["model_ttft_ms"] = ttft or 0.0
-        lat["first_phrase_ms"] = first_phrase_at or 0.0
+        # Distinguish an absent measurement (no token / no phrase -> 0.0)
+        # from a measured, positive but very small duration.
+        lat["model_ttft_ms"] = ttft if ttft is not None else 0.0
+        lat["first_phrase_ms"] = (first_phrase_at
+                                  if first_phrase_at is not None else 0.0)
         lat["avatar_event_ms"] = (avatar_first_at - (first_phrase_at or 0.0)
                                   if avatar_first_at else 0.0)
         # Lip-sync offset: TTS viseme timestamps preferred; estimation or
@@ -370,7 +373,11 @@ class RealtimePipeline:
             avatar_fn("IDLE", {"session_id": session.session_id})
             session.coordinator.finish()
         check = session.budget.check(lat)
-        ev = TurnEvidence(latencies_ms={k: round(v, 2) for k, v in lat.items()},
+        # Evidence keeps the measured values at full float precision (ms).
+        # Rounding to 2 dp turned genuine microsecond-scale measurements
+        # into 0.0, which is indistinguishable from "not measured". 0.0 now
+        # means absent/zero, never "rounded down".
+        ev = TurnEvidence(latencies_ms=dict(lat),
                           budget_check={"ok": check["ok"],
                                         "per_component": check["per_component"]},
                           phrases=len(phrases), barge_in=barged)

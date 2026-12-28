@@ -1,0 +1,638 @@
+{
+ "phase": "M1H",
+ "kind": "M1H-cross-platform-failure-triage",
+ "branch": "investigation/m1h-cross-platform-assurance",
+ "base_m1g_head": "8a01c502b02bc22f57a9fb24b5c2a953d3b092d4",
+ "commits": [
+  {
+   "oid": "641e37061623f4deb674d0d230cbd3545a50184c",
+   "tree": "bbcd6be3c3cf0cf7635879133dbd992d98bcb185",
+   "parent": "8a01c502b02bc22f57a9fb24b5c2a953d3b092d4",
+   "headline": "test: add M1H cross-platform failure triage harness and workflow"
+  }
+ ],
+ "fast_suite_failure_totals": {
+  "linux": {
+   "FAIL": 10,
+   "PASS": 2245,
+   "SKIP": 107,
+   "deselected": 55,
+   "job": 156094145064,
+   "run": 50587577380
+  },
+  "macos": {
+   "FAIL": 16,
+   "PASS": 2239,
+   "SKIP": 107,
+   "deselected": 55,
+   "job": 156094145141,
+   "run": 50587577380
+  },
+  "windows": {
+   "FAIL": 0,
+   "PASS": 2253,
+   "SKIP": 109,
+   "deselected": 55
+  }
+ },
+ "unique_failing_tests": 16,
+ "platform_failure_results": 26,
+ "distinct_root_causes": 12,
+ "triage_run": {
+  "run": 50594685353,
+  "conclusion": "success",
+  "jobs": {
+   "native_ubuntu": {
+    "job": 156115983388,
+    "outcome": {
+     "FAIL": 10,
+     "PASS": 6
+    },
+    "artifact": 17353475249,
+    "digest": "sha256:fb50f0172a70ae2309aca20919f5200ffaa03d03ad49de220bd00c0069091e24",
+    "size": 4855
+   },
+   "native_macos": {
+    "job": 156115983083,
+    "outcome": {
+     "FAIL": 15,
+     "PASS": 1
+    },
+    "artifact": 17353795142,
+    "digest": "sha256:491a280ccaa68085b90a782254cbb56a0dadc22d1a6ba3cf624028b86bbc89d6",
+    "size": 6982
+   },
+   "baseline_ubuntu": {
+    "job": 156115983268,
+    "outcome": {
+     "FAIL": 10,
+     "PASS": 6
+    },
+    "artifact": 17353460787,
+    "digest": "sha256:36738e5baaab2933d792dc21b68121f54de7c5e99c5709a331494c4d184884ee",
+    "size": 4872
+   },
+   "baseline_macos": {
+    "job": 156115983363,
+    "outcome": {
+     "FAIL": 14,
+     "PASS": 2
+    },
+    "artifact": 17353805062,
+    "digest": "sha256:1a1bb9232a37ec273ee000aced5f4e97bd06cb9d39d9a076c8ac47e72d81bd80",
+    "size": 6560
+   }
+  },
+  "baseline_method": "checkout 641e370 with fetch-depth 0; git checkout cb4785693aefd5d94cf0a871722c36b062f0d9e1 -- . restores every M1F-base tracked file (M1H harness files remain); same runner image, Python 3.13, requirements-lock.txt, same 16 node ids, same per-node command.",
+  "ci_run_on_commit": {
+   "run": 50594685286,
+   "conclusion": "success",
+   "workflow": "ci (windows fast gate)"
+  }
+ },
+ "baseline_comparison": {
+  "linux": "identical per-node outcomes native vs M1F baseline: FAIL 10 (indices 0-9), PASS 6 (indices 10-15)",
+  "macos": "indices 0-13 FAIL on both native and baseline; index 14 PASS both isolated runs (failed in full fast suite due to timing rounding); index 15 PASS baseline 1.07 s but FAIL native 0.64 s (timing race; identical bytes) -> non-deterministic, not a code difference",
+  "m1g_diff_scope": "M1G changed only voice/realtime.py, tests/test_realtime.py, tests/test_recovery_privacy.py, ci/m1g_proof.py, ci/m1g_repro.py, .github/workflows/m1g-verify.yml, docs/m1g/**. None of the 16 failing tests or their production modules is touched by M1G.",
+  "conclusion": "no failure observed is introduced by M1G; every failing test fails on the unchanged M1F tree under equivalent runners/dependencies/test selection (indices 14/15 are timing-flaky on both trees)."
+ },
+ "classification_counts": {
+  "product_portability_defect": [
+   5,
+   6,
+   7,
+   10,
+   11,
+   14
+  ],
+  "windows_only_capability_test": [
+   1,
+   2,
+   3,
+   4,
+   8
+  ],
+  "test_assumption_windows_seed": [
+   0
+  ],
+  "test_fixture_host_dependency": [
+   9
+  ],
+  "test_fixture_cert_conformance": [
+   12,
+   13
+  ],
+  "test_timing_race": [
+   15
+  ]
+ },
+ "environment": {
+  "linux": {
+   "runner": "ubuntu-latest (Ubuntu 26.04.1)",
+   "python": "3.13.18",
+   "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+   "sys_platform": "linux",
+   "os_name": "posix",
+   "psutil": "7.2.2",
+   "psutil_has_cpu_freq": true,
+   "python_ssl_openssl": "OpenSSL 3.5.5 27 Jan 2026",
+   "openssl_cli": "OpenSSL 3.5.5 27 Jan 2026 (/usr/bin/openssl)",
+   "which_python": "/opt/hostedtoolcache/Python/3.13.18/x64/bin/python",
+   "which_powershell": null,
+   "which_pwsh": "/usr/bin/pwsh",
+   "which_bash": "/usr/bin/bash"
+  },
+  "macos": {
+   "runner": "macos-latest (macos-26-arm64, macOS 26.7.3)",
+   "python": "3.13.17",
+   "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+   "sys_platform": "darwin",
+   "os_name": "posix",
+   "psutil": "7.2.2",
+   "psutil_has_cpu_freq": false,
+   "python_ssl_openssl": "OpenSSL 3.5.9 29 Sep 2026",
+   "openssl_cli": "OpenSSL 4.1.1 1 Dec 2026 (/opt/homebrew/bin/openssl)",
+   "which_python": "/Users/runner/hostedtoolcache/Python/3.13.17/arm64/bin/python",
+   "which_powershell": "/usr/local/bin/powershell",
+   "which_pwsh": "/usr/local/bin/pwsh",
+   "which_bash": "/bin/bash"
+  },
+  "windows_reference": {
+   "ci_gate": "ci run 50587577378 success; M1G run 50587577380 windows fast-suite job 156094145166: PASS 2253 / FAIL 0 / SKIP 109 / deselected 55"
+  },
+  "declarations": {
+   "docs/REPRODUCIBLE_SETUP.md": "OS: Windows 10/11 (primary, all acceptance measured here). Linux/macOS: core stdlib paths work; SAPI TTS / WinRT OCR / Edge CDP are Windows-only and degrade to honest NOT_INSTALLED elsewhere.",
+   "multimodal/ocr.py": "Windows OCR backend (v0.8): Windows.Media.Ocr (WinRT) via a PowerShell bridge.",
+   "owner.py": "Windows UAC remains authoritative: this module only REPORTS elevation (ADMIN_ACTIVE / ADMIN_NOT_ACTIVE / ADMIN_UNKNOWN) and refuses to fake it; requires_admin returns False when os.name != 'nt'.",
+   "machine_capability.py": "WSL probing ('wsl --status' / 'wsl -l -v') only runs under sys.platform == 'win32'.",
+   "app_registry.py": "seed_workstation_registry(): 'The measured 2026-10-05 workstation state' with Windows install paths (%LOCALAPPDATA%, C:/Program Files).",
+   "pyproject.toml": "requires-python >=3.13; no OS classifiers declared; repository ci fast gate runs on windows-latest only (ci.yml)."
+  }
+ },
+ "records": [
+  {
+   "index": 0,
+   "node": "tests/test_app_registry.py::WorkstationSeedTests::test_records_store_placeholders_not_personal_paths",
+   "group": "C. Windows paths, registry, workstation-seed assumptions",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: '%LOCALAPPDATA%' unexpectedly found in '%LOCALAPPDATA%/Programs/KiCad/10.0/bin/kicad-cli.exe'",
+   "first_failing_location": "tests/test_app_registry.py:80",
+   "traceback_excerpt": "tests/test_app_registry.py:80: assertNotIn('%LOCALAPPDATA%', expanded.executable)\n-> app_registry.py:70-86 expand_record_paths uses os.path.expandvars; app_registry.py:193-195 kicad record uses %LOCALAPPDATA%",
+   "classification": "test_assumption_windows_seed",
+   "root_cause": "Production expand_record_paths uses stdlib os.path.expandvars (platform-native syntax only: %VAR% on Windows, $VAR on POSIX). The seed registry is a measured Windows workstation. The test expects Windows placeholder expansion on POSIX; line 81 os.path.isabs('%LOCALAPPDATA%/...') would also fail on POSIX.",
+   "minimal_correction": "Split the test: keep the cross-platform placeholder-hygiene assertion (no C:/Users personal path) and gate the %LOCALAPPDATA% expansion/isabs assertions to sys.platform == 'win32' with contract comment (seed is Windows measurement); optionally add POSIX record expansion tests with $VAR. Alternative product change: dual-syntax expansion via os.environ (review required, data-only).",
+   "security_implication": "Low. Path strings only; no authorization/execution decision reads expanded paths. Dual-syntax expansion must not log env values (they are path strings).",
+   "regression_requirements": "Windows test unchanged; POSIX keeps hygiene assertion; skipped tests reported explicitly; no weakening of personal-path hygiene.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 1,
+   "node": "tests/test_ocr_stt_image.py::WindowsOcrTests::test_engine_available",
+   "group": "A. Windows-specific OCR / PowerShell requirements",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: False is not true : {'present': False, 'backend': 'none', 'status': 'NOT_INSTALLED', 'reason': \"[Errno 2] No such file or directory: 'powershell'\"} (Linux); macOS reason 'unknown'",
+   "first_failing_location": "tests/test_ocr_stt_image.py:14",
+   "traceback_excerpt": "tests/test_ocr_stt_image.py:14 assertTrue(res.get('present'))\n-> multimodal/ocr.py:44-64 is_available(): ['powershell','-NoProfile','-Command', WinRT script]\n-> Linux: no 'powershell' binary (pwsh exists; module hardcodes 'powershell')\n-> macOS: powershell symlink exists but WinRT types unavailable -> no ENGINE: line -> reason 'unknown'",
+   "classification": "windows_only_capability_test",
+   "root_cause": "multimodal/ocr.py is explicitly a Windows.Media.Ocr (WinRT) backend and docs/REPRODUCIBLE_SETUP.md declares WinRT OCR Windows-only, degrading to honest NOT_INSTALLED elsewhere. The test class asserts engine present on every OS. Product matches declared contract; macOS reason text is only generic 'unknown'.",
+   "minimal_correction": "Gate test_engine_available and test_fixture_roundtrip to sys.platform == 'win32' citing docs/REPRODUCIBLE_SETUP.md; keep cross-platform assertions that is_available() reports present False and recognize() returns honest NOT_INSTALLED; optional diagnostic improvement: explicit unsupported-platform reason on non-win32.",
+   "security_implication": "None. Local image-only OCR; no authorization depends on availability; honest NOT_INSTALLED preserved.",
+   "regression_requirements": "Windows both tests unchanged pass; non-Windows asserts present False / backend none / recognize nonexistent fails honestly; skips reported explicitly.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 2,
+   "node": "tests/test_ocr_stt_image.py::WindowsOcrTests::test_fixture_roundtrip",
+   "group": "A. Windows-specific OCR / PowerShell requirements",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "Linux: AssertionError: False is not true : {'ok': False, 'error': \"[Errno 2] No such file or directory: 'powershell'\"}; macOS: render_fixture_text failed in pwsh (System.Drawing New-Object error after FIXTURE_SAVED)",
+   "first_failing_location": "tests/test_ocr_stt_image.py:21",
+   "traceback_excerpt": "tests/test_ocr_stt_image.py:21 assertTrue(rendered.get('ok'))\n-> multimodal/ocr.py render_fixture_text(): pwsh Add-Type -AssemblyName System.Drawing; New-Object System.Drawing.Bitmap (Windows-only .NET API; fails under pwsh on macOS, no powershell binary on Linux)",
+   "classification": "windows_only_capability_test",
+   "root_cause": "Same Windows-only OCR/System.Drawing backend as index 1; render_fixture_text and recognize require Windows PowerShell + WinRT/System.Drawing.",
+   "minimal_correction": "Gate test_fixture_roundtrip to win32 together with test_engine_available; keep non-Windows NOT_INSTALLED contract assertions; do not fake fixture rendering on POSIX.",
+   "security_implication": "None (same as index 1).",
+   "regression_requirements": "Windows full fixture roundtrip (text, word boxes, provenance, confidence absent field) unchanged; non-Windows NOT_INSTALLED contract asserted; skip reported.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 3,
+   "node": "tests/test_owner_activation.py::TestAdminAndEstop::test_admin_required_without_elevation",
+   "group": "B. Administrative privileges, owner activation, emergency-stop",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: True is not false",
+   "first_failing_location": "tests/test_owner_activation.py:128",
+   "traceback_excerpt": "tests/test_owner_activation.py:128 assertFalse(r['ok']) on ex.do_write('C:/Windows/System32/drivers/etc/hosts','x')\n-> owner.py requires_admin(): if os.name != 'nt': return False (UAC is Windows-only)\n-> on POSIX 'C:/Windows/...' is a relative path; Executor._resolve maps it inside the temp workspace; write succeeds inside tmp (no system path touched)",
+   "classification": "windows_only_capability_test",
+   "root_cause": "Test asserts Windows UAC denial on every OS. Production owner.py models Windows UAC only (docstring) and reports ADMIN_UNKNOWN / requires_admin False on POSIX; no elevation concept exists to deny. The POSIX path is relative and lands inside the test workspace (no containment breach).",
+   "minimal_correction": "Gate the two TestAdminAndEstop denial tests (indices 3, 4) to sys.platform == 'win32'; keep test_admin_state_honest (asserts ADMIN_UNKNOWN on POSIX) and test_emergency_stop cross-platform. Document POSIX owner-mode relies on OS DAC (risk register); do not fabricate elevation state.",
+   "security_implication": "Risk-register note (pre-existing, not created by gating): POSIX owner mode has no ADMIN_REQUIRED path guard; relies on OS file permissions. Owner-mode itself does not raise process privilege. Independent review should confirm this POSIX semantic.",
+   "regression_requirements": "Windows: denial still asserts r['ok'] False, 'ADMIN_REQUIRED' in error/history, outside hosts untouched. POSIX: admin_state()==ADMIN_UNKNOWN asserted; workspace containment tests cross-platform.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 4,
+   "node": "tests/test_owner_activation.py::TestAdminAndEstop::test_admin_gate_end_to_end",
+   "group": "B. Administrative privileges, owner activation, emergency-stop",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: 'ADMIN_REQUIRED' not found in history JSON (write to C:/Windows/System32/drivers/etc/hosts_probe_xyz showed validation_ok true, approved true, executed inside tmp workspace; later steps show ordinary VERIFICATION_MISSING finish refusals)",
+   "first_failing_location": "tests/test_owner_activation.py:155",
+   "traceback_excerpt": "tests/test_owner_activation.py:155 assertIn('ADMIN_REQUIRED', errs)\n-> bridge run_bridge with FakeProvider write C:/Windows/... on POSIX; owner._admin_gate -> check_admin -> requires_admin False (os.name != 'nt'); action executes inside tmp workspace",
+   "classification": "windows_only_capability_test",
+   "root_cause": "Same root cause as index 3: end-to-end UAC denial scenario is Windows-only capability; on POSIX no ADMIN_REQUIRED is produced by design and the write landed inside the temporary workspace, not a system file.",
+   "minimal_correction": "Gate test_admin_gate_end_to_end to win32 (same contract comment as index 3); keep emergency-stop and activation tests cross-platform.",
+   "security_implication": "Same note as index 3 (POSIX owner-mode admin guard absent by design; document for review).",
+   "regression_requirements": "Windows: end-to-end ADMIN_REQUIRED denial unchanged and hosts_probe_xyz not created. Non-Windows: owner-mode write inside workspace remains allowed (existing behaviour).",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 5,
+   "node": "tests/test_owner_tools.py::TestProc::test_spawn_status_kill",
+   "group": "E. Process spawning, lifecycle, supervised worker timing",
+   "linux_native": "FAIL (15.3 s)",
+   "macos_native": "FAIL (16.0 s)",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: False is not true",
+   "first_failing_location": "tests/test_owner_tools.py:141",
+   "traceback_excerpt": "tests/test_owner_tools.py:141 assertTrue(w['exited']) after wait_for(pid, timeout_s=15)\n-> spawn ok; proc_status(pid)['alive'] True; terminate ok; wait_for times out\n-> proc.py:71-79 spawn() discards Popen; proc.py:82-98 proc_status() POSIX os.kill(pid,0) succeeds for unreaped zombie; wait_for() loops on proc_status",
+   "classification": "product_portability_defect",
+   "root_cause": "Genuine POSIX defect in proc: a terminated child of the current process is neither reaped nor detected as zombie; proc_status falsely reports alive True and wait_for never observes exit. On Windows tasklist omits the dead process so the test passes. Also a zombie child resource leak.",
+   "minimal_correction": "Reap/zombie-aware liveness in proc: pid->Popen registry in spawn(); proc_status POSIX: os.waitpid(pid, os.WNOHANG) for own children (ChildProcessError expected for non-children), and/or process state check (ps -o stat= / /proc/<pid>/stat) treating 'Z' as not alive; terminate kills and reaps tracked children with bounded wait; wait_for then observes exit within bounds. Keep ownership/authorization checks unchanged.",
+   "security_implication": "Low. Liveness reporting only; terminate must target exactly the given pid (never process groups); waitpid only for children we spawned; no signal/privilege behaviour change beyond existing SIGTERM/kill.",
+   "regression_requirements": "New/updated: killed spawned child reports alive False and wait_for exited True quickly on Linux/macOS; no zombie remains (second waitpid ECHILD / proc_status False); a genuinely live non-child PID still reports alive True; Windows tasklist path unchanged; existing test_spawn_status_kill unchanged passes 3 OS.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 6,
+   "node": "tests/test_owner_tools.py::TestSysinfo::test_inventory_no_secrets",
+   "group": "D. Hardware profiling and system-information compatibility",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: [] is not true",
+   "first_failing_location": "tests/test_owner_tools.py:177",
+   "traceback_excerpt": "tests/test_owner_tools.py:177 assertTrue(inv['drives'])\n-> sysinfo.py:64 inventory(): 'drives': [str(d) for d in machine_roots() if d.drive]\n-> owner.py:100-115 machine_roots() returns [Path('/'), home] on POSIX; pathlib Path.drive is '' for every POSIX path -> drives always []",
+   "classification": "product_portability_defect",
+   "root_cause": "Genuine POSIX defect in sysinfo.inventory: filters machine_roots() by Path.drive, a Windows-only concept, so Linux/macOS always report no drives despite machine_roots() returning '/' and home. Windows Path('C:/').drive == 'C:' works. Related note: owner.resolve_owner_path's `if cand.drive:` guard is inert on POSIX (risk register).",
+   "minimal_correction": "Enumerate portably in sysinfo.inventory: e.g. drives = sorted({d.drive if d.drive else str(d) for d in machine_roots()}) (POSIX ['/']; Windows drive letters), or add 'roots' while keeping 'drives' populated. No secrets added. Review resolve_owner_path drive guard separately; do not silently change authorization path logic here.",
+   "security_implication": "Low; no secrets exposed. Risk-register: POSIX owner-mode path scope check via drive is inert (drive empty); scope relies on absolute-path resolution; confirm in human review.",
+   "regression_requirements": "Inventory asserts drives non-empty and truthful on Linux/macOS/Windows (POSIX includes '/'; Windows drive letters); no-secret regex checks still pass on every OS.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 7,
+   "node": "tests/test_progress_semantic.py::TestProgressTracker::test_normalize_stable",
+   "group": "F. WSL detection and platform normalization",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: 'ValueError: bad N @ C:\\\\w\\\\a.py' != 'ValueError: bad N @ D:\\\\o\\\\a.py' (POSIX retains full drive path instead of basename)",
+   "first_failing_location": "tests/test_progress_semantic.py:49",
+   "traceback_excerpt": "tests/test_progress_semantic.py:49 assertEqual(a, b)\n-> progress.py:40 normalize_error(): loc = Path(m2.group(1)).name\n-> POSIX: backslash is not a separator: Path('C:\\\\w\\\\a.py').name == 'C:\\\\w\\\\a.py'; Windows: 'a.py'",
+   "classification": "product_portability_defect",
+   "root_cause": "Genuine POSIX defect with privacy side-effect: normalize_error uses host pathlib semantics, so Windows-style file paths in error text do not reduce to basename on POSIX; signatures differ by host (breaks cross-platform recurrence/loop detection stability) and retain directory/drive text the docstring says should be filename only.",
+   "minimal_correction": "Platform-independent basename: loc = re.split(r'[\\\\/]', m2.group(1))[-1] or pathlib.PureWindowsPath(m2.group(1)).name (handles both separators everywhere). Preserve error type, numeric redaction, line/exit-code behaviour, 200-char truncation.",
+   "security_implication": "Low-positive: reduces path text retained in error signatures on POSIX (aligns with 'filename preserved, absolute paths generalised' docstring). Signature change may alter recurrence grouping vs old POSIX runs \u2014 note in review/regression.",
+   "regression_requirements": "Existing test passes all 3 OS; add POSIX path (/tmp/a.py), Windows paths (C:\\\\w\\\\a.py, D:\\\\o\\\\a.py), mixed separators, trailing separator; numeric/path/exit-code redaction tests unchanged.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 8,
+   "node": "tests/test_v090_phase1.py::TestMachineProfile::test_wsl_detection_mock",
+   "group": "F. WSL detection and platform normalization",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: 'Ubuntu' not found in []",
+   "first_failing_location": "tests/test_v090_phase1.py:147",
+   "traceback_excerpt": "tests/test_v090_phase1.py:145-147: mocks subprocess.run/shutil.which; calls MachineCapabilityRegistry()._discover_virtualization(); expects wsl_distros names Ubuntu/Debian\n-> machine_capability.py:524-581: WSL probing block is inside `if sys.platform == 'win32':`; mocked subprocess never called on Linux/macOS",
+   "classification": "windows_only_capability_test",
+   "root_cause": "Product detects WSL only on Windows hosts (wsl.exe/WSL are Windows features). Test mocks the probe but assumes Windows host gating; on POSIX the block is skipped by platform guard. Not a native POSIX defect. Observation: inside WSL guest (sys.platform=='linux') WSL host integration not detected \u2014 out of scope.",
+   "minimal_correction": "Gate test_wsl_detection_mock to sys.platform == 'win32'; optionally higher-value: extract pure WSL output parsers (status/list) tested cross-platform with the same mocked strings, leaving _discover_virtualization Windows-gated.",
+   "security_implication": "None (capability detection only).",
+   "regression_requirements": "Windows: mock test unchanged passes. Non-Windows: explicit skip reported (or parser unit tests pass cross-platform); _discover_virtualization on POSIX still returns empty wsl_distros without invoking subprocess.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 9,
+   "node": "tests/test_v090_phase1.py::TestExecutionEnvironments::test_windows_paths_conversion",
+   "group": "F. WSL detection and platform normalization",
+   "linux_native": "FAIL",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "FAIL",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "FAIL",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: 'WINDOWS_NATIVE' not found in {'LINUX_NATIVE': ...} (Linux) / {'DARWIN_NATIVE': ...} (macOS)",
+   "first_failing_location": "tests/test_v090_phase1.py:199",
+   "traceback_excerpt": "tests/test_v090_phase1.py:197-199: mock machine_registry.scan -> reg.discover(machine); assertIn('WINDOWS_NATIVE', envs)\n-> execution_environment.py:251 discover() Windows branch only if sys.platform == 'win32' or machine.os.platform == 'Windows'\n-> fixture MachineCapability() leaves machine.os.platform == ''; POSIX host else-branch builds host-native env only",
+   "classification": "test_fixture_host_dependency",
+   "root_cause": "Test fixture defect: models a WSL2 Windows-host machine but leaves machine.os.platform empty, so discovery follows host OS. Production discover() already supports explicit machine.os.platform == 'Windows' to select the Windows/WSL branch regardless of host; convert_path is pure string logic. Secondary design observation: host sys.platform leaks into supplied-machine discovery when os.platform omitted.",
+   "minimal_correction": "Set fixture machine.os = OSInfo(platform='Windows', architecture='x86_64') (or fields as needed) before discover(machine); run existing assertions (WINDOWS_NATIVE, WSL:Ubuntu, convert_path C:\\\\Users\\\\jpowe\\\\proj <-> /mnt/c/Users/jpowe/proj) on all OS. Verify on Linux/macOS in M1I that Windows branch has no other host dependency for this fixture.",
+   "security_implication": "None (environment descriptor). Do not relax production host/argument semantics without review.",
+   "regression_requirements": "Fixture-corrected test passes unchanged assertions on ubuntu/windows/macos; host-native discovery/convert_path behaviour unchanged.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 10,
+   "node": "tests/test_hardware_profiler.py::HardwareProfilerHonestyTests::test_probes_degrade_instead_of_raising",
+   "group": "D. Hardware profiling and system-information compatibility",
+   "linux_native": "PASS",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "PASS",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "PASS",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: profile_cpu raised AttributeError(\"module 'psutil' has no attribute 'cpu_freq'\") instead of degrading",
+   "first_failing_location": "device/hardware_profiler.py:61 (observed through tests/test_hardware_profiler.py:66)",
+   "traceback_excerpt": "tests/test_hardware_profiler.py:66 catches exception from profile_cpu\n-> device/hardware_profiler.py:53-72: try: import psutil ... freq_info = psutil.cpu_freq() ... except ImportError:\n-> macOS psutil 7.2.2 exposes no cpu_freq (psutil_has_cpu_freq false); AttributeError escapes; frequency_mhz default 0.0",
+   "classification": "product_portability_defect",
+   "root_cause": "Genuine macOS defect: profiler's stated contract (never raise from probes; answer unknown/default) is broken because only ImportError is caught while optional psutil attributes may be absent. Also causes index 11 (same root).",
+   "minimal_correction": "In device/hardware_profiler.py profile_cpu resolve optional psutil attributes defensively (getattr(psutil,'cpu_freq',None)) and wrap each optional probe in try/except (AttributeError, OSError, RuntimeError) so failure yields the existing default (frequency_mhz 0.0) \u2014 never a fabricated value or exception. Keep cores/model behaviour; optionally apply same defensiveness to other profiler probes touching optional psutil attributes.",
+   "security_implication": "None (capability reporting; preserve unknown/default rather than guessing).",
+   "regression_requirements": "macOS: profile_cpu returns CPUInfo without raising, logical/physical cores populated, frequency default; Linux/Windows unchanged; unit test patching psutil without cpu_freq (or real macOS psutil) asserts no raise; existing honesty tests pass 3 OS.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 11,
+   "node": "tests/test_node_routing.py::NodeRegistryLocalNodeTests::test_local_owner_node_from_device_profile",
+   "group": "D. Hardware profiling and system-information compatibility",
+   "linux_native": "PASS",
+   "macos_native": "FAIL",
+   "linux_m1f_baseline": "PASS",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "PASS",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AttributeError: module 'psutil' has no attribute 'cpu_freq'",
+   "first_failing_location": "device/hardware_profiler.py:61 (via device/device_profiler.py:84; test line 248)",
+   "traceback_excerpt": "DeviceProfiler().profile_with_hardware(HardwareProfiler(), True) -> device/device_profiler.py:84 profile.cpu = hardware_profiler.profile_cpu(force_refresh) -> device/hardware_profiler.py:61 psutil.cpu_freq() -> AttributeError",
+   "classification": "product_portability_defect (duplicate root cause of index 10)",
+   "root_cause": "Duplicate of index 10 (no separate defect): device profiler calls HardwareProfiler.profile_cpu which raises on macOS before node_from_device_profile is reached.",
+   "minimal_correction": "No separate change beyond index 10; keep this test unchanged as a macOS regression that device profiling works and node derives from profile.",
+   "security_implication": "None beyond index 10.",
+   "regression_requirements": "After index 10 fix, test passes unchanged on ubuntu/windows/macos (device_class/runtime_role/OWNER_NODE/online/models/camera capability flow).",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 12,
+   "node": "tests/test_node_transport.py::HttpsLoopbackTests::test_tls_version_and_security_mode",
+   "group": "H. macOS TLS certificate validation",
+   "linux_native": "PASS",
+   "macos_native": "FAIL (54.9 s)",
+   "linux_m1f_baseline": "PASS",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "PASS",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: False is not true : {'ok': False, 'error_code': 'NODE_OFFLINE', 'error': '<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Missing Authority Key Identifier (_ssl.c:1032)>'}",
+   "first_failing_location": "tests/test_node_transport.py:495",
+   "traceback_excerpt": "tests/test_node_transport.py:495 health = self.t.health(self.base); assertTrue(health.get('ok'))\n-> setUpClass _make_dev_certs() (tests/test_node_transport.py:73-104): openssl req -x509 basicConstraints/keyUsage CA; leaf x509 -req SAN only; no AKI/SKI\n-> macOS CLI /opt/homebrew/bin/openssl 4.1.1 vs Linux /usr/bin/openssl 3.5.5; macOS Python OpenSSL 3.5.9 enforces Missing Authority Key Identifier; Linux OpenSSL 3.5.5 accepts fixture",
+   "classification": "test_fixture_cert_conformance",
+   "root_cause": "Test certificate fixture depends on host OpenSSL CLI/Python differences: dev CA/leaf omit RFC 5280 AKI/SKI (macOS CLI 4.1.1 emits CA AKI; leaf lacks AKI), and macOS Python OpenSSL 3.5.9 rejects the chain while Linux 3.5.5 accepted it. Product TLS verification is strict and correct. _launch_tls retry loop also burns ~50 s before surfacing the verify error.",
+   "minimal_correction": "In _make_dev_certs add SKI/AKI: CA `-addext subjectKeyIdentifier=hash -addext authorityKeyIdentifier=keyid:always`; leaf ext file add authorityKeyIdentifier=keyid,issuer, subjectKeyIdentifier=hash, basicConstraints=CA:FALSE, keyUsage=digitalSignature,keyEncipherment, extendedKeyUsage=serverAuth. Do NOT disable verification or relax default context. Optionally record last _launch_tls readiness error for faster clearer failure.",
+   "security_implication": "Positive: fixture certs become RFC 5280 conformant; test_unverified_client_rejected must keep proving verification enforced (no cafile -> rejected). No product TLS change, no disabled verify, no trust-store change.",
+   "regression_requirements": "All HttpsLoopbackTests pass Linux/macOS/Windows (TLSv1.2/1.3 + security_mode TLS; full pairing+envelope; unverified client rejected; server does not request client certs by default unchanged).",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 13,
+   "node": "tests/test_node_transport.py::HttpsLoopbackTests::test_https_handshake_pairing_delegation",
+   "group": "H. macOS TLS certificate validation",
+   "linux_native": "PASS",
+   "macos_native": "FAIL (50.0 s)",
+   "linux_m1f_baseline": "PASS",
+   "macos_m1f_baseline": "FAIL",
+   "fast_suite_50587577380": {
+    "ubuntu": "PASS",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: False is not true : {'ok': False, 'error_code': 'NODE_OFFLINE', 'error': '<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Missing Authority Key Identifier (_ssl.c:1032)>'}",
+   "first_failing_location": "tests/test_node_transport.py:501",
+   "traceback_excerpt": "tests/test_node_transport.py:501 hs = self.t.handshake(...); assertTrue(hs.get('ok'))\n-> same class-level _make_dev_certs fixture and macOS OpenSSL 3.5.9 strict chain verification",
+   "classification": "test_fixture_cert_conformance (duplicate root cause of index 12)",
+   "root_cause": "Same as index 12 (same class-level certificate fixture and OpenSSL version mismatch).",
+   "minimal_correction": "No separate change beyond index 12 fixture fix.",
+   "security_implication": "Positive (same as index 12).",
+   "regression_requirements": "After fixture fix, full handshake/pairing/delegation flow passes macOS/Linux/Windows with assertions unchanged.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 14,
+   "node": "tests/test_owner_tools.py::TestNet::test_get_real",
+   "group": "I. Network-dependent tests and missing prerequisites",
+   "linux_native": "PASS (0.77 s triage); FAIL in ubuntu fast-suite run1 (11 failures incl. test_get_real); PASS run2 (10 failures)",
+   "macos_native": "PASS isolated triage (36.1 s); FAIL in full fast-suite run2 (16 failures)",
+   "linux_m1f_baseline": "PASS",
+   "macos_m1f_baseline": "PASS",
+   "fast_suite_50587577380": {
+    "ubuntu": "PASS",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "macOS full suite: AssertionError: 0.0 not greater than 0 (tests/test_owner_tools.py:78 assertGreater(r['duration_s'], 0))",
+   "first_failing_location": "tests/test_owner_tools.py:78 (production: net.py:73 and net.py:63)",
+   "traceback_excerpt": "tests/test_owner_tools.py:78 assertGreater(r['duration_s'], 0) on net.http_get(self.http.base + '/') against local in-process fixture server\n-> net.py:73 duration_s = round(time.monotonic() - t0, 3) (line 63 for HTTPError)\n-> fast loopback request < 0.5 ms rounds to 0.0; slower runs round >= 0.001 and pass",
+   "classification": "product_portability_defect (timing-dependent; same rounding class as M1F realtime)",
+   "root_cause": "net.http_get (and HTTPError branch) rounds duration_s to 3 decimal seconds (ms); a positive sub-0.5 ms loopback duration becomes 0.0 -> assertion fails. Test itself is a local fixture (not external network), deterministic target but timing-dependent outcome; flaked on ubuntu run1 and macOS run2, passed elsewhere.",
+   "minimal_correction": "Preserve measured precision in net.http_get duration_s (raw float seconds or round(...,6) \u00b5s resolution), keeping assertGreater(duration_s, 0) unchanged. Consumers: resultkit prints duration_s (display only); tools/router has its own timing rounding (separate, not this test).",
+   "security_implication": "None (measurement precision only; no network policy/auth change).",
+   "regression_requirements": "Fast loopback http_get repeated N times always duration_s > 0; boundary unit test (tiny mocked delta not rounded to 0.0); 404 duration_s honest; existing net tests (non-routable timeout NetError, secret-header refusal, bad-scheme refusal, safe_filename) unchanged.",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  },
+  {
+   "index": 15,
+   "node": "tests/test_supervised_workers.py::TestSupervisedLifecycle::test_killed_worker_is_detected_reconciled_and_retried_to_verified",
+   "group": "E. Process spawning, lifecycle, supervised worker timing",
+   "linux_native": "PASS",
+   "macos_native": "FAIL (0.64 s)",
+   "linux_m1f_baseline": "PASS",
+   "macos_m1f_baseline": "PASS (1.07 s; flaked pass, same code)",
+   "fast_suite_50587577380": {
+    "ubuntu": "PASS",
+    "macos": "FAIL"
+   },
+   "platform_versions": {
+    "linux": "Python 3.13.18 / Ubuntu 26.04.1",
+    "macos": "Python 3.13.17 / macOS 26.7.3 arm64"
+   },
+   "error_message": "AssertionError: 'DONE' != 'STALLED'",
+   "first_failing_location": "tests/test_supervised_workers.py:83",
+   "traceback_excerpt": "tests/test_supervised_workers.py:82-83 terminate(); assertEqual(task.check_health(), 'STALLED')\n-> worker_runtime.py check_health(): checks result.json first -> ok True => 'DONE'; only then alive()/STALLED\n-> worker_main.py writes heartbeat 0, transforms 300k lines, final heartbeat + result.json; on fast macOS host worker completed and wrote result.json before/at terminate() (terminate kills only if proc.poll() is None)",
+   "classification": "test_timing_race",
+   "root_cause": "Test timing race (not product defect): premise 'kill provably lands mid-run' not guaranteed with 300k lines on a fast host. Completed verified result legitimately reports DONE (documented check_health ordering). Same code passed baseline triage (non-deterministic).",
+   "minimal_correction": "Test-only hardening: widen mid-run window substantially (e.g. make_input(2_000_000+) or workload that cannot finish in the poll window) and explicitly assert precondition before terminate() (task.alive() and result.json absent); if worker completed before kill, fail fast with diagnostic instead of asserting STALLED. Avoid changing product check_health ordering to satisfy a race.",
+   "security_implication": "None (test-only; worker has no authority beyond assigned task dir; kill remains a real process kill).",
+   "regression_requirements": "Test still performs a real process kill (not simulated), passes reliably on ubuntu/windows/macos, asserts DONE only after verified retry; other supervised-worker lifecycle/lease/timeout/verification tests unchanged (passed 3 OS in M1G).",
+   "introduced_by_m1g": false,
+   "inherited_at_m1f_baseline": true
+  }
+ ],
+ "preserved_m1c_m1g_guarantees": {
+  "ide_integration": "48/48 Linux, Windows, macOS (M1C/M1D; preserved, not rerun in M1H \u2014 harness/IDE code untouched)",
+  "approved_grant_mutations": "8/8 (M1E; preserved, harness untouched)",
+  "intake_mutations": "23/23 on M1F base (M1F) and on corrected M1G candidate (run 50587577380 job 156094145089)",
+  "security_baseline_65": "success on ubuntu/windows/macos in M1G run 50587577380",
+  "intake_baseline_108": "108/108 on ubuntu/windows/macos in M1G run 50587577380",
+  "realtime_precision_and_recovery": "M1G run 50587577380: realtime x10 and recovery x5 clean on all 3 OS; docs/m1g/REPORT.md",
+  "historical_failures_preserved": [
+   "50585437418",
+   "50585437294",
+   "50587577380 (2 non-Windows fast-suite jobs)",
+   "50594685286"
+  ]
+ },
+ "limitations": [
+  "M1H is investigation only: no production code, test assertion or existing workflow was modified",
+  "baseline comparison is M1F (cb478569) vs M1H-branch tree (= M1G + harness); does not bisect earlier than M1F",
+  "full/slow release proof NOT RUN; MAT checkout and real Ollama inventory still absent",
+  "artifacts retained 21 days (~2027-01-10); compact results/tracebacks preserved here and in job logs",
+  "OpenSSL CLI versions differ across runners (Linux 3.5.5, macOS 4.1.1); fixture-dependent behaviour is itself a finding",
+  "indices 14 and 15 are timing-sensitive and may flip between runs on either tree"
+ ],
+ "source_hashes": {
+  "ci/m1h_triage.py": {
+   "sha256": "6976cf3255798459fd4e36b6a07e30effa1bbd004a4a0d480375138ef273b5cf",
+   "bytes": 10612
+  },
+  ".github/workflows/m1h-triage.yml": {
+   "sha256": "61c753352defa60a08c9f7847744d9de22a1072ddfeab8decc081ffb1c05a4bc",
+   "bytes": 2541
+  }
+ }
+}
