@@ -137,6 +137,25 @@ class TestCommunicationRegistry(unittest.TestCase):
             self.assertEqual(e["implementation_status"], "registered")
             self.assertEqual(e["integration_status"], "not_integrated")
 
+    def test_verified_primary_specifications_recorded(self):
+        r = default_registry()
+        expect = {
+            "ai.gibberlink": "PennyroyalTea/gibberlink",
+            "ai.ggwave": "ggerganov/ggwave",
+            "ai.rial": "1605.06676",
+            "ai.dial": "1605.06676",
+            "ai.commnet": "1605.07736",
+            "ai.tarmac": "1810.11187",
+            "ai.dgn": "1810.09202",
+            "ai.ic3net": "1812.09755",
+            "proto.a2a": "a2a-protocol.org/latest/specification",
+            "proto.mcp": "modelcontextprotocol.io/specification/latest",
+        }
+        for cid, needle in expect.items():
+            e = r.get(cid)
+            self.assertIn(needle, e["specification"], cid)
+        self.assertIn("not FTO advice", r.get("ai.gibberlink")["security_considerations"])
+
     def test_sets_contain_every_entry_values(self):
         r = default_registry()
         for e in r.export()["entries"]:
