@@ -121,7 +121,7 @@ _REDACT_GH_RE = re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b")
 _REDACT_BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}")
 _REDACT_KV_RE = re.compile(
     r"(?i)\b(api[_-]?key|token|secret|password|authorization)"
-    r"(\s*[:=]\s*)((?:Bearer\s+)?[^\s,;]+)")
+    r"(\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|(?:Bearer\s+)?[^\s,;\"\'\}\)\]]+)")
 
 
 def redact(text: str) -> str:
@@ -138,6 +138,61 @@ def redact(text: str) -> str:
     out = _REDACT_KV_RE.sub(lambda m: m.group(1) + m.group(2) + "***", out)
     out = _REDACT_BEARER_RE.sub("Bearer ***", out)
     return out
+
+
+REDACTED = "***REDACTED***"
+_SENSITIVE_KEY_RE = re.compile(
+    r"(^|[_-])(api[_-]?key|token|secret|password|authorization|credential|credentials|private[_-]?key)$",
+    re.IGNORECASE)
+_SENSITIVE_KEYS_EXACT = frozenset({
+    "api_key", "apikey", "api-key", "token", "secret", "password",
+    "authorization", "credential", "credentials", "private_key"})
+
+
+def _is_sensitive_key(key: Any) -> bool:
+    if not isinstance(key, str):
+        return False
+    k = key.strip().lower()
+    return k in _SENSITIVE_KEYS_EXACT or bool(_SENSITIVE_KEY_RE.search(k))
+
+
+def redact_mapping(obj: Any) -> Any:
+    """Recursively redact sensitive values in dicts/lists.
+
+    * keys matching sensitive patterns (token, secret, password, api_key,
+      authorization, credential, private_key; exact or as a _/- suffix) get
+      the fixed mask '***REDACTED***' — structure is preserved;
+    * non-sensitive keys and scalar values are returned unchanged;
+    * the input object is never mutated (new containers are returned);
+    * cycles are handled safely: previously seen containers are referenced
+      through the copy memo, so no RecursionError occurs.
+    """
+    memo: dict[int, Any] = {}
+    return _walk_mapping(obj, memo)
+
+
+def _walk_mapping(obj: Any, memo: dict[int, Any]) -> Any:
+    if isinstance(obj, dict):
+        oid = id(obj)
+        if oid in memo:
+            return memo[oid]
+        out: dict[Any, Any] = {}
+        memo[oid] = out
+        for k, v in obj.items():
+            out[k] = REDACTED if _is_sensitive_key(k) else _walk_mapping(v, memo)
+        return out
+    if isinstance(obj, list):
+        oid = id(obj)
+        if oid in memo:
+            return memo[oid]
+        out_list: list[Any] = []
+        memo[oid] = out_list
+        for v in obj:
+            out_list.append(_walk_mapping(v, memo))
+        return out_list
+    if isinstance(obj, tuple):
+        return tuple(_walk_mapping(v, memo) for v in obj)
+    return obj
 
 
 def scan_untrusted(text: Any, *, source: str = "unknown") -> dict[str, Any]:

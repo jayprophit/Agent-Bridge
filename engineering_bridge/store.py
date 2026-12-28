@@ -220,12 +220,14 @@ class BridgeStore:
     # --- events -------------------------------------------------------------
     def event(self, kind: str, detail: dict[str, Any] | None = None,
               programme_id: str | None = None, cycle_id: str | None = None) -> None:
+        # secrets are redacted at the persistence sink, not only by callers
+        from .security import redact
+        payload = redact(canonical_json(detail or {}))
         with self.tx() as c:
             c.execute(
                 "INSERT INTO events(ts, programme_id, cycle_id, kind, detail_json) "
                 "VALUES(?,?,?,?,?)",
-                (self.now(), programme_id, cycle_id, kind,
-                 canonical_json(detail or {})))
+                (self.now(), programme_id, cycle_id, kind, payload))
 
     def recent_events(self, programme_id: str | None = None,
                       limit: int = 100) -> list[dict[str, Any]]:

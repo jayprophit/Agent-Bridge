@@ -1266,7 +1266,7 @@ def _bounded(outcome: Any, limit: int = 2000) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in outcome.items():
         if isinstance(v, str):
-            out[k] = security.redact_secrets(v[:limit])[0]
+            out[k] = security.redact(security.redact_secrets(v[:limit])[0])
         elif isinstance(v, (int, float, bool)) or v is None:
             out[k] = v
         elif isinstance(v, (list, tuple)):
