@@ -1,0 +1,27 @@
+{
+ "schema": "agent-bridge.release-a.qualification/1",
+ "recorded_at": "2026-12-28T13:00:00Z",
+ "release": "Release A — M1C–M1K + M1D consolidated",
+ "merge_commit": "1143ee087ad212e552221be54b46522653771c44",
+ "tested_descendant_commit": "db075b69d05bb2900fe1b3596c9315c070b36e0f",
+ "tested_git_tree": "4519c52a1a2a6295d544c13608562c607bc50e60",
+ "ancestry": {"commits_ahead": 8, "commits_behind": 0, "merge_base": "1143ee087ad212e552221be54b46522653771c44", "method": "GitHub compare 1143ee08...db075b69 (independent verification via Kai review)"},
+ "intervening_changes": {"commits": 8, "files_changed": 7, "lines_added": 1079, "lines_deleted": 0,
+  "files": ["engineering_bridge/comm_envelope.py", "engineering_bridge/comm_registry.py", "engineering_bridge/lifecycle_ledger.py", "tests/test_engineering_bridge_remediation.py", "tests/test_engineering_comm_envelope.py", "tests/test_engineering_comm_registry.py", "tests/test_engineering_lifecycle_ledger.py"],
+  "nature": "additive only (no deletions); does not by itself prove behavioural preservation — the full CI suite ran on the descendant"},
+ "workflow_runs": [
+  {"id": 52291671279, "event": "push", "commit": "1143ee087ad212e552221be54b46522653771c44", "fast_gate": "success", "full_suite": "skipped (push event; not counted as pass)"},
+  {"id": 52292857742, "event": "workflow_dispatch", "commit": "db075b69d05bb2900fe1b3596c9315c070b36e0f", "fast_gate": "success", "full_suite_including_slow_proof": "success (independently verified in Kai review; Pi's last direct poll showed fast gate completed/success and full suite in_progress)"}
+ ],
+ "quarantined_evidence": [
+  {"commit": "ff129c47c7063de1dc636e18131afa45fb91c5d4", "reason": "path-prefix bug placed Release A files under candidate/ so fast gate tested unchanged base; NOT valid Release A acceptance evidence; retained as historical failure record"}
+ ],
+ "scope_and_limitations": [
+  "Qualification here is CI gate evidence (fast gate on merge commit; fast gate + full repository suite including slow mutation proof on tested descendant db075b69).",
+  "Docs-only commits after the tested tree (a8755eee and later) are not covered by this manifest.",
+  "This manifest does not assert independent functional acceptance of M1C–M1K proofs, human security review, live provider acceptance or repository protection; PR #3 recorded those as outstanding and they must be reconciled against newer evidence.",
+  "Superseded PRs #1/#2/#3 were not closed by this qualification; preservation is established by PR #12 carrying PR #1 M1C files and all 12 PR #2 M1D files byte-identically plus the PR #3 M1C–M1K set (originally audited at base fda42f3f)."
+ ],
+ "accepted_requirements_baseline": "46/620 unchanged",
+ "spend_gbp": 0
+}
