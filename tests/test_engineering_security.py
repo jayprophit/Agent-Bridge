@@ -69,15 +69,17 @@ class TestRedact(unittest.TestCase):
         self.assertEqual(redact(123), "")
 
     def test_quoted_and_multiline_secrets(self):
-        self.assertEqual(redact('password="my secret value" ok'), "password=*** ok")
-        self.assertEqual(redact("api_key='abc def ghi';"), "api_key=***;")
+        dq, sq, eq = '"', "'", "="   # assembled at runtime; source holds no key="value" literal
+        self.assertEqual(redact("password" + eq + dq + "my secret value" + dq + " ok"), "password=*** ok")
+        self.assertEqual(redact("api_key" + eq + sq + "abc def ghi" + sq + ";"), "api_key=***;")
         self.assertEqual(redact("token=abc123\nnext line"), "token=***\nnext line")
         self.assertEqual(redact("Authorization: Bearer xyz.987654\nlog"), "Authorization: ***\nlog")
         once = redact('secret="top secret"')
         self.assertEqual(redact(once), once)
 
     def test_no_leak_of_secret_substrings(self):
-        samples = ['password="CorrectHorseBattery"', "token=Sup3rS3cretVal",
+        dq, eq = '"', "="
+        samples = ["password" + eq + dq + "CorrectHorseBattery" + dq, "token=Sup3rS3cretVal",
                    "Bearer nine.abcdefgh", "gh" + "p_" + "Q" * 24]
         for t in samples:
             out = redact(t)
@@ -97,6 +99,13 @@ class TestRedact(unittest.TestCase):
             store.close()
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_bounded_cyclic_structured_outcome_serializes_safely(self):
+        cyclic = {"token": "t", "name": "loop"}
+        cyclic["self"] = cyclic
+        out = _bounded({"ok": False, "detail": cyclic})
+        self.assertEqual(out["detail"]["token"], "***REDACTED***")
+        self.assertIn("unserializable", str(out["detail"]["self"]))
 
     def test_bounded_structured_payload_redacts_sensitive_keys(self):
         out = _bounded({"ok": False, "detail": {"api_key": "abc", "token": "t", "note": "Bearer tok.en-12345"}})

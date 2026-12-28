@@ -1259,6 +1259,14 @@ def _loads(text: Any, default: Any) -> Any:
         return default
 
 
+def _safe_dump(value: Any, limit: int = 300) -> str:
+    """JSON-serialize safely: cyclic or exotic structures become a marker."""
+    try:
+        return json.dumps(value, default=str, sort_keys=True)[:limit]
+    except (ValueError, RecursionError, TypeError):
+        return "<unserializable: cyclic or recursive structure>"
+
+
 def _bounded(outcome: Any, limit: int = 2000) -> dict[str, Any]:
     """Keep a JSON-safe, size-bounded copy of a hook outcome."""
     if not isinstance(outcome, dict):
@@ -1278,7 +1286,7 @@ def _bounded(outcome: Any, limit: int = 2000) -> dict[str, Any]:
             mapped = security.redact_mapping(dict(list(v.items())[:50]))
             out[k] = {str(kk)[:60]: (security.redact(security.redact_secrets(vv[:300])[0])
                                      if isinstance(vv, str) else
-                                     security.redact(json.dumps(vv, default=str)[:300]))
+                                     security.redact(_safe_dump(vv)))
                       for kk, vv in mapped.items()}
         else:
             out[k] = security.redact_secrets(str(v)[:limit])[0]
