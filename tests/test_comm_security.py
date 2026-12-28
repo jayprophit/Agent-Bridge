@@ -201,6 +201,40 @@ class DurableStoreTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.store.status("m-1")["status"], "rejected")
 
+    def test_forged_message_with_legitimate_id_cannot_reject_or_overwrite(self):
+        legit = self.signed()
+        self.store.accept(legit, now=NOW)
+        forged = dict(legit, payload={"evil": True})  # same message_id, broken signature
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(forged, self.verify, self.handler, now=NOW)
+        # legitimate pending message is untouched and still executable
+        self.assertEqual(self.store.status("m-1")["status"], "pending")
+        self.assertEqual(self.store.process(legit, self.verify, self.handler, now=NOW + 1), "processed:acked")
+        self.assertEqual(self.calls, ["m-1"])
+        # a forged message reusing an acked id cannot overwrite its state
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(dict(legit, payload={"evil": 2}), self.verify, self.handler, now=NOW + 2)
+        self.assertEqual(self.store.status("m-1")["status"], "acked")
+        self.assertEqual(self.calls, ["m-1"])
+
+    def test_forged_envelope_cannot_reserve_new_message_identity(self):
+        forged = dict(self.signed(message_id="m-new"), sender="kai")
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(forged, self.verify, self.handler, now=NOW)
+        self.assertIsNone(self.store.status("m-new"))
+
+    def test_revalidation_rejection_binds_to_claimed_digest_only(self):
+        legit = self.signed()
+        self.store.accept(legit, now=NOW)
+        # a different pending message is not affected when another is rejected
+        other = self.signed(message_id="m-2")
+        self.store.accept(other, now=NOW)
+        self.reg.revoke("pi-1")
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(legit, self.verify, self.handler, now=NOW + 1)
+        self.assertEqual(self.store.status("m-2")["status"], "pending")
+        self.assertEqual(self.calls, [])
+
     def test_acknowledgement_requires_claimed_state_and_restart_persistence(self):
         self.assertEqual(self.store.acknowledge("m-1", now=NOW, result="x"), "conflict")
         e = self.signed()

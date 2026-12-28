@@ -235,13 +235,22 @@ class DurableMessageStore:
         """verify(envelope) -> authenticated sender (raises on failure);
         handler(envelope) runs only after a durable claim and its outcome is
         recorded atomically with the acknowledgement."""
+        # An unauthenticated envelope must never mutate stored state: a forged
+        # message reusing a legitimate message_id cannot reject, overwrite or
+        # reserve that identity.  A stored message whose own exact bytes now
+        # fail verification (e.g. its key was revoked or it expired) is durably
+        # rejected; the guard is the stored digest of the exact envelope.
         try:
             verify(envelope)
         except SecurityError as exc:
-            mid = envelope.get("message_id") if isinstance(envelope, dict) else None
-            if isinstance(mid, str) and mid:
-                self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND status IN ('pending','processing')",
-                                 ("verification_failed:" + str(exc)[:160], now, mid))
+            if isinstance(envelope, dict) and isinstance(envelope.get("message_id"), str):
+                try:
+                    digest = self._digest(envelope)
+                except Exception:
+                    digest = ""
+                if digest:
+                    self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND digest=? AND status IN ('pending','processing')",
+                                     ("verification_failed:" + str(exc)[:160], now, envelope["message_id"], digest))
             raise
         state = self.accept(envelope, now=now)
         if state == "duplicate":
@@ -259,8 +268,11 @@ class DurableMessageStore:
         try:
             verify(claimed, now=now)
         except SecurityError as exc:
-            self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND status='processing'",
-                             ("revalidation_failed:" + str(exc)[:160], now, envelope["message_id"]))
+            # Lifecycle mutation is bound to the exact stored digest and to the
+            # processing state only: a rejection can never overwrite an acked
+            # or dead message, nor a row with different content.
+            self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND status='processing' AND digest=?",
+                             ("revalidation_failed:" + str(exc)[:160], now, envelope["message_id"], self._digest(claimed)))
             raise
         try:
             outcome = handler(claimed)
