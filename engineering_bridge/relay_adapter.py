@@ -28,8 +28,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
+import urllib.parse
 from typing import Any, Callable
 
 from .adapters import (Adapter, AdapterReceipt, InboundMessage,
@@ -39,16 +41,34 @@ from .security import redact_secrets
 from .store import sha256_hex
 
 MAX_PAYLOAD_CHARS = 400_000
+MAX_RESPONSE_BYTES = 500_000
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _read_bounded(response):
+    data = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(data) > MAX_RESPONSE_BYTES:
+        raise OSError("response too large")
+    return data.decode("utf-8", "strict")
+
+
+def _open(req, timeout):
+    # Never forward an authenticated request to a redirect target.
+    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
 
 
 def _default_get(url: str, headers: dict[str, str], timeout: float = 30.0):
     req = urllib.request.Request(url, method="GET", headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
+        with _open(req, timeout) as r:
+            return r.status, dict(r.headers), _read_bounded(r)
     except urllib.error.HTTPError as e:
         try:
-            body = e.read().decode("utf-8", "replace")
+            body = _read_bounded(e)
         except Exception:
             body = ""
         return e.code, dict(e.headers or {}), body
@@ -61,11 +81,11 @@ def _default_post(url: str, headers: dict[str, str], payload: dict[str, Any], ti
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"Content-Type": "application/json", **headers})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, dict(r.headers), r.read().decode("utf-8", "replace")
+        with _open(req, timeout) as r:
+            return r.status, dict(r.headers), _read_bounded(r)
     except urllib.error.HTTPError as e:
         try:
-            body = e.read().decode("utf-8", "replace")
+            body = _read_bounded(e)
         except Exception:
             body = ""
         return e.code, dict(e.headers or {}), body
@@ -79,8 +99,14 @@ class RelayClient:
     def __init__(self, base_url: str, programme_id: str, *, token_env: str = "ENGINEERING_RELAY_TOKEN",
                  timeout_s: float = 30.0, env: dict[str, str] | None = None,
                  http_get: Callable = _default_get, http_post: Callable = _default_post):
-        if not isinstance(base_url, str) or not base_url.startswith("https://"):
+        if not isinstance(base_url, str):
             raise ValueError("relay base_url must be https://")
+        parsed = urllib.parse.urlsplit(base_url)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+                or parsed.password or parsed.query or parsed.fragment):
+            raise ValueError("relay base_url must be HTTPS without userinfo/query/fragment")
+        if not isinstance(programme_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", programme_id):
+            raise ValueError("invalid relay programme ID")
         self.base_url = base_url.rstrip("/")
         self.programme_id = programme_id
         self.token_env = token_env
@@ -104,6 +130,8 @@ class RelayClient:
         return h
 
     def _result(self, status: int, body: str) -> tuple[bool, int, Any]:
+        if 300 <= status < 400:
+            return False, status, {"error": "REDIRECT_REFUSED"}
         if status in (401, 403):
             return False, status, {"error": "AUTH_REQUIRED"}
         if status == 404:
@@ -121,7 +149,7 @@ class RelayClient:
 
     # -- contract methods ----------------------------------------------------
     def submit_report(self, envelope: dict[str, Any]) -> dict[str, Any]:
-        if len(json.dumps(envelope, default=str)) > MAX_PAYLOAD_CHARS:
+        if len(json.dumps(envelope, default=str).encode("utf-8")) > MAX_PAYLOAD_CHARS:
             return {"ok": False, "error": "PAYLOAD_TOO_LARGE"}
         try:
             status, _h, body = self._post(self._url("reports"), self._headers(), envelope, self.timeout_s)
@@ -139,6 +167,8 @@ class RelayClient:
         return {"ok": ok, "status": status, "data": data}
 
     def submit_review(self, envelope: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(envelope, default=str).encode("utf-8")) > MAX_PAYLOAD_CHARS:
+            return {"ok": False, "error": "PAYLOAD_TOO_LARGE"}
         try:
             status, _h, body = self._post(self._url("reviews"), self._headers(), envelope, self.timeout_s)
         except OSError as e:
@@ -243,7 +273,8 @@ class RelayAdapter(Adapter):
                 transport=self.name, sender=str(item.get("sender") or "relay-reviewer"),
                 body=text, received_at=float(item.get("submitted_at") or 0.0),
                 reply_to=str(item.get("reply_to") or ""), raw_sha256=sha256_hex(text),
-                meta={"relay_message_id": item.get("message_id")}))
+                meta={"relay_message_id": item.get("message_id"),
+                      "programme_id": item.get("programme_id"), "cycle_id": item.get("cycle_id")}))
             self._pending_ack.append(str(item.get("message_id") or ""))
         return out
 
