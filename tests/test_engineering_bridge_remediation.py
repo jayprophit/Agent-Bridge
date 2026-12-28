@@ -100,6 +100,15 @@ class TestAckIdentity(unittest.TestCase):
         self.assertTrue(second["ok"])
         self.assertEqual(self.fake.issues[1]["state"], "closed")
 
+    def test_unrelated_open_messages_do_not_block_ack(self):
+        # Kai: verification checks the exact acknowledged message, not queue emptiness
+        self.c.submit_report({"message_id": "gh-report-OTHER", "body": "other worker"})  # unrelated open item
+        res = self.c.acknowledge_message("KAI-COMM-REVIEW-006")
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["data"]["issue"], 2)
+        # the unrelated open message is untouched
+        self.assertEqual(self.fake.issues[1]["state"], "open")
+
     def test_concurrent_ack_claim_single_effect(self):
         # two acknowledgement calls racing: exactly one closes, other no-ops
         a = self.c.acknowledge_message("KAI-COMM-REVIEW-006")
