@@ -1,0 +1,54 @@
+name: engineering-bridge-qualify
+
+# BRIDGE-015: bounded, non-deploying full-suite qualification on the candidate branch.
+# - triggers on push to the candidate branch and on pull_request touching bridge files
+# - reads code only (contents: read); no tags, releases, merges, deploys or publishing
+# - runs on GitHub-hosted standard runners (free for public repositories)
+# - preserves the existing fast gate (ci.yml) and the security/secret-hygiene tests
+
+on:
+  push:
+    branches:
+      - feature/engineering-bridge-v1
+  pull_request:
+    paths:
+      - "engineering_bridge/**"
+      - "tests/test_engineering_*.py"
+      - ".github/workflows/engineering-bridge-qualify.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eb-qualify-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  bridge-suite:
+    name: engineering_bridge suite (no external deps)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run engineering_bridge tests
+        run: python -m unittest discover -s tests -p "test_engineering*.py" -v
+
+  full-suite:
+    name: full repository suite (including slow proof)
+    # the repository's own full job targets windows-latest; the suite contains
+    # Windows-specific path expectations (%LOCALAPPDATA%) and Chrome/Edge CDP
+    # browser tests that fail on ubuntu runners. Run where the product targets.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install lockfile dependencies
+        run: pip install -r requirements-lock.txt
+      - name: Run full suite (no marker filter)
+        run: python -m pytest tests -q --no-header -p no:cacheprovider

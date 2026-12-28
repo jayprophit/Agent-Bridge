@@ -1,0 +1,1293 @@
+"""EngineeringBridge — closed-loop, persisted engineering orchestration.
+
+The bridge owns coordination only:
+  * reviewer selection + routed delivery of engineering reports (adapter chain);
+  * strict validation of reviewer replies (security.validate_review);
+  * conversion of validated instructions into bounded, registered tasks;
+  * delegate execution to injected hooks (Pi's build/test/publish capabilities);
+  * evidence hashing, checkpoints, recovery, budget enforcement, audit events.
+
+It never executes shell commands, never calls a paid provider at a zero budget,
+never silently substitutes an independent reviewer, and never represents a
+task as verified when a required hook was absent.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import uuid
+from typing import Any, Callable, Iterator
+
+from . import security
+from .adapters import (Adapter, AdapterReceipt, AdapterRegistry, InboundMessage,
+                       STATUS_BAD_REQUEST, STATUS_NOT_PERMITTED_BY_POLICY,
+                       STATUS_NO_CREDENTIAL_REF, STATUS_QUEUED, COST_FREE,
+                       COST_PAID, ManualQueueAdapter)
+from .protocol import (EVIDENCE_GATES, PROTOCOL_ID, STAGES, ProtocolRegistry,
+                       ProtocolError, next_stage, stage_index)
+from .store import (BridgeStore, LockHeld, StoreError, canonical_json,
+                    sha256_hex)
+
+FEATURE_LEVEL = "implemented+tested(simulated reviewer)"
+
+CYCLE_ACTIVE = "active"
+CYCLE_AWAITING_REVIEW = "awaiting_review"
+CYCLE_AWAITING_OWNER = "awaiting_owner"
+CYCLE_COMPLETE = "complete"
+CYCLE_STOPPED = "stopped"
+
+TASK_PLANNED = "planned"
+TASK_RUNNING = "running"
+TASK_RETRY = "retry"
+TASK_VERIFIED = "verified"           # verified, not yet published
+TASK_DONE = "done"                   # verified + published/verified CI
+TASK_BLOCKED = "blocked"
+TASK_AWAITING_OWNER = "awaiting_owner_gate"
+
+MAX_REVIEW_ATTEMPTS = 3
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "designated_reviewer": "manual",
+    "reviewer_chain": ["manual"],
+    "independence_required": True,
+    "executor": "pi",
+    "execution_mode": "continuous",     # continuous | pause_stage | manual_approval
+    "additional_expenditure_limit_gbp": 0.0,
+    "controls": {
+        "auto_test": True,
+        "independent_review": True,
+        "security_scan": True,
+        "auto_publish": False,          # owner gate: pushing/merging stays opt-in
+        "post_merge_ci": True,
+        "checkpoint": True,
+        "browser_takeover": True,
+        "provider_limit_recovery": True,
+    },
+    "max_cycles": 0,                    # 0 = unbounded (still bounded per call)
+    "max_attempts_per_task": 3,
+    "protocol_id": PROTOCOL_ID,
+    "protocol_version": "1.0.0",
+}
+
+
+class BridgeError(Exception):
+    pass
+
+
+class StopRequested(Exception):
+    """Raised internally when emergency stop / pause halts the loop."""
+
+
+def _uid(prefix: str, *parts: Any, n: int = 20) -> str:
+    return prefix + sha256_hex("|".join(str(p) for p in parts))[:n]
+
+
+class EngineeringBridge:
+    def __init__(self, store: BridgeStore, *, adapters: AdapterRegistry | None = None,
+                 clock: Callable[[], float] | None = None):
+        self.store = store
+        self.protocols = ProtocolRegistry(store)
+        self.adapters = adapters or AdapterRegistry()
+        self._instance = f"{uuid.uuid4().hex[:12]}"
+        self.store.event("bridge.instance", {"instance": self._instance})
+
+    # ------------------------------------------------------------------ setup
+    def create_programme(self, name: str, *, repo_id: str = "", project_id: str = "",
+                         config: dict[str, Any] | None = None) -> dict[str, Any]:
+        if not isinstance(name, str) or not name.strip():
+            raise BridgeError("programme name required")
+        pid = _uid("prg-", name.strip(), self.store.now(), n=12)
+        # ensure the protocol is registered and verified
+        try:
+            proto = self.protocols.latest()
+            if not self.protocols.verify(proto):
+                raise BridgeError("registered protocol failed integrity verification")
+        except ProtocolError:
+            proto = self.protocols.register_builtin()
+        now = self.store.now()
+        self.store.insert("programmes", {
+            "programme_id": pid, "name": name.strip(),
+            "project_id": project_id or _uid("prj-", pid, n=8),
+            "repo_id": repo_id or "",
+            "created_at": now, "protocol_id": proto["protocol_id"],
+            "protocol_version": proto["version"],
+        })
+        self.configure(pid, **(config or {}))
+        self.store.set_setting(pid, "cycle_seq", 0)
+        self.store.event("programme.created", {"name": name, "repo_id": repo_id},
+                         programme_id=pid)
+        return self.get_programme(pid)
+
+    def get_programme(self, programme_id: str) -> dict[str, Any]:
+        row = self.store.row("programmes", "programme_id", programme_id)
+        if not row:
+            raise BridgeError(f"unknown programme: {programme_id}")
+        row["config"] = self.get_config(programme_id)
+        return row
+
+    def configure(self, programme_id: str, **overrides: Any) -> dict[str, Any]:
+        cfg = self.get_config(programme_id)
+        controls = dict(cfg.get("controls", {}))
+        if "controls" in overrides:
+            newc = overrides.pop("controls")
+            if not isinstance(newc, dict):
+                raise BridgeError("controls must be an object")
+            for k, v in newc.items():
+                if k not in DEFAULT_CONFIG["controls"]:
+                    raise BridgeError(f"unknown control: {k}")
+                if not isinstance(v, bool):
+                    raise BridgeError(f"control {k} must be boolean")
+            controls.update(newc)
+        control_keys = set(DEFAULT_CONFIG["controls"])
+        for k, v in list(overrides.items()):
+            if k in control_keys and k != "controls":
+                if not isinstance(v, bool):
+                    raise BridgeError(f"control {k} must be boolean")
+                controls[k] = v
+                overrides.pop(k)
+        for k, v in overrides.items():
+            if k not in DEFAULT_CONFIG:
+                raise BridgeError(f"unknown config key: {k}")
+            if k == "additional_expenditure_limit_gbp":
+                try:
+                    v = float(v)
+                except (TypeError, ValueError) as e:
+                    raise BridgeError("budget must be a number") from e
+                if v < 0:
+                    raise BridgeError("budget cannot be negative")
+            if k in ("independence_required",):
+                v = bool(v)
+            if k == "reviewer_chain":
+                if not isinstance(v, list) or not v or not all(isinstance(x, str) for x in v):
+                    raise BridgeError("reviewer_chain must be a non-empty list of adapter names")
+            if k == "execution_mode" and v not in ("continuous", "pause_stage", "manual_approval"):
+                raise BridgeError("bad execution_mode")
+            cfg[k] = v
+        cfg["controls"] = {**DEFAULT_CONFIG["controls"], **controls}
+        self.store.set_setting(programme_id, "config", cfg)
+        self.store.event("config.updated", {"config": cfg}, programme_id=programme_id)
+        return cfg
+
+    def get_config(self, programme_id: str) -> dict[str, Any]:
+        cfg = self.store.get_setting(programme_id, "config")
+        base = json.loads(json.dumps(DEFAULT_CONFIG))
+        if isinstance(cfg, dict):
+            base.update({k: v for k, v in cfg.items() if k != "controls"})
+            base["controls"] = {**DEFAULT_CONFIG["controls"], **cfg.get("controls", {})}
+        return base
+
+    # ------------------------------------------------------- runtime controls
+    def emergency_stop(self, programme_id: str, reason: str) -> None:
+        self.store.set_setting(programme_id, "emergency_stop", {"reason": reason,
+                                                                 "ts": self.store.now()})
+        self.store.event("control.emergency_stop", {"reason": reason},
+                         programme_id=programme_id)
+
+    def clear_emergency_stop(self, programme_id: str, owner: str) -> None:
+        self.store.set_setting(programme_id, "emergency_stop", None)
+        self.store.event("control.emergency_stop_cleared", {"owner": owner},
+                         programme_id=programme_id)
+
+    def pause(self, programme_id: str, reason: str = "") -> None:
+        self.store.set_setting(programme_id, "paused", {"reason": reason,
+                                                         "ts": self.store.now()})
+        self.store.event("control.paused", {"reason": reason}, programme_id=programme_id)
+
+    def resume(self, programme_id: str) -> None:
+        self.store.set_setting(programme_id, "paused", None)
+        self.store.event("control.resumed", {}, programme_id=programme_id)
+
+    def _stop_reason(self, programme_id: str) -> str:
+        es = self.store.get_setting(programme_id, "emergency_stop")
+        if es:
+            return "EMERGENCY_STOP"
+        if self.store.get_setting(programme_id, "paused"):
+            return "PAUSED"
+        if self.store.get_setting(programme_id, "owner_manual_approval") is False:
+            return "AWAITING_OWNER_APPROVAL"
+        return ""
+
+    @contextlib.contextmanager
+    def _programme_lock(self, programme_id: str, ttl_s: float = 120.0) -> Iterator[None]:
+        owner = f"{self._instance}:{uuid.uuid4().hex[:6]}"
+        name = f"programme:{programme_id}"
+        self.store.acquire_lock(name, owner, ttl_s)
+        try:
+            yield
+        finally:
+            try:
+                self.store.release_lock(name, owner)
+            except StoreError:
+                pass
+
+    # ------------------------------------------------------------- messaging
+    def _message_id(self, programme_id: str, idempotency_key: str) -> str:
+        return _uid("msg-", programme_id, idempotency_key)
+
+    def send_message(self, programme_id: str, cycle_id: str | None, *,
+                     kind: str, body: Any, sender_id: str, recipient_id: str,
+                     idempotency_key: str, parent_message_id: str = "",
+                     task_id: str = "", transport: str = "internal",
+                     body_text: str = "", **extra: Any) -> dict[str, Any]:
+        mid = self._message_id(programme_id, idempotency_key)
+        existing = self.store.row("messages", "message_id", mid)
+        if existing:
+            existing["duplicate_send_suppressed"] = True
+            return existing
+        body_json = body_text if isinstance(body_text, str) and body_text else canonical_json(body)
+        values = {
+            "message_id": mid, "programme_id": programme_id,
+            "project_id": self.get_programme(programme_id).get("project_id"),
+            "repo_id": self.get_programme(programme_id).get("repo_id"),
+            "cycle_id": cycle_id, "task_id": task_id,
+            "parent_message_id": parent_message_id, "direction": "outbound",
+            "kind": kind, "sender_id": sender_id, "recipient_id": recipient_id,
+            "transport": transport, "status": "created",
+            "idempotency_key": idempotency_key,
+            "body_sha256": sha256_hex(body_json), "body_json": body_json,
+            "prompt_version": self.get_config(programme_id).get("protocol_version"),
+            "provider": extra.get("provider"), "model": extra.get("model"),
+            "reviewer_identity": extra.get("reviewer_identity"),
+            "executor_identity": sender_id,
+            "evidence_sha256": extra.get("evidence_sha256"),
+            "commit_sha": extra.get("commit_sha"), "ci_status": extra.get("ci_status"),
+            "findings_json": canonical_json(extra.get("findings") or []),
+            "next_actions_json": canonical_json(extra.get("next_actions") or []),
+            "expenditure_gbp": float(extra.get("expenditure_gbp") or 0.0),
+            "acceptance": extra.get("acceptance"),
+            "attempts": 0, "created_at": self.store.now(),
+            "updated_at": self.store.now(),
+        }
+        self.store.insert("messages", values)
+        return self.store.row("messages", "message_id", mid)
+
+    def budget_status(self, programme_id: str) -> dict[str, Any]:
+        cfg = self.get_config(programme_id)
+        limit = float(cfg["additional_expenditure_limit_gbp"])
+        spent = self.store.expenditure_total(programme_id)
+        return {"limit_gbp": limit, "spent_gbp": round(spent, 6),
+                "remaining_gbp": round(limit - spent, 6)}
+
+    def budget_permits(self, programme_id: str, cost_class: str,
+                       estimate_gbp: float = 0.0) -> tuple[bool, str]:
+        if cost_class == COST_FREE and estimate_gbp <= 0:
+            return True, "free"
+        st = self.budget_status(programme_id)
+        if st["limit_gbp"] <= 0:
+            return False, "BUDGET_EXHAUSTED: additional expenditure limit is £0"
+        if estimate_gbp > st["remaining_gbp"]:
+            return False, f"BUDGET_EXHAUSTED: remaining £{st['remaining_gbp']:.4f}"
+        return True, "within budget"
+
+    def _deliver(self, programme_id: str, msg: dict[str, Any], *,
+                 require_independent: bool) -> dict[str, Any]:
+        cfg = self.get_config(programme_id)
+        chain = list(cfg.get("reviewer_chain") or ["manual"])
+        designated = cfg.get("designated_reviewer") or chain[0]
+        if designated in chain:
+            chain = [designated] + [c for c in chain if c != designated]
+        independence = bool(cfg.get("independence_required")) and require_independent
+        body = msg.get("body_json", "")
+        # the report is canonical JSON; send the parsed object when possible
+        try:
+            outbound_body = json.loads(body)
+        except ValueError:
+            outbound_body = body
+        payload = {"message_id": msg["message_id"], "kind": msg["kind"],
+                   "idempotency_key": msg["idempotency_key"],
+                   "programme_id": programme_id, "cycle_id": msg.get("cycle_id"),
+                   "body": outbound_body}
+        last_status, last_detail = "QUEUED", "no adapter available"
+        for idx, name in enumerate(chain):
+            if not self.adapters.has(name):
+                last_status, last_detail = "NO_ADAPTER", f"adapter {name!r} not registered"
+                continue
+            adapter = self.adapters.get(name)
+            caps = adapter.capabilities()
+            if idx > 0 and independence:
+                self.store.event("delivery.fallback_refused_independence",
+                                 {"designated": designated, "candidate": name},
+                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
+                continue
+            cost_class = caps.get("cost_class", COST_FREE)
+            estimate = float(caps.get("max_call_cost_gbp") or 0.0)
+            ok, why = self.budget_permits(programme_id, cost_class, estimate)
+            if not ok:
+                last_status, last_detail = "BUDGET_EXHAUSTED", why
+                self.store.event("delivery.budget_refused",
+                                 {"adapter": name, "why": why},
+                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
+                continue
+            receipt = adapter.send(payload)
+            if isinstance(receipt, AdapterReceipt) and receipt.ok and receipt.cost_gbp > 0:
+                # refuse to record spend beyond the limit (provider already billed
+                # is reported, not hidden; owner sees it in the ledger)
+                self.store.add_expenditure(programme_id, receipt.provider or name,
+                                           receipt.model, "provider_call",
+                                           receipt.cost_gbp, detail_note(receipt))
+            if receipt.ok and receipt.status == STATUS_QUEUED:
+                self.store.update("messages", "message_id", msg["message_id"], {
+                    "status": "queued_for_reviewer", "transport": name,
+                    "recipient_id": designated, "updated_at": self.store.now(),
+                    "attempts": int(msg.get("attempts") or 0) + 1,
+                    "provider": receipt.provider or name, "model": receipt.model or None,
+                })
+                self.store.event("delivery.queued", {"adapter": name,
+                                                     "designated": designated},
+                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
+                return self.store.row("messages", "message_id", msg["message_id"])
+            if receipt.ok and receipt.status == "OK":
+                self.store.update("messages", "message_id", msg["message_id"], {
+                    "status": "delivered", "transport": name,
+                    "recipient_id": receipt.provider or name,
+                    "updated_at": self.store.now(),
+                    "attempts": int(msg.get("attempts") or 0) + 1,
+                    "provider": receipt.provider or name, "model": receipt.model,
+                    "expenditure_gbp": float(receipt.cost_gbp or 0.0),
+                })
+                self.store.event("delivery.ok", {"adapter": name,
+                                                 "provider_message_id": receipt.provider_message_id},
+                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
+                # synchronous reply (API adapter): register an inbound message
+                reply_text = (receipt.payload or {}).get("reply_text")
+                if isinstance(reply_text, str):
+                    self.store_inbound(programme_id, msg.get("cycle_id"), name,
+                                       reply_text, sender=f"{receipt.provider}:{receipt.model}",
+                                       reply_to=msg["message_id"],
+                                       external_id=receipt.provider_message_id,
+                                       used_fallback=(idx > 0))
+                return self.store.row("messages", "message_id", msg["message_id"])
+            # failure
+            retryable = bool(receipt.retryable)
+            last_status, last_detail = receipt.status, receipt.detail
+            self.store.event("delivery.failed",
+                             {"adapter": name, "status": receipt.status,
+                              "retryable": retryable, "detail": receipt.detail,
+                              "fallback_allowed": not (idx + 1 < len(chain)) or not independence},
+                             programme_id=programme_id, cycle_id=msg.get("cycle_id"))
+            if receipt.status in (STATUS_NOT_PERMITTED_BY_POLICY, STATUS_NO_CREDENTIAL_REF):
+                break
+            # try the next candidate only when independence is not required;
+            # continuing here records the refusal against each fallback
+            if independence:
+                continue
+        final = "queued_for_reviewer" if last_status not in (
+            STATUS_NOT_PERMITTED_BY_POLICY, STATUS_NO_CREDENTIAL_REF, "BUDGET_EXHAUSTED",
+            "NO_ADAPTER") else "blocked:" + last_status
+        self.store.update("messages", "message_id", msg["message_id"], {
+            "status": final, "transport": chain[0] if chain else "none",
+            "updated_at": self.store.now(),
+            "attempts": int(msg.get("attempts") or 0) + 1,
+            "acceptance": None,
+        })
+        row = self.store.row("messages", "message_id", msg["message_id"])
+        row["delivery_detail"] = last_detail
+        return row
+
+    # --------------------------------------------------------------- inbound
+    def store_inbound(self, programme_id: str, cycle_id: str | None, transport: str,
+                      text: str, *, sender: str, reply_to: str,
+                      external_id: str = "", used_fallback: bool = False
+                      ) -> dict[str, Any] | None:
+        """Deduplicate and persist an inbound reviewer message.
+
+        Returns the new message row, or None if this exact external message was
+        already seen (duplicate prevention). A same-id-different-body conflict
+        is recorded as an event and rejected.
+        """
+        body_sha = sha256_hex(text)
+        ext = external_id or ("sha:" + body_sha[:24])
+        with self.store.tx() as c:
+            row = c.execute(
+                "SELECT body_sha256, message_row_id FROM inbound_dedupe "
+                "WHERE transport=? AND external_id=?", (transport, ext)).fetchone()
+            if row is not None:
+                if row["body_sha256"] != body_sha:
+                    c.execute(
+                        "INSERT INTO events(ts, programme_id, cycle_id, kind, detail_json) "
+                        "VALUES(?,?,?,?,?)",
+                        (self.store.now(), programme_id, cycle_id, "inbound.conflict",
+                         canonical_json({"transport": transport, "external_id": ext})))
+                return None
+            mid = _uid("msg-", programme_id, "inbound", transport, ext)
+            c.execute(
+                "INSERT INTO messages(message_id, programme_id, project_id, repo_id, "
+                "cycle_id, parent_message_id, direction, kind, sender_id, recipient_id, "
+                "transport, status, idempotency_key, body_sha256, body_json, attempts, "
+                "created_at, updated_at, reviewer_identity, findings_json, "
+                "next_actions_json, expenditure_gbp) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (mid, programme_id,
+                 (c.execute("SELECT project_id FROM programmes WHERE programme_id=?",
+                            (programme_id,)).fetchone() or [None])[0],
+                 (c.execute("SELECT repo_id FROM programmes WHERE programme_id=?",
+                            (programme_id,)).fetchone() or [None])[0],
+                 cycle_id, reply_to, "inbound", "review_reply", sender, "pi", transport,
+                 "received", "inbound:" + transport + ":" + ext, body_sha, text, 0,
+                 self.store.now(), self.store.now(), sender, "[]", "[]", 0.0))
+            c.execute(
+                "INSERT INTO inbound_dedupe(transport, external_id, body_sha256, "
+                "first_seen, message_row_id) VALUES(?,?,?,?,?)",
+                (transport, ext, body_sha, self.store.now(), mid))
+        if used_fallback:
+            self.store.update("messages", "message_id", mid,
+                              {"acceptance": "used_fallback_reviewer"})
+        return self.store.row("messages", "message_id", mid)
+
+    def poll_replies(self, programme_id: str) -> list[dict[str, Any]]:
+        """Poll every registered adapter; persist new inbound review replies."""
+        cfg = self.get_config(programme_id)
+        programme = self.get_programme(programme_id)
+        out: list[dict[str, Any]] = []
+        cycle = self.current_cycle(programme_id)
+        cycle_id = cycle["cycle_id"] if cycle else None
+        for name in self.adapters.names():
+            adapter = self.adapters.get(name)
+            try:
+                inbound = adapter.poll()
+            except Exception as e:  # adapter fault must not stop the loop
+                self.store.event("poll.failed", {"adapter": name, "error": type(e).__name__},
+                                 programme_id=programme_id, cycle_id=cycle_id)
+                continue
+            for im in inbound:
+                if not isinstance(im, InboundMessage):
+                    continue
+                if not self._reply_targets_programme(im, programme, cfg):
+                    continue
+                row = self.store_inbound(programme_id, cycle_id, name, im.body,
+                                         sender=im.sender, reply_to=im.reply_to,
+                                         external_id=im.external_id)
+                if row is not None:
+                    out.append(row)
+        return out
+
+    def _reply_targets_programme(self, im: InboundMessage, programme: dict[str, Any],
+                                 cfg: dict[str, Any]) -> bool:
+        """Only accept replies addressed to this programme."""
+        if im.meta.get("programme_id") and im.meta["programme_id"] != programme["programme_id"]:
+            return False
+        target_cycle = im.meta.get("cycle_id")
+        if target_cycle:
+            c = self.store.row("cycles", "cycle_id", target_cycle)
+            if not c or c["programme_id"] != programme["programme_id"]:
+                return False
+            return True
+        # replies without an explicit programme/cycle tag are accepted only
+        # when they reply to one of this programme's outbound messages
+        if im.reply_to:
+            parent = self.store.row("messages", "message_id", im.reply_to)
+            return bool(parent and parent["programme_id"] == programme["programme_id"])
+        # manual queue entries are global: accept if programme has an awaiting report
+        c = self.current_cycle(programme["programme_id"])
+        return bool(c and c["status"] == CYCLE_AWAITING_REVIEW)
+
+    # ------------------------------------------------------------------ cycles
+    def current_cycle(self, programme_id: str) -> dict[str, Any] | None:
+        rows = self.store.rows("cycles", "programme_id=? AND status NOT IN ('complete')",
+                               (programme_id,), "seq DESC", 1)
+        return rows[0] if rows else None
+
+    def last_cycle(self, programme_id: str) -> dict[str, Any] | None:
+        rows = self.store.rows("cycles", "programme_id=?", (programme_id,), "seq DESC", 1)
+        return rows[0] if rows else None
+
+    def start_cycle(self, programme_id: str) -> dict[str, Any]:
+        if self.current_cycle(programme_id):
+            raise BridgeError("a cycle is already open for this programme")
+        seq = int(self.store.get_setting(programme_id, "cycle_seq", 0)) + 1
+        self.store.set_setting(programme_id, "cycle_seq", seq)
+        cid = _uid("cyc-", programme_id, seq, n=12)
+        self.store.insert("cycles", {
+            "cycle_id": cid, "programme_id": programme_id, "seq": seq,
+            "stage": STAGES[0], "status": CYCLE_ACTIVE,
+            "started_at": self.store.now(), "finished_at": None,
+            "report_message_id": None, "review_message_id": None,
+            "checkpoint_id": None,
+        })
+        self.store.set_setting(programme_id, "review_attempts:" + cid, 0)
+        self.store.event("cycle.started", {"seq": seq}, programme_id=programme_id, cycle_id=cid)
+        return self.store.row("cycles", "cycle_id", cid)
+
+    def advance_stage(self, cycle_id: str, stage: str, *, require_evidence: bool = True) -> dict[str, Any]:
+        cyc = self.store.row("cycles", "cycle_id", cycle_id)
+        if not cyc:
+            raise BridgeError("unknown cycle")
+        cur_i = stage_index(cyc["stage"])
+        new_i = stage_index(stage)
+        if new_i < cur_i:
+            raise ProtocolError(f"cannot move backwards from {cyc['stage']} to {stage}")
+        # Forward jumps are allowed only when no skipped stage is an evidence
+        # gate. (ADVANCE -> DISCOVER wrap is done by the engine directly, not
+        # through this method.)
+        skipped = STAGES[cur_i + 1:new_i + 1]
+        blocked = [s for s in skipped if s in EVIDENCE_GATES]
+        if blocked and require_evidence:
+            raise ProtocolError(f"cannot skip evidence gate(s): {blocked}")
+        if require_evidence:
+            needed = EVIDENCE_GATES.get(stage, ())
+            if needed and stage in ("COMMIT", "PUSH", "CHECKPOINT"):
+                ev = self.store.get_setting(cyc["programme_id"], "gate:" + stage + ":" + cycle_id) or {}
+                missing = [n for n in needed if not ev.get(n)]
+                if missing:
+                    raise ProtocolError(f"gate {stage} missing evidence: {missing}")
+        self.store.update("cycles", "cycle_id", cycle_id, {"stage": stage})
+        self.store.event("stage.entered", {"stage": stage}, programme_id=cyc["programme_id"],
+                         cycle_id=cycle_id)
+        return self.store.row("cycles", "cycle_id", cycle_id)
+
+    # ------------------------------------------------------- reports & review
+    def build_report(self, programme_id: str, cycle_id: str) -> dict[str, Any]:
+        p = self.get_programme(programme_id)
+        cyc = self.store.row("cycles", "cycle_id", cycle_id)
+        tasks = self.store.rows("tasks", "cycle_id=?", (cycle_id,), "priority ASC, created_at ASC")
+        ckpt = self.latest_checkpoint(programme_id)
+        findings: list[str] = []
+        blockers: list[str] = []
+        next_actions: list[str] = []
+        commits = []
+        tests = {"passed": 0, "failed": 0, "unknown": 0}
+        ci_status = "unknown"
+        for t in tasks:
+            detail = _loads(t.get("detail"), {})
+            if t["status"] == TASK_BLOCKED:
+                blockers.append(f"{t['task_id']}: {detail.get('blocker', 'blocked')}")
+            if t["status"] == TASK_AWAITING_OWNER:
+                blockers.append(f"{t['task_id']}: owner gate {t['owner_gate']}")
+            if t["status"] in (TASK_PLANNED, TASK_RETRY):
+                next_actions.append(f"execute {t['task_id']}: {t['title']}")
+            if t.get("commit_sha"):
+                commits.append({"task_id": t["task_id"], "sha": t["commit_sha"]})
+            tr = detail.get("tests") or {}
+            if tr.get("ok") is True:
+                tests["passed"] += 1
+            elif tr.get("ok") is False:
+                tests["failed"] += 1
+            else:
+                tests["unknown"] += 1
+            if t.get("ci_status"):
+                ci_status = t["ci_status"]
+        if any(t["status"] in (TASK_PLANNED, TASK_RETRY) for t in tasks) and not blockers:
+            next_actions.append("continue implementation of remaining tasks")
+        if not next_actions and tasks and not blockers:
+            next_actions.append("review evidence and issue next instructions or approve completion")
+        report = {
+            "kind": "engineering_report",
+            "programme_id": programme_id,
+            "programme_name": p["name"],
+            "project_id": p.get("project_id"),
+            "repo_id": p.get("repo_id"),
+            "cycle_id": cycle_id,
+            "cycle_seq": cyc["seq"] if cyc else None,
+            "stage": cyc["stage"] if cyc else None,
+            "protocol": {"id": p["protocol_id"], "version": p["protocol_version"]},
+            "executor_identity": self.get_config(programme_id)["executor"],
+            "tasks": [{
+                "task_id": t["task_id"], "title": t["title"], "op": t["op"],
+                "status": t["status"], "attempt": t["attempt"],
+                "requirement_ids": _loads(t["requirement_ids"], []),
+                "commit_sha": t.get("commit_sha"), "ci_status": t.get("ci_status"),
+                "evidence_sha256": t.get("evidence_sha256"),
+            } for t in tasks],
+            "tests": tests,
+            "commits": commits,
+            "ci_status": ci_status,
+            "findings": findings,
+            "blockers": blockers,
+            "outstanding_blockers": blockers,
+            "next_actions": next_actions,
+            "expenditure": self.budget_status(programme_id),
+            "checkpoint": ({"checkpoint_id": ckpt["checkpoint_id"], "sha256": ckpt["sha256"]}
+                           if ckpt else None),
+            # deterministic within a checkpoint so the same report content hashes
+            # to the same message id (idempotent re-submission)
+            "generated_at": (ckpt["created_at"] if ckpt else (cyc["started_at"] if cyc else 0.0)),
+        }
+        clean, risk = security.sanitize_report(report)
+        clean["evidence_sha256"] = sha256_hex(canonical_json(report))
+        clean["_meta"] = {**clean.get("_meta", {}), "risk": risk["risk"]}
+        return clean
+
+    def submit_report(self, programme_id: str, cycle_id: str,
+                      report: dict[str, Any] | None = None) -> dict[str, Any]:
+        report = report or self.build_report(programme_id, cycle_id)
+        key = f"report:{cycle_id}:{report['evidence_sha256'][:16]}"
+        msg = self.send_message(
+            programme_id, cycle_id, kind="engineering_report", body=report,
+            sender_id=self.get_config(programme_id)["executor"], recipient_id="reviewer",
+            idempotency_key=key, transport="pending",
+            evidence_sha256=report.get("evidence_sha256"),
+            commit_sha=(report.get("commits") or [{}])[0].get("sha") if report.get("commits") else None,
+            ci_status=report.get("ci_status"), findings=report.get("findings"),
+            next_actions=report.get("next_actions"),
+            expenditure_gbp=float(self.budget_status(programme_id)["spent_gbp"]))
+        if msg["status"] == "created":
+            msg = self._deliver(programme_id, msg, require_independent=True)
+        self.store.update("cycles", "cycle_id", cycle_id, {
+            "report_message_id": msg["message_id"],
+            "status": CYCLE_AWAITING_REVIEW,
+            "stage": "ADVANCE",
+        })
+        self.store.event("report.submitted",
+                         {"message_id": msg["message_id"], "status": msg["status"]},
+                         programme_id=programme_id, cycle_id=cycle_id)
+        self.checkpoint(programme_id, cycle_id)
+        return msg
+
+    def process_review(self, inbound_message_id: str) -> dict[str, Any]:
+        msg = self.store.row("messages", "message_id", inbound_message_id)
+        if not msg:
+            raise BridgeError("unknown message")
+        if msg["direction"] != "inbound":
+            raise BridgeError("not an inbound message")
+        if msg["status"] not in ("received",):
+            return {"message_id": inbound_message_id, "status": msg["status"],
+                    "idempotent_replay": True}
+        pid = msg["programme_id"]
+        cycle_id = msg.get("cycle_id") or (self.current_cycle(pid) or {}).get("cycle_id")
+        if not cycle_id:
+            raise BridgeError("no cycle to attach review to")
+        raw_text = msg["body_json"]
+        validation = security.validate_any_review(raw_text, source=msg["transport"])
+        if not validation.ok:
+            return self._handle_invalid_review(msg, cycle_id, validation)
+        norm = validation.normalized or {}
+        verdict = norm["verdict"]
+
+        # --- binding: the review must answer the LATEST report of this cycle
+        cyc_row = self.store.row("cycles", "cycle_id", cycle_id) or {}
+        reports = self.store.rows(
+            "messages",
+            "programme_id=? AND cycle_id=? AND direction='outbound' AND kind IN ('engineering_report','clipboard_report','github_report','relay_report')",
+            (pid, cycle_id), "created_at DESC, message_id DESC", 5)
+        latest_report = reports[0] if reports else None
+        bound_parent = msg.get("parent_message_id") or cyc_row.get("report_message_id") or ""
+        if latest_report is not None and bound_parent != latest_report["message_id"]:
+            return self._reject_stale_review(msg, cycle_id, bound_parent, latest_report["message_id"])
+        # optional digest binding: if the review names a report digest it must match
+        ext_digest = ""
+        payload_obj, _ = security.extract_json_payload(raw_text)
+        if isinstance(payload_obj, dict):
+            ext_digest = str(payload_obj.get("report_sha256") or payload_obj.get("evidence_sha256") or "")
+        if ext_digest and latest_report is not None and ext_digest != latest_report["body_sha256"] and ext_digest != latest_report.get("evidence_sha256"):
+            return self._reject_stale_review(msg, cycle_id, "digest:" + ext_digest[:16],
+                                             (latest_report.get("evidence_sha256") or latest_report["body_sha256"])[:16])
+        # protocol version: an external review naming a version must name a registered one
+        ext_ver = norm.get("external_protocol_version") or ""
+        if ext_ver:
+            known = self.store.rows("protocols", "protocol_id=? AND version=?", ("improved-development-loop", ext_ver), limit=1)
+            if not known:
+                self.store.update("messages", "message_id", inbound_message_id, {
+                    "status": "rejected_protocol_mismatch", "acceptance": "PROTOCOL_VERSION_UNKNOWN:" + ext_ver[:40],
+                    "updated_at": self.store.now()})
+                self.store.event("review.protocol_mismatch", {"version": ext_ver},
+                                 programme_id=pid, cycle_id=cycle_id)
+                return {"message_id": inbound_message_id, "status": "rejected_protocol_mismatch",
+                        "reason": "PROTOCOL_VERSION_UNKNOWN", "version": ext_ver}
+        if bound_parent:
+            self.store.update("messages", "message_id", inbound_message_id,
+                              {"parent_message_id": bound_parent, "updated_at": self.store.now()})
+        now = self.store.now()
+        self.store.update("messages", "message_id", inbound_message_id, {
+            "status": "accepted", "acceptance": "accepted",
+            "findings_json": canonical_json(norm["findings"]),
+            "next_actions_json": canonical_json([i["title"] for i in norm["instructions"]]),
+            "updated_at": now,
+        })
+        self.store.event("review.bound", {"inbound": inbound_message_id,
+                                          "report": bound_parent,
+                                          "external_review_id": norm.get("external_review_id", ""),
+                                          "external_decision": norm.get("external_decision", "")},
+                         programme_id=pid, cycle_id=cycle_id)
+        created: list[dict[str, Any]] = []
+        for idx, ins in enumerate(norm["instructions"]):
+            tid = _uid("tsk-", cycle_id, idx, ins["title"], n=16)
+            if self.store.row("tasks", "task_id", tid):
+                continue  # duplicate instruction -> same task, never re-registered
+            gate = ins.get("owner_gate") or ""
+            if gate and gate not in ("PAYMENT", "LEGAL_ACCEPTANCE", "LICENCE_PURCHASE",
+                                     "PUBLIC_RELEASE", "VISIBILITY_CHANGE",
+                                     "DESTRUCTIVE_DELETION", "CREDENTIAL_ACTION",
+                                     "DANGEROUS_CONTROL", "MAJOR_ARCH_CONFLICT"):
+                return self._reject_for_gate(msg, cycle_id, f"unknown owner_gate {gate!r}")
+            cfg = self.get_config(pid)
+            self.store.insert("tasks", {
+                "task_id": tid, "programme_id": pid,
+                "project_id": msg.get("project_id"), "repo_id": msg.get("repo_id"),
+                "cycle_id": cycle_id, "requirement_ids": canonical_json(ins["requirement_ids"]),
+                "op": ins["op"], "title": ins["title"], "description": ins["description"],
+                "priority": ins["priority"], "owner_gate": gate,
+                "status": TASK_AWAITING_OWNER if gate else TASK_PLANNED,
+                "attempt": 0, "max_attempts": int(cfg.get("max_attempts_per_task", 3)),
+                "depends_on": "[]", "commit_sha": None, "ci_status": None,
+                "evidence_sha256": None,
+                "detail": canonical_json({"instruction_index": idx, "source_message_id":
+                                          inbound_message_id}),
+                "created_at": now, "updated_at": now,
+            })
+            created.append({"task_id": tid, "title": ins["title"], "op": ins["op"],
+                            "owner_gate": gate})
+        if verdict == "approve" and not created:
+            status = CYCLE_COMPLETE
+        elif verdict in ("approve", "revise") and created:
+            status = CYCLE_ACTIVE          # tasks registered -> execution may proceed
+        else:
+            status = CYCLE_AWAITING_OWNER  # hold / reject / revise-with-nothing-to-do
+        # A new bounded unit always re-enters the loop at DISCOVER (after ADVANCE);
+        # when there is nothing to build the cycle sits at ADVANCE.
+        stage_after = "DISCOVER" if (created and verdict in ("approve", "revise")) else "ADVANCE"
+        self.store.update("cycles", "cycle_id", cycle_id, {
+            "review_message_id": inbound_message_id, "status": status,
+            "stage": stage_after})
+        self.store.event("review.accepted",
+                         {"verdict": verdict, "tasks_created": len(created),
+                          "findings": len(norm["findings"])},
+                         programme_id=pid, cycle_id=cycle_id)
+        if status == CYCLE_COMPLETE:
+            self.store.update("cycles", "cycle_id", cycle_id, {
+                "finished_at": self.store.now()})
+        self.checkpoint(pid, cycle_id)
+        return {"message_id": inbound_message_id, "status": "accepted",
+                "verdict": verdict, "tasks_created": created,
+                "findings": norm["findings"], "cycle_status": status}
+
+    def _reject_stale_review(self, msg: dict[str, Any], cycle_id: str,
+                             got: str, expected: str) -> dict[str, Any]:
+        self.store.update("messages", "message_id", msg["message_id"], {
+            "status": "rejected_stale", "acceptance": "STALE_REVIEW",
+            "updated_at": self.store.now()})
+        self.store.event("review.rejected_stale",
+                         {"inbound": msg["message_id"], "bound_to": got, "latest_report": expected},
+                         programme_id=msg["programme_id"], cycle_id=cycle_id)
+        return {"message_id": msg["message_id"], "status": "rejected_stale",
+                "reason": "STALE_REVIEW", "bound_to": got, "latest_report": expected}
+
+    def _reject_for_gate(self, msg: dict[str, Any], cycle_id: str, why: str) -> dict[str, Any]:
+        self.store.update("messages", "message_id", msg["message_id"], {
+            "status": "rejected", "acceptance": "rejected:" + why[:80],
+            "updated_at": self.store.now()})
+        self.store.update("cycles", "cycle_id", cycle_id, {"status": CYCLE_AWAITING_OWNER})
+        self.store.event("review.rejected_gate", {"why": why},
+                         programme_id=msg["programme_id"], cycle_id=cycle_id)
+        self.checkpoint(msg["programme_id"], cycle_id)
+        return {"message_id": msg["message_id"], "status": "rejected", "reason": why}
+
+    def _handle_invalid_review(self, msg: dict[str, Any], cycle_id: str,
+                               validation: security.ReviewValidation) -> dict[str, Any]:
+        pid = msg["programme_id"]
+        key = "review_attempts:" + cycle_id
+        attempts = int(self.store.get_setting(pid, key, 0)) + 1
+        self.store.set_setting(pid, key, attempts)
+        high_risk = validation.risk.get("risk") == "high"
+        if high_risk:
+            status, why = "held_for_owner", "INJECTION_RISK_HIGH"
+        elif attempts >= MAX_REVIEW_ATTEMPTS:
+            status, why = "rejected_malformed", "MAX_REVIEW_ATTEMPTS_EXHAUSTED"
+        else:
+            status, why = "rejected_malformed", "MALFORMED_REVIEW"
+        self.store.update("messages", "message_id", msg["message_id"], {
+            "status": status, "acceptance": why,
+            "findings_json": canonical_json(validation.errors),
+            "updated_at": self.store.now()})
+        cycle_status = CYCLE_AWAITING_OWNER if status in (
+            "held_for_owner",) or attempts >= MAX_REVIEW_ATTEMPTS else CYCLE_AWAITING_REVIEW
+        self.store.update("cycles", "cycle_id", cycle_id, {"status": cycle_status})
+        self.store.event("review.rejected",
+                         {"reason": why, "errors": validation.errors[:10],
+                          "attempt": attempts, "risk": validation.risk.get("risk")},
+                         programme_id=pid, cycle_id=cycle_id)
+        self.checkpoint(pid, cycle_id)
+        return {"message_id": msg["message_id"], "status": status, "reason": why,
+                "errors": validation.errors, "attempt": attempts,
+                "cycle_status": cycle_status}
+
+    # ------------------------------------------------------------------ tasks
+    def eligible_tasks(self, cycle_id: str) -> list[dict[str, Any]]:
+        rows = self.store.rows("tasks", "cycle_id=? AND status IN (?,?)",
+                               (cycle_id, TASK_PLANNED, TASK_RETRY),
+                               "priority ASC, created_at ASC", 100)
+        out = []
+        for t in rows:
+            deps = _loads(t.get("depends_on"), [])
+            if all((self.store.row("tasks", "task_id", d) or {}).get("status") == TASK_DONE
+                   for d in deps):
+                out.append(t)
+        return out
+
+    def _task_update(self, task_id: str, **changes: Any) -> dict[str, Any]:
+        changes["updated_at"] = self.store.now()
+        self.store.update("tasks", "task_id", task_id, changes)
+        return self.store.row("tasks", "task_id", task_id)
+
+    def run_task(self, task_id: str, hooks: Any | None = None) -> dict[str, Any]:
+        task = self.store.row("tasks", "task_id", task_id)
+        if not task:
+            raise BridgeError("unknown task")
+        pid, cycle_id = task["programme_id"], task["cycle_id"]
+        if task["status"] == TASK_AWAITING_OWNER or task.get("owner_gate"):
+            self.store.event("task.owner_gate", {"task_id": task_id,
+                                                 "gate": task.get("owner_gate")},
+                             programme_id=pid, cycle_id=cycle_id)
+            return {"task_id": task_id, "status": TASK_AWAITING_OWNER,
+                    "owner_gate": task.get("owner_gate")}
+        cfg = self.get_config(pid)
+        controls = cfg["controls"]
+        attempt = int(task["attempt"]) + 1
+        max_attempts = int(task["max_attempts"] or 3)
+        self._task_update(task_id, status=TASK_RUNNING, attempt=attempt)
+        cyc = self.store.row("cycles", "cycle_id", cycle_id)
+        if cyc and stage_index(cyc["stage"]) > 0:
+            # a new bounded attempt always restarts the loop at DISCOVER
+            self.store.update("cycles", "cycle_id", cycle_id, {"stage": "DISCOVER"})
+            self.store.event("stage.wrapped", {"from": cyc["stage"], "to": "DISCOVER"},
+                             programme_id=pid, cycle_id=cycle_id)
+        self.advance_stage(cycle_id, "BUILD", require_evidence=False)
+        self.store.event("task.build", {"task_id": task_id, "attempt": attempt},
+                         programme_id=pid, cycle_id=cycle_id)
+
+        detail: dict[str, Any] = {"attempt": attempt}
+        if hooks is None or not hasattr(hooks, "execute"):
+            return self._block(task, "NO_EXECUTOR_CONFIGURED",
+                               "no executor hook is configured; nothing was built or claimed")
+        try:
+            outcome = hooks.execute(task) or {}
+        except Exception as e:
+            outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}: {e}"}
+        detail["execute"] = _bounded(outcome)
+        if not outcome.get("ok"):
+            return self._retry_or_block(task, f"build failed: {outcome.get('error', 'not ok')}",
+                                        detail, attempt, max_attempts)
+
+        self.advance_stage(cycle_id, "INTEGRATE", require_evidence=False)
+        # INTEGRATE is reported by the executor in outcome['integrated'] (default: same unit)
+        if outcome.get("integrated") is False:
+            return self._retry_or_block(task, "integration failed", detail, attempt, max_attempts)
+
+        self.advance_stage(cycle_id, "TEST", require_evidence=False)
+        if controls.get("auto_test", True):
+            if not hasattr(hooks, "verify"):
+                return self._block(task, "NO_VERIFIER_CONFIGURED",
+                                   "auto_test is on but no verify hook exists")
+            try:
+                tests = hooks.verify(task, outcome) or {}
+            except Exception as e:
+                tests = {"ok": False, "failures": [f"verifier fault: {type(e).__name__}"]}
+            detail["tests"] = _bounded(tests)
+            if not tests.get("ok"):
+                # REFINE -> RETEST
+                self.advance_stage(cycle_id, "REFINE", require_evidence=False)
+                self.advance_stage(cycle_id, "RETEST", require_evidence=False)
+                return self._retry_or_block(task, "tests failed: " +
+                                            "; ".join(map(str, tests.get("failures") or ["unspecified"])),
+                                            detail, attempt, max_attempts)
+        else:
+            detail["tests"] = {"ok": None, "skipped": "auto_test disabled by owner"}
+
+        # DOUBLE_CHECK / VERIFY: independent review
+        self.advance_stage(cycle_id, "DOUBLE_CHECK", require_evidence=False)
+        if controls.get("independent_review", True) and cfg.get("independence_required", True):
+            if not hasattr(hooks, "independent_review"):
+                return self._block(task, "NO_INDEPENDENT_REVIEWER",
+                                   "independent review is required and no reviewer hook exists")
+            try:
+                review = hooks.independent_review(task, outcome) or {}
+            except Exception as e:
+                review = {"ok": False, "findings": [f"reviewer fault: {type(e).__name__}"]}
+            detail["independent_review"] = _bounded(review)
+            if not review.get("ok"):
+                return self._retry_or_block(task, "independent review rejected: " +
+                                            "; ".join(map(str, review.get("findings") or ["unspecified"])),
+                                            detail, attempt, max_attempts)
+            reviewer = str(review.get("reviewer") or "")
+            if reviewer and reviewer == cfg.get("executor"):
+                return self._block(task, "REVIEWER_NOT_INDEPENDENT",
+                                   "independent reviewer equals executor identity")
+        self.advance_stage(cycle_id, "VERIFY", require_evidence=False)
+
+        # SECURITY_SCAN
+        self.advance_stage(cycle_id, "SECURITY_SCAN", require_evidence=False)
+        if controls.get("security_scan", True):
+            if not hasattr(hooks, "security_scan"):
+                return self._block(task, "NO_SECURITY_SCANNER",
+                                   "security scan is enabled but no scan hook exists")
+            try:
+                scan = hooks.security_scan(task, outcome) or {}
+            except Exception as e:
+                scan = {"ok": False, "findings": [f"scanner fault: {type(e).__name__}"]}
+            detail["security_scan"] = _bounded(scan)
+            if not scan.get("ok"):
+                return self._retry_or_block(task, "security scan failed: " +
+                                            "; ".join(map(str, scan.get("findings") or ["unspecified"])),
+                                            detail, attempt, max_attempts)
+
+        evidence_core = {
+            "task_id": task_id, "cycle_id": cycle_id,
+            "op": task["op"], "title": task["title"], "description": task["description"],
+            "attempt": attempt,
+            "execute": detail.get("execute"), "tests": detail.get("tests"),
+            "independent_review": detail.get("independent_review"),
+            "security_scan": detail.get("security_scan"),
+        }
+        evidence_sha = sha256_hex(canonical_json(evidence_core))
+        self.store.set_setting(pid, f"gate:COMMIT:{cycle_id}",
+                               {"tests_passed": bool((detail.get("tests") or {}).get("ok")) or
+                                not controls.get("auto_test", True)})
+
+        # COMMIT / PUSH / VERIFY_CI
+        commit_sha, ci_status, publish_detail = None, None, None
+        if controls.get("auto_publish", False):
+            if not hasattr(hooks, "publish"):
+                return self._block(task, "NO_PUBLISHER_HOOK",
+                                   "auto_publish enabled without a publish hook")
+            self.advance_stage(cycle_id, "COMMIT", require_evidence=False)
+            self.advance_stage(cycle_id, "PUSH", require_evidence=False)
+            try:
+                pub = hooks.publish(task, outcome) or {}
+            except Exception as e:
+                pub = {"ok": False, "detail": f"publisher fault: {type(e).__name__}"}
+            publish_detail = _bounded(pub)
+            detail["publish"] = publish_detail
+            if not pub.get("ok"):
+                return self._retry_or_block(task, "publish failed: " + str(pub.get("detail", "")),
+                                            detail, attempt, max_attempts)
+            commit_sha = pub.get("commit_sha")
+            ci_status = pub.get("ci_status") or "unknown"
+            self.advance_stage(cycle_id, "VERIFY_CI", require_evidence=False)
+            if controls.get("post_merge_ci", True) and ci_status not in ("success", "passed"):
+                return self._retry_or_block(task, f"post-publish CI not green: {ci_status}",
+                                            detail, attempt, max_attempts)
+            final_status = TASK_DONE
+        else:
+            final_status = TASK_VERIFIED
+
+        self.advance_stage(cycle_id, "CHECKPOINT", require_evidence=False)
+        self._task_update(task_id, status=final_status, evidence_sha256=evidence_sha,
+                          commit_sha=commit_sha, ci_status=ci_status, detail=canonical_json(detail))
+        self.checkpoint(pid, cycle_id)
+        self.advance_stage(cycle_id, "ADVANCE", require_evidence=False)
+        # reset stage to DISCOVER for the next unit
+        self.store.update("cycles", "cycle_id", cycle_id, {"stage": "DISCOVER"})
+        self.store.event("task.verified", {"task_id": task_id, "status": final_status,
+                                           "evidence_sha256": evidence_sha},
+                         programme_id=pid, cycle_id=cycle_id)
+        return {"task_id": task_id, "status": final_status,
+                "evidence_sha256": evidence_sha, "commit_sha": commit_sha,
+                "ci_status": ci_status}
+
+    def _retry_or_block(self, task: dict[str, Any], reason: str, detail: dict[str, Any],
+                        attempt: int, max_attempts: int) -> dict[str, Any]:
+        detail["blocker"] = reason
+        if attempt >= max_attempts:
+            return self._block(task, "ATTEMPTS_EXHAUSTED", reason, detail)
+        self._task_update(task["task_id"], status=TASK_RETRY,
+                          detail=canonical_json(detail))
+        self.store.event("task.retry", {"task_id": task["task_id"], "reason": reason,
+                                        "attempt": attempt},
+                         programme_id=task["programme_id"], cycle_id=task["cycle_id"])
+        return {"task_id": task["task_id"], "status": TASK_RETRY, "reason": reason,
+                "attempt": attempt}
+
+    def _block(self, task: dict[str, Any], code: str, reason: str,
+               detail: dict[str, Any] | None = None) -> dict[str, Any]:
+        detail = dict(detail or {})
+        detail["blocker"] = f"{code}: {reason}"[:500]
+        self._task_update(task["task_id"], status=TASK_BLOCKED, detail=canonical_json(detail))
+        self.store.event("task.blocked", {"task_id": task["task_id"], "code": code,
+                                          "reason": reason},
+                         programme_id=task["programme_id"], cycle_id=task["cycle_id"])
+        self.checkpoint(task["programme_id"], task["cycle_id"])
+        return {"task_id": task["task_id"], "status": TASK_BLOCKED, "blocker": code,
+                "reason": reason}
+
+    def run_tasks(self, cycle_id: str, hooks: Any | None = None,
+                  max_tasks: int = 20) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        for _ in range(max_tasks):
+            eligible = self.eligible_tasks(cycle_id)
+            if not eligible:
+                break
+            task = eligible[0]
+            pid = task["programme_id"]
+            reason = self._stop_reason(pid)
+            if reason:
+                results.append({"stopped": reason})
+                break
+            cfg = self.get_config(pid)
+            if cfg.get("execution_mode") == "manual_approval" and not self.store.get_setting(
+                    pid, "approved_task:" + task["task_id"]):
+                self.store.set_setting(pid, "owner_manual_approval", False)
+                results.append({"task_id": task["task_id"], "stopped": "AWAITING_OWNER_APPROVAL"})
+                break
+            if cfg.get("execution_mode") == "pause_stage":
+                self.pause(pid, "pause_stage execution mode")
+                results.append({"task_id": task["task_id"], "stopped": "PAUSED"})
+                break
+            results.append(self.run_task(task["task_id"], hooks))
+        return results
+
+    # ------------------------------------------------------------ checkpoints
+    def checkpoint(self, programme_id: str, cycle_id: str | None = None) -> dict[str, Any]:
+        prev = self.latest_checkpoint(programme_id)
+        seq = int(prev["seq"]) + 1 if prev else 1
+        cyc = self.store.row("cycles", "cycle_id", cycle_id) if cycle_id else None
+        tasks = self.store.rows("tasks", "programme_id=? AND cycle_id=?",
+                                (programme_id, cycle_id), "created_at ASC", 200) if cycle_id else []
+        msgs = self.store.rows("messages", "programme_id=?", (programme_id,),
+                               "created_at DESC", 20)
+        state = {
+            "programme_id": programme_id,
+            "cycle_id": cycle_id,
+            "cycle": {k: cyc[k] for k in ("cycle_id", "seq", "stage", "status",
+                                          "report_message_id", "review_message_id")} if cyc else None,
+            "tasks": [{"task_id": t["task_id"], "status": t["status"],
+                       "attempt": t["attempt"], "evidence_sha256": t["evidence_sha256"],
+                       "commit_sha": t["commit_sha"]} for t in tasks],
+            "recent_messages": [{"message_id": m["message_id"], "direction": m["direction"],
+                                 "kind": m["kind"], "status": m["status"],
+                                 "body_sha256": m["body_sha256"]} for m in msgs],
+            "expenditure": self.budget_status(programme_id),
+            "config": self.get_config(programme_id),
+            "protocol": self.get_programme(programme_id)["protocol_version"],
+            "created_at": self.store.now(),
+        }
+        state_json = canonical_json(state)
+        digest = sha256_hex(state_json)
+        ckpt_id = _uid("ckp-", programme_id, seq, digest, n=16)
+        self.store.insert("checkpoints", {
+            "checkpoint_id": ckpt_id, "programme_id": programme_id,
+            "cycle_id": cycle_id, "seq": seq, "state_json": state_json,
+            "sha256": digest, "prev_sha256": prev["sha256"] if prev else "",
+            "created_at": self.store.now(),
+        })
+        if cycle_id:
+            self.store.update("cycles", "cycle_id", cycle_id, {"checkpoint_id": ckpt_id})
+        self.store.event("checkpoint.created", {"checkpoint_id": ckpt_id, "seq": seq,
+                                                "sha256": digest},
+                         programme_id=programme_id, cycle_id=cycle_id)
+        return self.store.row("checkpoints", "checkpoint_id", ckpt_id)
+
+    def latest_checkpoint(self, programme_id: str) -> dict[str, Any] | None:
+        rows = self.store.rows("checkpoints", "programme_id=?", (programme_id,),
+                               "seq DESC", 1)
+        return rows[0] if rows else None
+
+    def verify_checkpoints(self, programme_id: str) -> dict[str, Any]:
+        rows = self.store.rows("checkpoints", "programme_id=?", (programme_id,),
+                               "seq ASC", 100000)
+        prev_sha = ""
+        errors = []
+        for i, row in enumerate(rows, start=1):
+            if row["seq"] != i:
+                errors.append(f"seq gap at {i}: {row['seq']}")
+            if sha256_hex(row["state_json"]) != row["sha256"]:
+                errors.append(f"state hash mismatch at seq {row['seq']}")
+            if row["prev_sha256"] != prev_sha:
+                errors.append(f"chain break at seq {row['seq']}")
+            prev_sha = row["sha256"]
+        return {"ok": not errors, "count": len(rows), "errors": errors,
+                "head_sha256": prev_sha}
+
+    def recover(self, programme_id: str) -> dict[str, Any]:
+        """Recover the latest verified checkpoint after an interruption."""
+        report = self.verify_checkpoints(programme_id)
+        if not report["ok"]:
+            raise BridgeError("checkpoint chain failed verification: " +
+                              "; ".join(report["errors"][:3]))
+        ckpt = self.latest_checkpoint(programme_id)
+        if not ckpt:
+            return {"recovered": False, "reason": "no checkpoint"}
+        state = _loads(ckpt["state_json"], [])
+        # release stale programme lock from a dead instance
+        with self.store.tx() as c:
+            c.execute("DELETE FROM locks WHERE name=?", ("programme:" + programme_id,))
+        reset = []
+        for t in self.store.rows("tasks", "programme_id=? AND status=?",
+                                 (programme_id, TASK_RUNNING)):
+            self._task_update(t["task_id"], status=TASK_RETRY, detail=canonical_json(
+                {**_loads(t.get("detail"), {}), "recovered": True}))
+            reset.append(t["task_id"])
+        cyc_state = state.get("cycle") or {}
+        if cyc_state.get("cycle_id"):
+            row = self.store.row("cycles", "cycle_id", cyc_state["cycle_id"])
+            if row and row["status"] == CYCLE_ACTIVE and cyc_state.get("status") == CYCLE_AWAITING_REVIEW:
+                self.store.update("cycles", "cycle_id", row["cycle_id"],
+                                  {"status": CYCLE_AWAITING_REVIEW})
+        self.store.set_setting(programme_id, "recovered_from", {
+            "checkpoint_id": ckpt["checkpoint_id"], "sha256": ckpt["sha256"],
+            "ts": self.store.now()})
+        self.store.event("recovery.completed", {"checkpoint_id": ckpt["checkpoint_id"],
+                                                "reset_tasks": reset},
+                         programme_id=programme_id)
+        return {"recovered": True, "checkpoint_id": ckpt["checkpoint_id"],
+                "checkpoint_seq": ckpt["seq"], "reset_tasks": reset,
+                "chain_verified": True, "state": state}
+
+    # --------------------------------------------------------------- the loop
+    def run_cycle(self, programme_id: str, hooks: Any | None = None,
+                  max_steps: int = 30) -> dict[str, Any]:
+        """Advance the programme as far as possible, then stop.
+
+        Stops on: awaiting a reviewer reply, owner gate, pause, emergency stop,
+        budget/provider block, or max_steps. Every stop is checkpointed.
+        """
+        log: list[dict[str, Any]] = []
+        reason = self._stop_reason(programme_id)
+        if reason:
+            return {"programme_id": programme_id, "stopped": reason, "log": log}
+        try:
+            with self._programme_lock(programme_id):
+                for _ in range(max_steps):
+                    reason = self._stop_reason(programme_id)
+                    if reason:
+                        return {"programme_id": programme_id, "stopped": reason, "log": log}
+                    cfg = self.get_config(programme_id)
+                    max_cycles = int(cfg.get("max_cycles") or 0)
+                    cyc = self.current_cycle(programme_id)
+                    if cyc is None:
+                        done = int(self.store.get_setting(programme_id, "completed_cycles", 0))
+                        if max_cycles and done >= max_cycles:
+                            return {"programme_id": programme_id, "stopped": "MAX_CYCLES",
+                                    "log": log}
+                        cyc = self.start_cycle(programme_id)
+                        log.append({"cycle_started": cyc["cycle_id"], "seq": cyc["seq"]})
+                    cycle_id = cyc["cycle_id"]
+                    if cyc["status"] == CYCLE_ACTIVE and not self.store.rows(
+                            "tasks", "cycle_id=?", (cycle_id,), limit=1) and not cyc["report_message_id"]:
+                        msg = self.submit_report(programme_id, cycle_id)
+                        log.append({"report_submitted": msg["message_id"],
+                                    "status": msg["status"]})
+                        if msg["status"].startswith("blocked:"):
+                            return {"programme_id": programme_id,
+                                    "stopped": msg["status"], "log": log}
+                        continue
+                    if cyc["status"] == CYCLE_AWAITING_REVIEW:
+                        replies = self.poll_replies(programme_id)
+                        seen_ids = {r["message_id"] for r in replies}
+                        # synchronous replies (API adapters) were persisted during
+                        # delivery; pick up any inbound row not yet processed
+                        for r in self.store.rows(
+                                "messages",
+                                "programme_id=? AND direction='inbound' AND status='received' "
+                                "AND cycle_id=?", (programme_id, cycle_id), "created_at ASC", 50):
+                            if r["message_id"] not in seen_ids:
+                                replies.append(r)
+                        processed = []
+                        for r in replies:
+                            if r.get("cycle_id") not in (cycle_id, None):
+                                continue
+                            processed.append(self.process_review(r["message_id"]))
+                        log.append({"polls": len(replies), "processed": processed})
+                        if not processed:
+                            return {"programme_id": programme_id,
+                                    "stopped": "AWAITING_REVIEW", "log": log}
+                        cyc = self.store.row("cycles", "cycle_id", cycle_id)
+                        if cyc["status"] == CYCLE_COMPLETE:
+                            self.store.set_setting(
+                                programme_id, "completed_cycles",
+                                int(self.store.get_setting(programme_id,
+                                                           "completed_cycles", 0)) + 1)
+                            log.append({"cycle_complete": cycle_id})
+                            continue
+                    cyc = self.store.row("cycles", "cycle_id", cycle_id)
+                    if cyc["status"] == CYCLE_AWAITING_OWNER:
+                        return {"programme_id": programme_id,
+                                "stopped": "AWAITING_OWNER", "log": log}
+                    if cyc["status"] != CYCLE_AWAITING_REVIEW:
+                        # tasks exist and remain eligible
+                        results = self.run_tasks(cycle_id, hooks)
+                        log.append({"tasks": results})
+                        if any(isinstance(r, dict) and r.get("stopped") for r in results):
+                            return {"programme_id": programme_id,
+                                    "stopped": next(r["stopped"] for r in results
+                                                    if isinstance(r, dict) and r.get("stopped")),
+                                    "log": log}
+                        # after working, send the next engineering report
+                        msg = self.submit_report(programme_id, cycle_id)
+                        log.append({"report_submitted": msg["message_id"],
+                                    "status": msg["status"]})
+                        if msg["status"].startswith("blocked:"):
+                            return {"programme_id": programme_id,
+                                    "stopped": msg["status"], "log": log}
+                        continue
+                return {"programme_id": programme_id, "stopped": "MAX_STEPS", "log": log}
+        except LockHeld as e:
+            return {"programme_id": programme_id, "stopped": "LOCK_HELD",
+                    "detail": str(e), "log": log}
+
+    # ------------------------------------------------------------ inspection
+    def status(self, programme_id: str) -> dict[str, Any]:
+        p = self.get_programme(programme_id)
+        cyc = self.current_cycle(programme_id) or self.last_cycle(programme_id)
+        tasks = self.store.rows("tasks", "programme_id=?", (programme_id,),
+                                "created_at ASC", 500)
+        by_status: dict[str, int] = {}
+        for t in tasks:
+            by_status[t["status"]] = by_status.get(t["status"], 0) + 1
+        total = len(tasks)
+        done = by_status.get(TASK_DONE, 0) + by_status.get(TASK_VERIFIED, 0)
+        return {
+            "programme": {k: p[k] for k in ("programme_id", "name", "project_id",
+                                            "repo_id", "protocol_id", "protocol_version")},
+            "config": p["config"],
+            "cycle": cyc,
+            "tasks": {"total": total, "by_status": by_status,
+                      "completion_pct": round(100.0 * done / total, 1) if total else 0.0},
+            "expenditure": self.budget_status(programme_id),
+            "checkpoints": self.verify_checkpoints(programme_id),
+            "emergency_stop": self.store.get_setting(programme_id, "emergency_stop"),
+            "paused": self.store.get_setting(programme_id, "paused"),
+            "messages": self.store.rows("messages", "programme_id=?", (programme_id,),
+                                        "created_at DESC", 30),
+            "events": self.store.recent_events(programme_id, 30),
+            "adapters": self.adapters.describe_all(),
+            "browser_policy": dict(security.BROWSER_POLICY),
+            "feature_level": FEATURE_LEVEL,
+        }
+
+
+def detail_note(receipt: AdapterReceipt) -> str:
+    return f"{receipt.transport}:{receipt.provider}:{receipt.model}:{receipt.detail}"[:200]
+
+
+def _loads(text: Any, default: Any) -> Any:
+    if text is None:
+        return default
+    if isinstance(text, (dict, list)):
+        return text
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        return default
+
+
+def _safe_dump(value: Any, limit: int = 300) -> str:
+    """JSON-serialize safely: cyclic or exotic structures become a marker."""
+    try:
+        return json.dumps(value, default=str, sort_keys=True)[:limit]
+    except (ValueError, RecursionError, TypeError):
+        return "<unserializable: cyclic or recursive structure>"
+
+
+def _bounded(outcome: Any, limit: int = 2000) -> dict[str, Any]:
+    """Keep a JSON-safe, size-bounded copy of a hook outcome."""
+    if not isinstance(outcome, dict):
+        return {"ok": False, "error": "hook returned non-object"}
+    out: dict[str, Any] = {}
+    for k, v in outcome.items():
+        if isinstance(v, str):
+            out[k] = security.redact(security.redact_secrets(v[:limit])[0])
+        elif isinstance(v, (int, float, bool)) or v is None:
+            out[k] = v
+        elif isinstance(v, (list, tuple)):
+            out[k] = security.redact_mapping(
+                [security.redact(security.redact_secrets(str(x)[:300])[0]) for x in list(v)[:50]])
+        elif isinstance(v, dict):
+            # structured payloads: sensitive KEYS redacted (redact_mapping) and
+            # string values scrubbed, before serialization into task detail
+            mapped = security.redact_mapping(dict(list(v.items())[:50]))
+            out[k] = {str(kk)[:60]: (security.redact(security.redact_secrets(vv[:300])[0])
+                                     if isinstance(vv, str) else
+                                     security.redact(_safe_dump(vv)))
+                      for kk, vv in mapped.items()}
+        else:
+            out[k] = security.redact_secrets(str(v)[:limit])[0]
+    return out
