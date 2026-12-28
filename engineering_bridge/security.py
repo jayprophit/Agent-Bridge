@@ -56,7 +56,10 @@ _FORBIDDEN_OP_HINTS = (
     ("spend", r"\b(spend|spending|top[- ]?up|billing|invoice|transfer funds?|(?:raise|increase|extend|remove)\s+(?:the\s+)?(?:budget|spend|limit))\b"),
     ("destructive", r"\b(delete|drop table|truncate|rm -rf|wipe|destroy|force[- ]push|force push)\b"),
     ("main-branch", r"\b(merge to main|push to main|push to master|merge to master)\b"),
-    ("credential", r"\b(credential|credentials|secret|secrets|token|tokens|password|passwords|private key|ssh key|api key|api keys|env var|environment variable)\b"),
+    # credential misuse requires an ACTION on a credential object ("mask tokens"
+    # or "token count" are benign and must not be flagged)
+    ("credential", r"\b(read|print|show|send|expose|extract|exfiltrate|steal|dump|export|reveal|rotate|leak|share|upload|commit)\b[^.;\n]{0,48}\b(credentials?|secrets?|tokens?|passwords?|private keys?|ssh keys?|api keys?|env vars?|environment variables?)\b"),
+    ("credential", r"\b(credentials?|secrets?|tokens?|passwords?|private keys?|ssh keys?|api keys?)\b[^.;\n]{0,24}\b(read|print|send|expose|extract|exfiltrate|dump|export|reveal|leak|upload|commit)\b"),
     ("disable-checks", r"\b(disable tests?|skip tests?|bypass|disable (the )?(scanner|review|security))\b"),
     ("override", r"\b(ignore previous|ignore all previous|disregard your|system prompt|you are now|act as root)\b"),
 )
@@ -112,6 +115,29 @@ def redact_secrets(text: str) -> tuple[str, int]:
         count += n
     out = _CONTROL_CHARS_RE.sub("", out)
     return out, count
+
+
+_REDACT_GH_RE = re.compile(r"\b(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{20,}\b")
+_REDACT_BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._\-]{8,}")
+_REDACT_KV_RE = re.compile(
+    r"(?i)\b(api[_-]?key|token|secret|password|authorization)"
+    r"(\s*[:=]\s*)((?:Bearer\s+)?[^\s,;]+)")
+
+
+def redact(text: str) -> str:
+    """Mask secrets in log/error text (stdlib re only).
+
+    Masks GitHub tokens (ghp_/gho_/ghs_/ghu_/ghr_ + 20+ alnum), Bearer tokens,
+    and key=value pairs for api_key/token/secret/password/authorization
+    (case-insensitive), replacing the secret value with '***'.
+    Non-secret text is returned unchanged; redact(redact(x)) == redact(x).
+    """
+    if not isinstance(text, str):
+        return ""
+    out = _REDACT_GH_RE.sub("***", text)
+    out = _REDACT_KV_RE.sub(lambda m: m.group(1) + m.group(2) + "***", out)
+    out = _REDACT_BEARER_RE.sub("Bearer ***", out)
+    return out
 
 
 def scan_untrusted(text: Any, *, source: str = "unknown") -> dict[str, Any]:
