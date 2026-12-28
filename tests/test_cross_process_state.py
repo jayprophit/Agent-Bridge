@@ -21,7 +21,6 @@ import time
 import unittest
 from pathlib import Path
 
-from bridge import persist_completed_records
 from checkpoints import CheckpointManager
 from executor import Executor, WorkspaceLock
 
@@ -29,6 +28,7 @@ from executor import Executor, WorkspaceLock
 def _record(ws: str, name: str) -> None:
     """Run in a child process: perform one action and merge its record."""
     from aether_policy_bridge import issue_session_workspace_grants
+    from bridge import persist_completed_records
     from executor import atomic_write_text
     issue_session_workspace_grants("s-" + name, ws, "AUTO_SAFE")
     ex = Executor(Path(ws), session_id="s-" + name)
@@ -38,9 +38,17 @@ def _record(ws: str, name: str) -> None:
     persist_completed_records(ex, cpath, Path(ws))
 
 
-def _snapshot(ws: str, name: str) -> None:
-    """Run in a child process: snapshot one file under a shared label."""
-    mgr = CheckpointManager(Path(ws), "shared")
+def _snapshot(ws: str, name: str, before_save) -> None:
+    """Force every child to prepare its snapshot before any can save it."""
+    class CoordinatedCheckpointManager(CheckpointManager):
+        def _save(self, man):
+            # snapshot() has already read the manifest and prepared its
+            # update. All children must reach this point before any enters
+            # the actual save, including its lock, re-read and merge.
+            before_save.wait()
+            super()._save(man)
+
+    mgr = CoordinatedCheckpointManager(Path(ws), "shared")
     payload = (name + "-original").encode()
     mgr.snapshot(f"{name}.txt", True, payload)
 
@@ -95,16 +103,33 @@ class TestCrossProcessCheckpoints(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def _snapshot_all(self, names: list[str]) -> None:
+        ctx = mp.get_context("spawn")
+        before_save = ctx.Barrier(len(names), timeout=60)
+        procs = [ctx.Process(target=_snapshot,
+                             args=(str(self.tmp), n, before_save))
+                 for n in names]
+        try:
+            for p in procs:
+                p.start()
+            deadline = time.monotonic() + 120
+            for p in procs:
+                p.join(timeout=max(0, deadline - time.monotonic()))
+                self.assertEqual(p.exitcode, 0, f"child exited {p.exitcode}")
+        finally:
+            # Never leave a child holding a lock or writing into the workspace
+            # after a broken barrier, failed assertion or timeout.
+            for p in procs:
+                if p.pid is not None and p.is_alive():
+                    p.terminate()
+                    p.join(timeout=5)
+                    if p.is_alive():
+                        p.kill()
+                        p.join(timeout=5)
+
     def test_concurrent_snapshots_keep_every_file(self):
         names = ["one", "two", "three", "four"]
-        ctx = mp.get_context("spawn")
-        procs = [ctx.Process(target=_snapshot, args=(str(self.tmp), n))
-                 for n in names]
-        for p in procs:
-            p.start()
-        for p in procs:
-            p.join(timeout=120)
-            self.assertEqual(p.exitcode, 0, f"child exited {p.exitcode}")
+        self._snapshot_all(names)
         man = json.loads(
             (self.tmp / ".bridge" / "checkpoints" / "shared" / "manifest.json")
             .read_text(encoding="utf-8"))
@@ -112,13 +137,7 @@ class TestCrossProcessCheckpoints(unittest.TestCase):
 
     def test_every_surviving_backup_is_actually_restorable(self):
         names = ["one", "two", "three"]
-        ctx = mp.get_context("spawn")
-        procs = [ctx.Process(target=_snapshot, args=(str(self.tmp), n))
-                 for n in names]
-        for p in procs:
-            p.start()
-        for p in procs:
-            p.join(timeout=120)
+        self._snapshot_all(names)
         for n in names:
             (self.tmp / f"{n}.txt").write_text("changed", encoding="utf-8")
         out = CheckpointManager(self.tmp, "shared").rollback()
