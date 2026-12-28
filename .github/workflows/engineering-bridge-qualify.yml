@@ -38,7 +38,10 @@ jobs:
 
   full-suite:
     name: full repository suite (including slow proof)
-    runs-on: ubuntu-latest
+    # the repository's own full job targets windows-latest; the suite contains
+    # Windows-specific path expectations (%LOCALAPPDATA%) and Chrome/Edge CDP
+    # browser tests that fail on ubuntu runners. Run where the product targets.
+    runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

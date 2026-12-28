@@ -1270,10 +1270,16 @@ def _bounded(outcome: Any, limit: int = 2000) -> dict[str, Any]:
         elif isinstance(v, (int, float, bool)) or v is None:
             out[k] = v
         elif isinstance(v, (list, tuple)):
-            out[k] = [security.redact_secrets(str(x)[:300])[0] for x in list(v)[:50]]
+            out[k] = security.redact_mapping(
+                [security.redact(security.redact_secrets(str(x)[:300])[0]) for x in list(v)[:50]])
         elif isinstance(v, dict):
-            out[k] = {str(kk)[:60]: security.redact_secrets(str(vv)[:300])[0]
-                      for kk, vv in list(v.items())[:50]}
+            # structured payloads: sensitive KEYS redacted (redact_mapping) and
+            # string values scrubbed, before serialization into task detail
+            mapped = security.redact_mapping(dict(list(v.items())[:50]))
+            out[k] = {str(kk)[:60]: (security.redact(security.redact_secrets(vv[:300])[0])
+                                     if isinstance(vv, str) else
+                                     security.redact(json.dumps(vv, default=str)[:300]))
+                      for kk, vv in mapped.items()}
         else:
             out[k] = security.redact_secrets(str(v)[:limit])[0]
     return out

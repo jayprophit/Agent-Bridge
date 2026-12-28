@@ -98,6 +98,12 @@ class TestRedact(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_bounded_structured_payload_redacts_sensitive_keys(self):
+        out = _bounded({"ok": False, "detail": {"api_key": "abc", "token": "t", "note": "Bearer tok.en-12345"}})
+        self.assertEqual(out["detail"]["api_key"], "***REDACTED***")
+        self.assertEqual(out["detail"]["token"], "***REDACTED***")
+        self.assertNotIn("tok.en-12345", str(out["detail"]["note"]))
+
     def test_bounded_error_path_redacts(self):
         out = _bounded({"ok": False, "error": "call failed: Authorization: Bearer tok.en-12345"})
         self.assertNotIn("tok.en-12345", out["error"])
