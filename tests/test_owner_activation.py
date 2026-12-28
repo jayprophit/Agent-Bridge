@@ -1,6 +1,7 @@
 """v0.6: OWNER_FULL_ACCESS activation, auto-approve, machine scope, admin."""
 import json
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -112,11 +113,26 @@ class TestMachineScope(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+_UAC_WINDOWS_ONLY = (
+    "Windows UAC/ADMIN_REQUIRED gate is Windows-only (owner.py); "
+    "POSIX has no elevation concept")
+
+
 class TestAdminAndEstop(unittest.TestCase):
     def test_admin_state_honest(self):
         self.assertIn(admin_state(), (ADMIN_ACTIVE, ADMIN_NOT_ACTIVE,
                                       "ADMIN_UNKNOWN"))
 
+    @unittest.skipIf(sys.platform == "win32",
+                     "the UAC denial path is covered on Windows")
+    def test_posix_admin_state_is_unknown_and_not_faked(self):
+        self.assertEqual(admin_state(), "ADMIN_UNKNOWN")
+        from owner import requires_admin
+        self.assertFalse(requires_admin(Path("/etc/hosts")))
+        self.assertFalse(requires_admin(
+            Path("C:/Windows/System32/drivers/etc/hosts")))
+
+    @unittest.skipUnless(sys.platform == "win32", _UAC_WINDOWS_ONLY)
     def test_admin_required_without_elevation(self):
         if admin_state() == ADMIN_ACTIVE:
             self.skipTest("running elevated; cannot test denial path")
@@ -133,6 +149,7 @@ class TestAdminAndEstop(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    @unittest.skipUnless(sys.platform == "win32", _UAC_WINDOWS_ONLY)
     def test_admin_gate_end_to_end(self):
         if admin_state() == ADMIN_ACTIVE:
             self.skipTest("running elevated; cannot test denial path")
