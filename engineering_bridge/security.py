@@ -424,8 +424,13 @@ def map_external_review(payload: dict[str, Any]) -> dict[str, Any]:
         if isinstance(prio, str):
             prio = EXTERNAL_PRIORITY.get(prio.lower(), 5)
         req_ids = [str(t.get("id"))] if t.get("id") else []
+        explicit_op = str(t.get("op") or "").strip().lower()
         instructions.append({
-            "op": _external_op(title, desc), "title": title, "description": desc[:MAX_DESCRIPTION_CHARS],
+            # an explicitly provided op is carried through untouched so the
+            # allowlist rejects unknown/ambiguous operations (fail closed);
+            # only a task with no explicit op gets a heuristic classification
+            "op": explicit_op if explicit_op else _external_op(title, desc),
+            "title": title, "description": desc[:MAX_DESCRIPTION_CHARS],
             "priority": prio if isinstance(prio, int) else 5,
             "requirement_ids": req_ids, "owner_gate": "",
         })
@@ -437,6 +442,31 @@ def validate_any_review(raw: Any, *, source: str = "reviewer") -> ReviewValidati
     """Validate a native review, or map an external one then validate it."""
     payload, _why = extract_json_payload(raw)
     if isinstance(payload, dict) and ("decision" in payload or "tasks" in payload) and "verdict" not in payload:
+        # fail-closed structural checks before any mapping
+        v0 = ReviewValidation(risk=scan_untrusted(json.dumps(payload, default=str)[:MAX_REPLY_CHARS], source=source))
+        if "tasks" in payload and not isinstance(payload["tasks"], list):
+            v0.errors.append("TASKS_NOT_A_LIST")
+        if isinstance(payload.get("tasks"), list):
+            for i, t in enumerate(payload["tasks"]):
+                if not isinstance(t, dict):
+                    v0.errors.append(f"TASK_{i}_NOT_OBJECT")
+                    continue
+                if "op" in t and (not isinstance(t["op"], str) or
+                                  t["op"].strip().lower() not in ALLOWED_OPS):
+                    v0.errors.append(f"TASK_{i}_OP_NOT_ALLOWED:{str(t.get('op'))[:32]}")
+                if "title" in t and not isinstance(t["title"], str):
+                    v0.errors.append(f"TASK_{i}_TITLE_NOT_TEXT")
+                if "description" in t and not isinstance(t["description"], str):
+                    v0.errors.append(f"TASK_{i}_DESCRIPTION_NOT_TEXT")
+                if "instructions" in t and not isinstance(t["instructions"], list):
+                    v0.errors.append(f"TASK_{i}_INSTRUCTIONS_NOT_A_LIST")
+                if isinstance(t.get("instructions"), list) and any(
+                        not isinstance(x, str) for x in t["instructions"]):
+                    v0.errors.append(f"TASK_{i}_INSTRUCTION_NOT_TEXT")
+                if "id" in t and not isinstance(t["id"], (str, int)):
+                    v0.errors.append(f"TASK_{i}_ID_BAD_TYPE")
+        if v0.errors:
+            return v0
         mapped = map_external_review(payload)
         v = validate_review(json.dumps(mapped), source=source)
         if v.normalized is not None:
