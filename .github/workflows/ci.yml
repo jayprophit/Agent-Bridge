@@ -23,7 +23,11 @@ name: ci
 # live-provider tests are separate jobs, because a test that needs a
 # model runtime is not a test that can fail on a runner without one.
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 
 jobs:
   fast:
