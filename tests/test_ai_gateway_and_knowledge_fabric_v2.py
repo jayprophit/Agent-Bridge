@@ -278,20 +278,35 @@ _GH_ADAPTER: GitHubAdapter | None = None
 def _get_gh_adapter():
     global _GH_ADAPTER
     if _GH_ADAPTER is None:
-        _GH_ADAPTER = GitHubAdapter()
-        if not _GH_ADAPTER._check_auth():
+        candidate = GitHubAdapter()
+        if not candidate._check_auth():
             return None
+        _GH_ADAPTER = candidate
     return _GH_ADAPTER
+
+
+def test_github_adapter_does_not_cache_failed_authentication():
+    from unittest.mock import Mock, patch
+    candidate = Mock()
+    candidate._check_auth.return_value = False
+    with patch.dict(globals(), {"_GH_ADAPTER": None, "GitHubAdapter": Mock(return_value=candidate)}):
+        assert _get_gh_adapter() is None
+        assert _get_gh_adapter() is None
+        assert candidate._check_auth.call_count == 2
+        candidate._check_auth.return_value = True
+        assert _get_gh_adapter() is candidate
 
 
 def test_github_repo_detail_branches():
     """GitHub adapter can list repository branches (was skipped)."""
     adapter = _get_gh_adapter()
     if adapter is None:
-        return  # skip if not authenticated
+        import pytest
+        pytest.skip("GitHub owner credentials unavailable")
     repos = adapter.list_sources(limit=3)
     if not repos:
-        return
+        import pytest
+        pytest.skip("No accessible repositories for live proof")
     branches = adapter.get_repository_branches(repos[0].source_id, limit=5)
     assert isinstance(branches, list)
     if branches:
@@ -303,10 +318,12 @@ def test_github_repo_detail_commits():
     """GitHub adapter can list repository commits (was skipped)."""
     adapter = _get_gh_adapter()
     if adapter is None:
-        return
+        import pytest
+        pytest.skip("GitHub credentials unavailable")
     repos = adapter.list_sources(limit=3)
     if not repos:
-        return
+        import pytest
+        pytest.skip("No accessible repositories for live proof")
     commits = adapter.get_repository_commits(repos[0].source_id, limit=5)
     assert isinstance(commits, list)
     if commits:
@@ -317,10 +334,12 @@ def test_github_repo_detail_issues():
     """GitHub adapter can list repository issues (was skipped)."""
     adapter = _get_gh_adapter()
     if adapter is None:
-        return
+        import pytest
+        pytest.skip("GitHub credentials unavailable")
     repos = adapter.list_sources(limit=3)
     if not repos:
-        return
+        import pytest
+        pytest.skip("No accessible repositories for live proof")
     issues = adapter.get_repository_issues(repos[0].source_id, limit=5)
     assert isinstance(issues, list)
 
@@ -329,10 +348,12 @@ def test_github_repo_detail_prs():
     """GitHub adapter can list repository pull requests (was skipped)."""
     adapter = _get_gh_adapter()
     if adapter is None:
-        return
+        import pytest
+        pytest.skip("GitHub credentials unavailable")
     repos = adapter.list_sources(limit=3)
     if not repos:
-        return
+        import pytest
+        pytest.skip("No accessible repositories for live proof")
     prs = adapter.get_repository_prs(repos[0].source_id, limit=5)
     assert isinstance(prs, list)
 
@@ -341,10 +362,12 @@ def test_github_repo_detail_fork_info():
     """GitHub adapter can get fork/parent info (was skipped)."""
     adapter = _get_gh_adapter()
     if adapter is None:
-        return
+        import pytest
+        pytest.skip("GitHub credentials unavailable")
     repos = adapter.list_sources(limit=3)
     if not repos:
-        return
+        import pytest
+        pytest.skip("No accessible repositories for live proof")
     fork_info = adapter.get_fork_info(repos[0].source_id)
     assert isinstance(fork_info, dict)
     if fork_info:
@@ -402,7 +425,8 @@ def test_mat_reconciliation_one_repo():
     """MAT reconciliation: only one repository exists, decision is EXTEND_CANONICAL."""
     adapter = _get_gh_adapter()
     if adapter is None:
-        return  # skip if not authenticated
+        import pytest
+        pytest.skip("GitHub owner credentials unavailable")
     # The reconciliation is over the OWNER's repositories. A CI token is
     # authenticated and can only see the repository it is running in, so
     # the reconciliation cannot be measured there, and the test would be
