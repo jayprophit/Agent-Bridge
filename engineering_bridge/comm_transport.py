@@ -112,6 +112,8 @@ class CommClient:
             return None
 
     def send(self, *, recipient, act, payload, expires_at=None):
+        if not isinstance(payload, dict):
+            return False
         mid = payload.get("message_id")
         programme = payload.get("programme_id")
         if not all(_matches(_ID, v) for v in (mid, programme, recipient)):
@@ -133,9 +135,32 @@ class CommClient:
         elif expires_at is not None:
             return False
         result = self._request("/api/messages", body)
-        return bool(result and result.get("message_id") == mid
-                    and (self.signature_version == 1 or
-                         (result.get("signature_version") == 2 and result.get("expires_at") == expires_at)))
+        if not result or result.get("message_id") != mid:
+            return False
+        # HTTP success is an envelope, not proof the message remains
+        # deliverable. Exact duplicate receipts may describe dead/expired
+        # rows or a retained terminal identity after body retention.
+        duplicate, status = result.get("duplicate"), result.get("status")
+        retained = result.get("retained_identity", False)
+        if (type(duplicate) is not bool or type(retained) is not bool
+                or status not in ("queued", "delivering", "delivered", "acked")
+                or (not duplicate and status != "queued")
+                or (retained and not (duplicate and status == "acked"))):
+            return False
+        version = result.get("signature_version", 1)
+        if type(version) is not int or version != self.signature_version:
+            return False
+        returned_expiry = result.get("expires_at")
+        if self.signature_version == 1:
+            return returned_expiry is None
+        if expires_at is None:
+            return returned_expiry is None
+        if (type(returned_expiry) not in (int, float) or returned_expiry != expires_at
+                or not math.isfinite(returned_expiry)):
+            return False
+        # Recognize a previously acknowledged exact retry without pretending
+        # an unacknowledged expired report is still queued for delivery.
+        return bool(status == "acked" or expires_at > time.time())
 
     def inbox(self):
         return self._request("/api/inbox?" + urllib.parse.urlencode({"recipient": self.identity}))
