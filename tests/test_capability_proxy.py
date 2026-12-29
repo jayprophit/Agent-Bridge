@@ -1,6 +1,8 @@
 """Stage 109C-P2 tests: Agent-Bridge bounded capability proxy (no generic forwarder)."""
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -22,6 +24,7 @@ class FakeUpstream:
         self.mode = mode
         self.delay = delay
         self.calls = []
+        self.effect_path = None
         self.lock = threading.Lock()
         node = self
 
@@ -46,6 +49,11 @@ class FakeUpstream:
                     time.sleep(node.delay)
                 if self.headers.get("Authorization") != "Bearer " + UPSTREAM_TOKEN:
                     return self._send(403, {"ok": False, "error": {"code": "permission_denied"}})
+                if node.effect_path:
+                    with open(node.effect_path, "a", encoding="utf-8") as f:
+                        f.write("effect\n")
+                        f.flush()
+                        os.fsync(f.fileno())
                 if node.mode == "error":
                     return self._send(500, {"ok": False, "error": {"code": "upstream_boom"}})
                 cap = self.path.rsplit("/", 1)[-1]
@@ -90,9 +98,10 @@ class CapabilityProxyTests(unittest.TestCase):
         self.upstream.stop()
         self.td.cleanup()
 
-    def post(self, capability, body, token=CLIENT_TOKEN, raw=None):
+    def post(self, capability, body, token=CLIENT_TOKEN, raw=None, receipt=False):
         data = raw if raw is not None else json.dumps(body).encode()
-        req = urllib.request.Request(self.base + "/v1/capability/" + capability, data=data, method="POST",
+        path = "/v1/receipt/" if receipt else "/v1/capability/"
+        req = urllib.request.Request(self.base + path + capability, data=data, method="POST",
                                      headers={"Content-Type": "application/json",
                                               **({"Authorization": "Bearer " + token} if token else {})})
         try:
@@ -181,7 +190,8 @@ class CapabilityProxyTests(unittest.TestCase):
             "state": "dispatched", "payload_sha256": cp._sha(cp._canon({})), "correlation_id": "corr-u"}
         with open(self.state_path, "w", encoding="utf-8") as fh:
             json.dump(data, fh)
-        self.state.records = json.load(open(self.state_path))["records"]
+        with open(self.state_path, encoding="utf-8") as f:
+            self.state.records = json.load(f)["records"]
         # completed duplicate after "restart" is served from durable state without upstream call
         s2, o2 = self.post("engineering.discover", body)
         self.assertEqual(s2, 200)
@@ -217,11 +227,106 @@ class CapabilityProxyTests(unittest.TestCase):
         status, out = self.post("engineering.discover", big)
         self.assertEqual(status, 413)
         self.post("engineering.discover", {"payload": {}, "idempotency_key": "k-state-1"})
-        stored = open(self.state_path, encoding="utf-8").read()
+        with open(self.state_path, encoding="utf-8") as f:
+            stored = f.read()
         for secret in (CLIENT_TOKEN, UPSTREAM_TOKEN, SCOPED_TOKEN, EXPIRED_TOKEN):
             self.assertNotIn(secret, stored)
         status, out = self.post("engineering.discover", {"payload": {}, "idempotency_key": "bad key!"})
         self.assertEqual(status, 400)
+
+    def test_non_200_after_effect_never_replays_even_on_restart(self):
+        self.upstream.mode = "error"
+        self.upstream.effect_path = os.path.join(self.td.name, "effects.txt")
+        body = {"payload": {}, "idempotency_key": "effect-unknown"}
+        self.assertEqual(self.post("engineering.discover", body)[0], 500)
+        restarted = cp.ProxyState(self.state_path, _tokens(time.time()), self.upstream.url,
+                                  UPSTREAM_TOKEN, timeout=2.0)
+        status, result = restarted.handle("engineering.discover", CLIENT_TOKEN, body, {})
+        self.assertEqual(status, 409)
+        self.assertEqual(result["error"]["code"], "reconcile_required")
+        with open(self.upstream.effect_path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "effect\n")
+
+    def test_idempotency_binds_caller_and_task_and_agent(self):
+        body = {"payload": {"path": "a"}, "idempotency_key": "identity", "task_id": "T1", "agent_id": "A1"}
+        self.assertEqual(self.post("engineering.discover", body)[0], 200)
+        code, response = self.post("engineering.discover", body, token=SCOPED_TOKEN)
+        self.assertEqual(code, 409)
+        self.assertNotIn("result", response)
+        self.assertEqual(self.post("engineering.discover", dict(body, task_id="T2"))[0], 409)
+        self.assertEqual(self.post("engineering.discover", dict(body, agent_id="A2"))[0], 409)
+        self.assertEqual(len(self.upstream.calls), 1)
+
+    def test_corrupt_state_fails_closed_instead_of_emptying_authority(self):
+        body = {"payload": {}, "idempotency_key": "saved"}
+        self.assertEqual(self.post("engineering.discover", body)[0], 200)
+        with open(self.state_path, "w", encoding="utf-8") as f:
+            f.write("{invalid")
+        with self.assertRaises((OSError, ValueError)):
+            cp.ProxyState(self.state_path, _tokens(time.time()), self.upstream.url, UPSTREAM_TOKEN)
+        with open(self.state_path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "{invalid")
+
+    def test_non_object_payload_is_rejected_not_coerced(self):
+        code, _ = self.post("engineering.discover", {"payload": "bad", "idempotency_key": "bad-payload"})
+        self.assertEqual(code, 400)
+        self.assertEqual(self.upstream.calls, [])
+
+    def test_read_only_receipt_never_dispatches_missing_or_uncertain(self):
+        body = {"payload": {}, "idempotency_key": "receipt-1"}
+        status, response = self.post("engineering.discover", body, receipt=True)
+        self.assertEqual(status, 404)
+        self.assertEqual(response["error"]["code"], "receipt_not_found")
+        self.assertEqual(len(self.upstream.calls), 0)
+        self.assertEqual(self.post("engineering.discover", body)[0], 200)
+        status, response = self.post("engineering.discover", body, receipt=True)
+        self.assertEqual(status, 200)
+        self.assertTrue(response["duplicate_suppressed"])
+        self.assertEqual(len(self.upstream.calls), 1)
+        self.assertEqual(self.post("engineering.discover", body, token=SCOPED_TOKEN, receipt=True)[0], 409)
+        self.upstream.mode = "error"
+        uncertain = dict(body, idempotency_key="receipt-2")
+        self.assertEqual(self.post("engineering.discover", uncertain)[0], 500)
+        self.assertEqual(self.post("engineering.discover", uncertain, receipt=True)[0], 409)
+        self.assertEqual(len(self.upstream.calls), 2)
+
+    def test_deleted_initialized_ledger_does_not_recreate(self):
+        body = {"payload": {}, "idempotency_key": "deleted"}
+        self.assertEqual(self.post("engineering.discover", body)[0], 200)
+        os.unlink(self.state_path)
+        self.assertEqual(self.post("engineering.discover", body)[0], 500)
+        with self.assertRaises(ValueError):
+            cp.ProxyState(self.state_path, _tokens(time.time()), self.upstream.url, UPSTREAM_TOKEN)
+        self.assertEqual(len(self.upstream.calls), 1)
+        self.assertFalse(os.path.exists(self.state_path))
+
+    def test_two_independent_processes_share_single_dispatch_claim(self):
+        self.upstream.delay = 0.4
+        program = """
+import json, sys, time
+import capability_proxy as cp
+state = cp.ProxyState(sys.argv[1], {"test-token":{"capabilities":["engineering.discover"]}},
+                      sys.argv[2], "upstream-secret-token-value", timeout=3.0)
+print(json.dumps(state.handle("engineering.discover", "test-token",
+                              {"payload":{}, "idempotency_key":"two-processes"}, {})))
+"""
+        args = [sys.executable, "-c", program, self.state_path, self.upstream.url]
+        p1 = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p2 = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            results = []
+            for p in (p1, p2):
+                output, errors = p.communicate(timeout=10)
+                self.assertEqual(p.returncode, 0, errors)
+                results.append(json.loads(output))
+            self.assertEqual(len(self.upstream.calls), 1)
+            self.assertIn(200, [r[0] for r in results])
+            self.assertTrue(all(r[0] in (200, 409) for r in results))
+        finally:
+            for p in (p1, p2):
+                if p.poll() is None:
+                    p.kill()
+                    p.communicate()
 
     def test_invalid_json_and_wrong_path(self):
         status, out = self.post("engineering.discover", None, raw=b"{not json")
