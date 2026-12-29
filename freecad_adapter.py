@@ -40,20 +40,33 @@ class FreeCADDiscovery:
     reason: str
 
 
-def discover(search_dirs: tuple[Path, ...] = KNOWN_INSTALL_DIRS) -> FreeCADDiscovery:
-    """Locate a FreeCAD console binary. A missing application is a reported
-    fact, never a simulated success."""
-    for name in FREECADCMD_NAMES:
-        found = shutil.which(name)
-        if found:
-            return FreeCADDiscovery(True, found, _version_of(found), f"found on PATH as {name}")
+def discover(search_dirs: tuple[Path, ...] | None = None) -> FreeCADDiscovery:
+    """Qualify a console binary by its actual version probe.
+
+    Explicit search directories restrict discovery to those directories;
+    default discovery checks PATH and standard installation locations.
+    A binary that crashes or cannot report its version is unavailable.
+    """
+    candidates: list[str] = []
+    if search_dirs is None:
+        for name in FREECADCMD_NAMES:
+            found = shutil.which(name)
+            if found:
+                candidates.append(found)
+        search_dirs = KNOWN_INSTALL_DIRS
     for directory in search_dirs:
         for name in FREECADCMD_NAMES:
             candidate = directory / name
             if candidate.is_file():
-                return FreeCADDiscovery(True, str(candidate), _version_of(str(candidate)),
-                                        f"found at {candidate}")
-    return FreeCADDiscovery(False, None, None, "freecadcmd not on PATH or in known install dirs")
+                candidates.append(str(candidate))
+    for executable in dict.fromkeys(candidates):
+        version = _version_of(executable)
+        if version is not None:
+            return FreeCADDiscovery(True, executable, version, f"qualified at {executable}")
+    if candidates:
+        return FreeCADDiscovery(False, None, None,
+                                "FreeCAD console found but version probe failed")
+    return FreeCADDiscovery(False, None, None, "freecadcmd not in searched locations")
 
 
 def _version_of(executable: str) -> str | None:
@@ -64,7 +77,7 @@ def _version_of(executable: str) -> str | None:
         return None
     if proc.returncode != 0:
         return None
-    for line in proc.stdout.splitlines():
+    for line in (proc.stdout + '\n' + proc.stderr).splitlines():
         line = line.strip()
         if line.lower().startswith("freecad"):
             return line

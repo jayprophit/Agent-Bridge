@@ -33,6 +33,10 @@ class LocalHTTP:
                 pass
 
             def do_GET(self):
+                if self.path == "/slow":
+                    # Local fixture guarantees the response exceeds client timeout.
+                    import time
+                    time.sleep(0.5)
                 body = pages.get(self.path)
                 if body is None:
                     self.send_response(404)
@@ -83,13 +87,13 @@ class TestNet(unittest.TestCase):
         self.assertEqual(r["status"], 404)
 
     def test_timeout_behavior(self):
-        # non-routable address with a short timeout must fail fast-ish,
-        # never hang, and report honestly
+        # A local delayed handler gives a real transport timeout, independent
+        # of proxies or routing decisions on a hosted runner.
         import time as _t
         t0 = _t.monotonic()
         with self.assertRaises(net.NetError):
-            net.http_get("http://10.255.255.1/nope", timeout_s=3)
-        self.assertLess(_t.monotonic() - t0, 30)
+            net.http_get(self.http.base + "/slow", timeout_s=0.05)
+        self.assertLess(_t.monotonic() - t0, 5)
 
     def test_download_verified(self):
         tmp = Path(tempfile.mkdtemp(prefix="v06_dl_"))
