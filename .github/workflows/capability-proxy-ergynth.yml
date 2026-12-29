@@ -26,12 +26,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: jayprophit/Ergynth
-          ref: 747dc78c1af700017d273e68d977f0efe6d8aba0107a1d38dc8dba97d43e6297
-          path: _ergynth_checkout
-          persist-credentials: false
+      - name: Fetch exact SHA-256 Ergynth commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir _ergynth_checkout
+          git -C _ergynth_checkout init --object-format=sha256
+          git -C _ergynth_checkout remote add origin https://github.com/jayprophit/Ergynth.git
+          git -C _ergynth_checkout fetch --depth 1 origin 747dc78c1af700017d273e68d977f0efe6d8aba0107a1d38dc8dba97d43e6297
+          git -C _ergynth_checkout checkout --detach FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
