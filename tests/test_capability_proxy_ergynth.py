@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -29,15 +30,31 @@ class RealErgynthProxy(unittest.TestCase):
             target.write_text("VALUE = 1\n", encoding="utf-8")
             upstream_token, client_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
             service = Path(ERGYNTH).resolve() / "tools" / "ergynth_capability_server.py"
+            # Keep stderr off the child pipe so startup cannot deadlock on a
+            # full stderr buffer. Hosted macOS can have substantially slower
+            # Python startup; wait for the real READY signal, not a sleep.
+            stderr_path = Path(tmp) / "service-stderr.log"
+            stderr_file = stderr_path.open("w+", encoding="utf-8")
+            started = time.monotonic()
             proc = subprocess.Popen(
-                [sys.executable, str(service), "--root", str(root)],
+                [sys.executable, "-u", str(service), "--root", str(root)],
                 env={**os.environ, "ERG_CAP_TOKEN": upstream_token},
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                stdout=subprocess.PIPE, stderr=stderr_file, text=True)
             try:
                 ready = queue.Queue()
                 threading.Thread(target=lambda: ready.put(proc.stdout.readline()), daemon=True).start()
-                line = ready.get(timeout=15)
-                self.assertTrue(line.startswith("READY "), line)
+                try:
+                    line = ready.get(timeout=120)
+                except queue.Empty:
+                    line = ""
+                if not line.startswith("READY "):
+                    # Only synthetic test credentials are passed to the child;
+                    # redact them from bounded diagnostic stderr nevertheless.
+                    stderr_tail = stderr_path.read_text(encoding="utf-8", errors="replace")[-1200:]
+                    stderr_tail = stderr_tail.replace(upstream_token, "[redacted]").replace(client_token, "[redacted]")
+                    self.fail(f"Ergynth service missing READY after {time.monotonic()-started:.2f}s; "
+                              f"child exit={proc.poll()!r}; stderr={stderr_tail!r}")
+                print(f"Ergynth service READY after {time.monotonic()-started:.2f}s", flush=True)
                 upstream = "http://127.0.0.1:" + line.split()[1]
                 state_path = str(Path(tmp) / "ledger.json")
                 tokens = {client_token: {"capabilities": ["engineering.implement"]}}
@@ -99,3 +116,5 @@ class RealErgynthProxy(unittest.TestCase):
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.communicate()
+                finally:
+                    stderr_file.close()
