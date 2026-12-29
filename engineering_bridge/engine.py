@@ -654,6 +654,8 @@ class EngineeringBridge:
         if not cycle_id:
             raise BridgeError("no cycle to attach review to")
         raw_text = msg["body_json"]
+        if not isinstance(raw_text,str) or sha256_hex(raw_text) != msg["body_sha256"]:
+            return self._reject_integrity_review(msg,cycle_id,"rejected_review_integrity","INBOUND_DIGEST_MISMATCH")
         validation = security.validate_any_review(raw_text, source=msg["transport"])
         if not validation.ok:
             return self._handle_invalid_review(msg, cycle_id, validation)
@@ -672,6 +674,28 @@ class EngineeringBridge:
         bound_parent = msg.get("parent_message_id") or cyc_row.get("report_message_id") or ""
         if latest_report is not None and bound_parent != latest_report["message_id"]:
             return self._reject_stale_review(msg, cycle_id, bound_parent, latest_report["message_id"])
+        # Valid syntax and a report ID do not confer reviewer authority. The
+        # immutable report must have been routed to this exact adapter, with an
+        # actual queue/delivery receipt (or explicit owner clipboard staging).
+        if (latest_report is None or not isinstance(latest_report.get("body_json"),str)
+                or sha256_hex(latest_report["body_json"]) != latest_report["body_sha256"]):
+            return self._reject_integrity_review(msg,cycle_id,"rejected_transport_authority","REPORT_NOT_BOUND")
+        cfg = self.get_config(pid)
+        actual_route = latest_report.get("transport")
+        clipboard = (latest_report.get("kind") == "clipboard_report" and actual_route == "clipboard"
+                     and latest_report.get("status") == "prepared_for_clipboard")
+        if not clipboard:
+            has_receipt = (latest_report.get("status") in ("queued_for_reviewer","delivered")
+                           and isinstance(latest_report.get("provider"),str) and bool(latest_report["provider"]))
+            permitted_route = (actual_route == cfg.get("designated_reviewer")
+                               or (not cfg.get("independence_required",True)
+                                   and actual_route in (cfg.get("reviewer_chain") or [])))
+            if not has_receipt or not permitted_route:
+                return self._reject_integrity_review(msg,cycle_id,"rejected_transport_authority",
+                                                     "REPORT_NOT_DELIVERED_TO_AUTHORIZED_ROUTE")
+        if msg.get("transport") != actual_route:
+            return self._reject_integrity_review(msg,cycle_id,"rejected_transport_authority",
+                                                 "REVIEW_TRANSPORT_MISMATCH")
         # optional digest binding: if the review names a report digest it must match
         ext_digest = ""
         payload_obj, _ = security.extract_json_payload(raw_text)
