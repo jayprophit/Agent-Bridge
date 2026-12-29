@@ -1,0 +1,44 @@
+name: Main local scoped qualification
+on:
+  pull_request:
+    paths:
+      - 'docs/requirements/MAIN_LOCAL_SCOPED_CRITERIA.json'
+      - 'docs/requirements/PROBLEM_SOLUTION_REGISTRY.json'
+      - 'tools/qualify_main_local_evidence.py'
+      - 'engineering_bridge/**'
+      - 'tests/test_engineering_bridge.py'
+      - 'tests/test_main_local_scoped_criteria.py'
+      - '.github/workflows/main-local-scoped-qualification.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/requirements/MAIN_LOCAL_SCOPED_CRITERIA.json'
+      - 'docs/requirements/PROBLEM_SOLUTION_REGISTRY.json'
+      - 'tools/qualify_main_local_evidence.py'
+      - 'engineering_bridge/**'
+      - 'tests/test_engineering_bridge.py'
+      - 'tests/test_main_local_scoped_criteria.py'
+      - '.github/workflows/main-local-scoped-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-scoped-criteria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify exact-selector negative controls
+        run: python -m unittest tests.test_main_local_scoped_criteria -v
+      - name: Run exact local requirement selectors
+        run: python tools/qualify_main_local_evidence.py --out evidence/main-local-scoped-qualification.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: main-local-scoped-qualification
+          path: evidence/main-local-scoped-qualification.json
