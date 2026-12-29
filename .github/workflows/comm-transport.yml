@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: jayprophit/agent-bridge-comm
-          ref: 40fd74fe8c8b258b888c994098e9e692ae550fc2
+          ref: 1469530880875b93f385017342ee2d6302546e2f
           path: _comm_checkout
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -36,5 +36,5 @@ jobs:
           AGENT_BRIDGE_COMM_CHECKOUT: ${{ github.workspace }}/_comm_checkout
         run: |
           set -euo pipefail
-          test "$(git -C "$AGENT_BRIDGE_COMM_CHECKOUT" rev-parse HEAD)" = 40fd74fe8c8b258b888c994098e9e692ae550fc2
+          test "$(git -C "$AGENT_BRIDGE_COMM_CHECKOUT" rev-parse HEAD)" = 1469530880875b93f385017342ee2d6302546e2f
           python -m unittest discover -s tests -p test_engineering_comm_transport.py -v

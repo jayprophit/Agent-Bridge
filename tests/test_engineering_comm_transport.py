@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -72,9 +73,10 @@ class TestCommTransport(unittest.TestCase):
         self.report = self.bridge.submit_report(self.pid, self.cycle)
         self.assertEqual(self.report["status"], "queued_for_reviewer")
 
-    def client(self, name, *, cert=True):
+    def client(self, name, *, cert=True, version=2):
         return CommClient(self.url, identity=name, token_env="TEST_COMM_" + name.upper(),
-                          key_refs={"k0": "TEST_COMM_SIGN"}, ca_file=self.cert if cert else None)
+                          key_refs={"k0": "TEST_COMM_SIGN"}, ca_file=self.cert if cert else None,
+                          signature_version=version)
 
     def review(self, message_id="review-1", **changes):
         payload = {"schema": "agent-bridge.engineering/v1", "message_id": message_id,
@@ -92,7 +94,7 @@ class TestCommTransport(unittest.TestCase):
         report = self.kai.inbox()["messages"][0]
         self.assertTrue(self.kai.verify(report, sender="pi", act="REPORT"))
         self.assertEqual(report["payload"]["report_sha256"], self.report["body_sha256"])
-        self.assertTrue(self.kai.ack(report["message_id"]))
+        self.assertTrue(self.kai.ack(report["message_id"], expected_signature=report["signature"]))
         review = self.review()
         self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=review))
         # Actual DB commit succeeds, but the ACK is lost before reaching Comm.
@@ -107,14 +109,14 @@ class TestCommTransport(unittest.TestCase):
         self.store = BridgeStore(self.db)
         self.adapter = CommReviewTransport(self.store, self.pid, self.pi, reviewer="kai")
         original_ack = self.pi.ack
-        def assert_durable(mid):
+        def assert_durable(mid, **kw):
             another = BridgeStore(self.db)
             try:
                 self.assertEqual(len(another.rows("inbound_dedupe")), 1)
                 self.assertEqual(len(another.rows("messages", "direction='inbound'")), 1)
             finally:
                 another.close()
-            return original_ack(mid)
+            return original_ack(mid, **kw)
         with patch.object(self.pi, "ack", side_effect=assert_durable):
             self.assertEqual(self.adapter.poll_once(), {"status": "OK", "acked": 1, "held": 0})
         self.assertEqual(self.svc.get("review-1")["status"], "acked")
@@ -163,6 +165,70 @@ class TestCommTransport(unittest.TestCase):
         self.assertEqual(self.adapter.poll_once()["status"], "STOPPED")
         self.assertEqual(self.svc.get("review-1")["status"], "queued")
         self.assertEqual(self.store.rows("messages", "direction='inbound'"), [])
+
+    def test_three_completed_synthetic_report_review_cycles(self):
+        """Real wire/store transitions; reviewer is a local test fixture, not an independent AI."""
+        for index in range(3):
+            remote_report = self.kai.inbox()["messages"][0]
+            self.assertTrue(self.kai.verify(remote_report, sender="pi", act="REPORT"))
+            self.assertEqual(remote_report["signature_version"], 2)
+            self.assertTrue(self.kai.ack(remote_report["message_id"],
+                                         expected_signature=remote_report["signature"]))
+            response = self.review("cycle-review-" + str(index))
+            response["body"].update(verdict="approve", instructions=[], summary="Synthetic transport qualification")
+            self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=response,
+                                          expires_at=time.time() + 60))
+            self.assertEqual(self.adapter.poll_once(), {"status":"OK","acked":1,"held":0})
+            inbound = self.store.rows("messages", "cycle_id=? AND direction='inbound'", (self.cycle,))
+            self.assertEqual(len(inbound), 1)
+            result = self.bridge.process_review(inbound[0]["message_id"])
+            self.assertEqual(result["cycle_status"],"complete")
+            self.assertTrue(self.bridge.process_review(inbound[0]["message_id"])["idempotent_replay"])
+            self.assertEqual(self.svc.get(response["message_id"])["status"],"acked")
+            if index < 2:
+                self.cycle = self.bridge.start_cycle(self.pid)["cycle_id"]
+                self.report = self.bridge.submit_report(self.pid,self.cycle)
+        self.assertEqual(len(self.store.rows("cycles", "status='complete'")),3)
+        self.assertEqual(len(self.store.rows("inbound_dedupe")),3)
+        self.assertFalse(self.store.rows("tasks"))
+
+    def test_exact_ack_rejects_row_replacement_after_durable_persist(self):
+        original = self.review("race-review")
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=original))
+        real_ack = self.pi.ack
+        def replace_before_ack(mid, **kwargs):
+            self.svc._conn.execute("DELETE FROM messages WHERE message_id=?", (mid,))
+            changed = self.review(mid)
+            changed["body"]["summary"] = "Different signed review"
+            self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=changed))
+            return real_ack(mid, **kwargs)
+        with patch.object(self.pi,"ack",side_effect=replace_before_ack):
+            self.assertEqual(self.adapter.poll_once()["acked"],0)
+        self.assertEqual(self.svc.get("race-review")["status"],"queued")
+        self.assertEqual(self.adapter.poll_once()["acked"],0)
+        self.assertEqual(len(self.store.rows("inbound_dedupe")),1)
+
+    def test_legacy_nonexpiring_client_compatibility(self):
+        old_kai = self.client("kai", version=1)
+        old_pi = self.client("pi", version=1)
+        payload = self.review("legacy-compatible")
+        self.assertTrue(old_kai.send(recipient="pi",act="RESPOND",payload=payload))
+        row = self.svc.get("legacy-compatible")
+        self.assertTrue(old_pi.verify(row,sender="kai",act="RESPOND"))
+        self.assertTrue(old_pi.ack("legacy-compatible"))
+        self.assertFalse(old_kai.send(recipient="pi",act="RESPOND",payload=self.review("cannot-expire"),
+                                       expires_at=time.time()+60))
+
+    def test_v2_rejects_legacy_and_tampered_expiry(self):
+        legacy = self.client("kai", version=1)
+        self.assertTrue(legacy.send(recipient="pi",act="RESPOND",payload=self.review("legacy")))
+        self.assertFalse(self.pi.verify(self.svc.get("legacy"),sender="kai",act="RESPOND"))
+        self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=self.review("expiry"),
+                                      expires_at=time.time()+60))
+        row = self.svc.get("expiry")
+        self.assertTrue(self.pi.verify(row,sender="kai",act="RESPOND"))
+        self.assertFalse(self.pi.verify(dict(row,expires_at=row["expires_at"]+1),sender="kai",act="RESPOND"))
+        self.assertFalse(self.pi.verify(dict(row,signature_version=1),sender="kai",act="RESPOND"))
 
     def test_wrong_ca_wrong_token_and_unconfigured_authority(self):
         self.assertIsNone(self.client("pi", cert=False).inbox())
