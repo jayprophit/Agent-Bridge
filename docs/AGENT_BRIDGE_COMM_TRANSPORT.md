@@ -81,4 +81,4 @@ of completed review, independent acceptance, or task execution. The receiver
 must not share a service signing key with an untrusted party; this is a trusted
 service HMAC design, not end-to-end agent signatures.
 
-Pinned candidate Comm commit: `1469530880875b93f385017342ee2d6302546e2f` (PR #61, pending merge and hosted qualification). No production dependency cutover until both repositories qualify.
+Pinned canonical Comm commit: `e89d145a3b2210d8fb37a2885c363624609ec5a2` (PR #61 merged and post-merge verified; exact tree `e97b30fe601217d0d5675457a2098b88317e7f9d`). The previous tested Comm candidate had this same tree. No production dependency cutover until the current Bridge merge tree also qualifies.

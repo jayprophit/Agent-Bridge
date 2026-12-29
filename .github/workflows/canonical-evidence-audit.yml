@@ -1,0 +1,37 @@
+name: Canonical requirement evidence inventory
+on:
+  pull_request:
+    paths:
+      - 'tools/audit_canonical_requirements.py'
+      - 'tests/test_canonical_evidence_audit.py'
+      - 'docs/requirements/**'
+      - '.github/workflows/canonical-evidence-audit.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/audit_canonical_requirements.py'
+      - 'tests/test_canonical_evidence_audit.py'
+      - 'docs/requirements/**'
+      - '.github/workflows/canonical-evidence-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Audit negative controls
+        run: python -m unittest discover -s tests -p 'test_canonical_evidence_audit.py' -v
+      - name: Generate 450-ID read-only inventory
+        run: python tools/audit_canonical_requirements.py --out evidence/canonical-audit.json --csv evidence/canonical-audit.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: canonical-requirement-evidence-inventory
+          path: evidence/canonical-audit.*
