@@ -1,7 +1,7 @@
 """Review transport acceptance must never substitute for task completion."""
 import json
 import unittest
-from test_engineering_bridge import Base, SimHooks, instr, review
+from tests.test_engineering_bridge import Base, SimHooks, instr, review
 from engineering_bridge.engine import CYCLE_AWAITING_REVIEW, TASK_BLOCKED, TASK_VERIFIED
 
 
