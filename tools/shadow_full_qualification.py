@@ -104,19 +104,32 @@ class Ledger:
 
     def receipt(self, selected, exit_code):
         require(self.executed == selected, "selection order mismatch")
-        require(set(self.reports) == set(selected), "executed receipt union mismatch")
         require(exit_code == 0, "pytest nonzero")
-        for node, phases in self.reports.items():
-            normal = [p for p in phases if not p["subtest"] and p["phase"] in ("setup","call","teardown")]
-            require(len(normal) == len({p["phase"] for p in normal}), "duplicate lifecycle phase")
-            require(any(p["phase"] == "setup" for p in normal)
-                    and any(p["phase"] == "teardown" for p in normal), "missing lifecycle phase")
-            require(all(p["outcome"] in ("passed","skipped") for p in phases), "failed test phase")
-            require(all(p.get("reason") for p in phases if p["outcome"] == "skipped"), "unexplained skip")
-            require(any(p["phase"] == "call" for p in normal)
-                    or any(p["phase"] == "setup" and p["outcome"] == "skipped" for p in normal),
-                    "test neither executed nor explicitly skipped")
+        validate_receipts(self.reports, selected)
         return self.reports
+
+
+def validate_receipts(reports, selected, *, mutation=False):
+    require(isinstance(reports, dict) and set(reports)==set(selected)
+            and len(selected)==len(set(selected)), "executed receipt union mismatch")
+    for node, phases in reports.items():
+        require(isinstance(phases,list) and phases, "empty test receipt")
+        require(all(isinstance(p,dict) and p.get("phase") in ("setup","call","teardown")
+                    and type(p.get("subtest")) is bool
+                    and p.get("outcome") in ("passed","skipped") for p in phases), "invalid test phase")
+        normal = [p for p in phases if not p["subtest"]]
+        lifecycle = [p["phase"] for p in normal]
+        require(lifecycle in (["setup","call","teardown"],["setup","teardown"]),
+                "missing, duplicate or out-of-order lifecycle phase")
+        require(all(p.get("reason") for p in phases if p["outcome"]=="skipped"), "unexplained skip")
+        if lifecycle==["setup","teardown"]:
+            require(normal[0]["outcome"]=="skipped","test neither executed nor explicitly skipped")
+        else:
+            require(normal[0]["outcome"]=="passed","call recorded after skipped setup")
+        if mutation:
+            require(lifecycle==["setup","call","teardown"]
+                    and all(p["outcome"]=="passed" for p in phases),"outer mutation test skipped or failed")
+    return reports
 
 
 def pytest_run(args, ledger):
@@ -159,6 +172,15 @@ def validate_plan(plan):
     for k,v in revision().items():
         require(plan[k]==v,"manifest revision mismatch")
     require(set(plan["assignments"])==set(SHARDS),"invalid shard set")
+    collected=[x["node"] for x in plan["collection"]]
+    require(len(collected)==len(set(collected)) and set(MUTATION_NODES)<=set(collected),
+            "duplicate or missing original collection node")
+    catalog=plan["mutation_catalog"]
+    require(len(catalog)==31 and len({x["id"] for x in catalog})==31
+            and sum(x["group"]=="M1F" for x in catalog)==23
+            and all(MUTATION_NODES.get(x["node"])==x["group"] and x["id"].startswith(x["group"]+":")
+                    and x["label"] and x["target"] and x["expected"] and x["targets"] for x in catalog),
+            "invalid original mutation catalog")
     nodes=[n for row in plan["assignments"].values() for n in row["nodes"]]
     cases=[m for row in plan["assignments"].values() for m in row["mutations"]]
     require(len(nodes)==len(set(nodes)) and set(nodes)=={x["node"] for x in plan["collection"]}-set(MUTATION_NODES),
@@ -180,6 +202,12 @@ def run_nodes(plan, shard, out):
     write(out,{"nodes":reports,"exit_code":code})
 
 
+def validate_mutation_evidence_scope(raw, case):
+    kinds={"M1F":"M1F-actions-intake-mutations","M1E":"M1E-approved-grant-mutations"}
+    require(raw.get("kind")==kinds[case["group"]] and raw.get("targets")==case["targets"]
+            and isinstance(raw.get("records"),list) and len(raw["records"])==1,"wrong mutation evidence scope")
+
+
 def run_case(case, out):
     clean_environment()
     out=Path(out).resolve()
@@ -188,10 +216,9 @@ def run_case(case, out):
     ledger=Ledger(selection=[case["node"]],mutation=case)
     code=pytest_run([case["node"]],ledger)
     reports=ledger.receipt([case["node"]],code)
-    require(all(p["outcome"]=="passed" for phase in reports.values() for p in phase),
-            "outer mutation test skipped or failed")
+    validate_receipts(reports,[case["node"]],mutation=True)
     raw=read(evidence)
-    require(raw["targets"]==case["targets"] and len(raw["records"])==1,"wrong mutation evidence scope")
+    validate_mutation_evidence_scope(raw,case)
     r=raw["records"][0]
     require(r["mutation"]==case["label"] and r["target"]==case["target"]
             and r["targeted_tests"]==case["expected"],"mutation record identity mismatch")
@@ -243,13 +270,11 @@ def verify(plan_path, receipts, out):
         if assignment["nodes"]:
             receipt=read(root/"nodes.json")
             nodes=receipt["nodes"]
-            require(receipt["exit_code"]==0 and set(nodes)==set(assignment["nodes"]),"ordinary node receipt mismatch")
+            require(receipt["exit_code"]==0,"ordinary node receipt mismatch")
+            validate_receipts(nodes,assignment["nodes"])
             require(not found_nodes.intersection(nodes),"duplicate ordinary receipt")
             found_nodes.update(nodes)
             for node, phases in nodes.items():
-                require(all(p["outcome"] in ("passed","skipped") for p in phases),"bad node outcome")
-                require(any(p["phase"]=="setup" for p in phases) and any(p["phase"]=="teardown" for p in phases),
-                        "missing phase")
                 reasons=[p.get("reason") for p in phases if p["outcome"]=="skipped"]
                 if reasons:
                     require(all(reasons),"unexplained skip")
@@ -261,10 +286,11 @@ def verify(plan_path, receipts, out):
             receipt=read(root/(cid+".receipt.json"))
             raw=(root/(cid+".receipt.mutation.json")).read_bytes()
             require(hashlib.sha256(raw).hexdigest()==receipt["evidence_sha256"],"mutation evidence digest mismatch")
-            record=json.loads(raw)["records"]
-            require(receipt["case"]==case and record==[receipt["record"]],"mutation receipt identity mismatch")
-            require(set(receipt["outer"])=={case["node"]}
-                    and all(p["outcome"]=="passed" for p in receipt["outer"][case["node"]]),"bad outer mutation test")
+            raw_evidence=json.loads(raw)
+            validate_mutation_evidence_scope(raw_evidence,case)
+            require(read(root/(cid+".case.json"))==case and receipt["case"]==case
+                    and raw_evidence["records"]==[receipt["record"]],"mutation receipt identity mismatch")
+            validate_receipts(receipt["outer"],[case["node"]],mutation=True)
             r=receipt["record"]
             require(r["mutation"]==case["label"] and r["target"]==case["target"]
                     and r["targeted_tests"]==case["expected"] and r["anchor_match_count"]==1
