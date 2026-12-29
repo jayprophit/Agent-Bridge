@@ -82,3 +82,35 @@ must not share a service signing key with an untrusted party; this is a trusted
 service HMAC design, not end-to-end agent signatures.
 
 Pinned candidate Comm commit: `1469530880875b93f385017342ee2d6302546e2f` (PR #61, pending merge and hosted qualification). No production dependency cutover until both repositories qualify.
+
+## Bounded unattended polling (candidate v2 extension)
+
+For Comm PR #62 and later compatible servers, explicitly configure
+`signature_version=2, paged_inbox=True` on the polling client. This enables the
+read-only `/api/inbox-page` endpoint. A deployment that still runs only the old
+API should leave `paged_inbox=False`; opting into bounded mode without the
+endpoint fails closed, without falling back to an unbounded response.
+
+The service limits each response to 20 rows/1.5 MB and freezes a sweep highwater
+so continuous new arrivals cannot postpone the next sweep indefinitely. The
+adapter persists a cursor in the existing BridgeStore, scoped to service origin,
+programme, executor identity and reviewer. An exact compare-and-swap with a
+monotonic generation fences a slower concurrent poll, including when a sweep
+wraps. Every completed page advances past held rows; at the end the cursor resets
+to zero and those rows are revisited. Unreadable sequence markers are held
+without acknowledgements. After crash or lost ACK, the existing exact
+durability/dedupe/signature boundary still applies.
+
+In bounded mode `held` counts attempted but unacknowledged rows in the page, not
+the size of the unseen backlog. `more_pending` means more rows in that bounded
+sweep; `MORE` means a successful page with further work. A malformed page or
+malformed durable cursor is held/unavailable rather than guessed or advanced.
+
+Cross-repository qualification covers 25 held rows before a valid review,
+restart mid-sweep, new arrivals beyond fixed highwater, large Unicode pages,
+unreadable markers, cursor corruption and stale compare-and-swap. All tested
+messages are synthetic in disposable SQLite stores over loopback TLS.
+This does not establish production operation or independent AI acceptance.
+
+Pinned Comm paging candidate: `8bb5c28eca8c687d98054cab405216fcb18ec72d` (PR #62). The
+paired Bridge change depends on both Bridge #21 and qualified Comm #62.

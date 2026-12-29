@@ -28,6 +28,8 @@ _ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _SHA = re.compile(r"[a-f0-9]{64}")
 _SCHEMA = "agent-bridge.engineering/v1"
 _LIMIT = 2_000_000
+_PAGE_LIMIT = 20
+_MAX_SEQUENCE = 2**63 - 1
 
 
 def _matches(pattern, value):
@@ -68,7 +70,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 class CommClient:
     def __init__(self, base_url: str, *, identity: str, token_env: str,
                  key_refs: dict[str, str], ca_file: str | None = None,
-                 timeout_s: int = 10, signature_version: int = 1):
+                 timeout_s: int = 10, signature_version: int = 1, paged_inbox: bool = False):
         parsed = urllib.parse.urlsplit(base_url)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username
                 or parsed.password or parsed.path not in ("", "/")
@@ -78,13 +80,15 @@ class CommClient:
                 or not all(_matches(_ID, k) and isinstance(v, str) and v
                            for k, v in key_refs.items())
                 or type(timeout_s) is not int or not 1 <= timeout_s <= 30
-                or type(signature_version) is not int or signature_version not in (1, 2)):
+                or type(signature_version) is not int or signature_version not in (1, 2)
+                or type(paged_inbox) is not bool or (paged_inbox and signature_version != 2)):
             raise ValueError("invalid Comm client configuration")
         self.base = base_url.rstrip("/")
         self.identity, self.token_env = identity, token_env
         self._key_refs = dict(key_refs)
         self._timeout = timeout_s
         self.signature_version = signature_version
+        self.paged_inbox = paged_inbox
         self._opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), _NoRedirect(),
             urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=ca_file)))
@@ -139,6 +143,45 @@ class CommClient:
 
     def inbox(self):
         return self._request("/api/inbox?" + urllib.parse.urlencode({"recipient": self.identity}))
+
+    def inbox_page(self, *, after_sequence=0, through_sequence=None, limit=_PAGE_LIMIT):
+        """Fetch and validate a bounded page. No fallback to the legacy route."""
+        if (not self.paged_inbox or type(limit) is not int or not 1 <= limit <= _PAGE_LIMIT
+                or type(after_sequence) is not int or not 0 <= after_sequence <= _MAX_SEQUENCE
+                or (through_sequence is None and after_sequence != 0)
+                or (through_sequence is not None and
+                    (type(through_sequence) is not int
+                     or not after_sequence <= through_sequence <= _MAX_SEQUENCE))):
+            return None
+        query = {"recipient": self.identity, "limit": limit, "after_sequence": after_sequence}
+        if through_sequence is not None:
+            query["through_sequence"] = through_sequence
+        page = self._request("/api/inbox-page?" + urllib.parse.urlencode(query))
+        if (not isinstance(page, dict)
+                or set(page) != {"ok", "page_version", "messages", "after_sequence",
+                                 "through_sequence", "next_sequence", "has_more"}
+                or page["ok"] is not True or type(page["page_version"]) is not int
+                or page["page_version"] != 1 or type(page["after_sequence"]) is not int
+                or page["after_sequence"] != after_sequence
+                or type(page["through_sequence"]) is not int
+                or not after_sequence <= page["through_sequence"] <= _MAX_SEQUENCE
+                or (through_sequence is not None and page["through_sequence"] != through_sequence)
+                or type(page["next_sequence"]) is not int
+                or type(page["has_more"]) is not bool
+                or not isinstance(page["messages"], list) or len(page["messages"]) > limit):
+            return None
+        last = after_sequence
+        for row in page["messages"]:
+            if (not isinstance(row, dict) or type(row.get("sequence")) is not int
+                    or not last < row["sequence"] <= page["through_sequence"]):
+                return None
+            if "unreadable" in row and (row["unreadable"] is not True or set(row) != {"sequence","unreadable"}):
+                return None
+            last = row["sequence"]
+        if (page["next_sequence"] != last
+                or (page["has_more"] and (not page["messages"] or last >= page["through_sequence"]))):
+            return None
+        return page
 
     def verify(self, row, *, sender, act):
         """Verify local digest/HMAC, signed identity binding, and server revocation."""
@@ -308,11 +351,65 @@ class CommReviewTransport(Adapter):
                       " VALUES(?,?,?,?,?)", (self.name, mid, body_sha, now, local_mid))
         return True
 
+    def _cursor_key(self):
+        return "comm_page_cursor:" + sha256_hex(canonical_json(
+            [self.client.base, self.client.identity, self.programme_id, self.reviewer]))[:32]
+
+    def _cursor_snapshot(self, c):
+        row = c.execute("SELECT value_json FROM settings WHERE programme_id=? AND key=?",
+                        (self.programme_id, self._cursor_key())).fetchone()
+        raw = row[0] if row else None
+        if raw is None:
+            return raw, {"after_sequence": 0, "through_sequence": None, "generation": 0}
+        try:
+            value = json.loads(raw, object_pairs_hook=_unique_pairs, parse_constant=_reject_constant)
+            if (not isinstance(value, dict)
+                    or set(value) != {"after_sequence", "through_sequence", "generation"}
+                    or type(value["after_sequence"]) is not int
+                    or not 0 <= value["after_sequence"] <= _MAX_SEQUENCE
+                    or type(value["generation"]) is not int or not 0 <= value["generation"] < _MAX_SEQUENCE
+                    or (value["through_sequence"] is None and value["after_sequence"] != 0)
+                    or (value["through_sequence"] is not None and
+                        (type(value["through_sequence"]) is not int
+                         or not value["after_sequence"] < value["through_sequence"] <= _MAX_SEQUENCE))):
+                raise ValueError("invalid cursor")
+            return raw, value
+        except (ValueError, TypeError, RecursionError):
+            return raw, None
+
+    def _advance_cursor(self, prior_raw, prior, page):
+        # CAS prevents a slower concurrent poll from moving a cursor back.
+        # A new generation prevents an ABA at the end-of-sweep reset.
+        with self.store.tx() as c:
+            if not self._configured(c):
+                return False
+            current_raw, current = self._cursor_snapshot(c)
+            if current is None:
+                return False
+            if current_raw != prior_raw:
+                return True  # another poll already moved this cursor
+            state = {"after_sequence": page["next_sequence"] if page["has_more"] else 0,
+                     "through_sequence": page["through_sequence"] if page["has_more"] else None,
+                     "generation": prior["generation"] + 1}
+            c.execute("INSERT INTO settings(programme_id,key,value_json,updated_at) VALUES(?,?,?,?) "
+                      "ON CONFLICT(programme_id,key) DO UPDATE SET value_json=excluded.value_json,"
+                      "updated_at=excluded.updated_at",
+                      (self.programme_id,self._cursor_key(),canonical_json(state),self.store.now()))
+            return True
+
     def poll_once(self):
+        paging = self.client.paged_inbox
         with self.store.tx() as c:
             if not self._configured(c):
                 return {"status": "STOPPED", "acked": 0, "held": 0}
-        result = self.client.inbox()
+            prior_raw, prior = self._cursor_snapshot(c) if paging else (None, None)
+        if paging:
+            if prior is None:
+                return {"status": "UNAVAILABLE", "acked": 0, "held": 0}
+            result = self.client.inbox_page(after_sequence=prior["after_sequence"],
+                                            through_sequence=prior["through_sequence"])
+        else:
+            result = self.client.inbox()
         messages = result.get("messages") if result else None
         if not isinstance(messages, list):
             return {"status": "UNAVAILABLE", "acked": 0, "held": 0}
@@ -332,6 +429,14 @@ class CommReviewTransport(Adapter):
                     held += 1
             except Exception:
                 held += 1  # a persistence failure never acknowledges the message
+        if paging:
+            try:
+                advanced = self._advance_cursor(prior_raw, prior, result)
+            except Exception:
+                advanced = False  # safe replay; never advance on failed local commit
+            more = result["has_more"]
+            return {"status": "HELD" if held or not advanced else ("MORE" if more else "OK"),
+                    "acked": acked, "held": held, "more_pending": more}
         held += max(0, len(messages) - 20)
         return {"status": "HELD" if held else "OK", "acked": acked, "held": held}
 

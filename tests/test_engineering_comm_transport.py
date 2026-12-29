@@ -73,10 +73,10 @@ class TestCommTransport(unittest.TestCase):
         self.report = self.bridge.submit_report(self.pid, self.cycle)
         self.assertEqual(self.report["status"], "queued_for_reviewer")
 
-    def client(self, name, *, cert=True, version=2):
+    def client(self, name, *, cert=True, version=2, paged=False):
         return CommClient(self.url, identity=name, token_env="TEST_COMM_" + name.upper(),
                           key_refs={"k0": "TEST_COMM_SIGN"}, ca_file=self.cert if cert else None,
-                          signature_version=version)
+                          signature_version=version, paged_inbox=paged)
 
     def review(self, message_id="review-1", **changes):
         payload = {"schema": "agent-bridge.engineering/v1", "message_id": message_id,
@@ -229,6 +229,96 @@ class TestCommTransport(unittest.TestCase):
         self.assertTrue(self.pi.verify(row,sender="kai",act="RESPOND"))
         self.assertFalse(self.pi.verify(dict(row,expires_at=row["expires_at"]+1),sender="kai",act="RESPOND"))
         self.assertFalse(self.pi.verify(dict(row,signature_version=1),sender="kai",act="RESPOND"))
+
+    def test_paged_inbox_held_prefix_cannot_starve_valid_after_restart(self):
+        # 25 legitimate signed but wrong-sender messages appear before a valid review.
+        other = self.client("other")
+        for index in range(25):
+            self.assertTrue(other.send(recipient="pi", act="RESPOND",
+                                       payload=self.review("held-" + str(index))))
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review("after-held")))
+        paged = self.client("pi", paged=True)
+        adapter = CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        first = adapter.poll_once()
+        self.assertEqual(first, {"status":"HELD","acked":0,"held":20,"more_pending":True})
+        self.store.close()
+        self.store = BridgeStore(self.db)
+        adapter = CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        second = adapter.poll_once()
+        self.assertEqual(second, {"status":"HELD","acked":1,"held":5,"more_pending":False})
+        self.assertEqual(self.svc.get("after-held")["status"],"acked")
+        self.assertEqual(len(self.store.rows("inbound_dedupe")),1)
+        self.assertTrue(all(self.svc.get("held-"+str(i))["status"]=="queued" for i in range(25)))
+        # End of sweep resets cursor: old held messages are revisited, not lost.
+        self.assertEqual(adapter.poll_once()["held"],20)
+
+    def test_paged_inbox_fixed_highwater_does_not_follow_new_arrivals_forever(self):
+        other=self.client("other")
+        for i in range(21):
+            self.assertTrue(other.send(recipient="pi",act="RESPOND",payload=self.review("prior-"+str(i))))
+        paged=self.client("pi",paged=True)
+        adapter=CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        self.assertTrue(adapter.poll_once()["more_pending"])
+        self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=self.review("new-arrival")))
+        second=adapter.poll_once()
+        self.assertEqual(second,{"status":"HELD","acked":0,"held":1,"more_pending":False})
+        self.assertEqual(self.svc.get("new-arrival")["status"],"queued")
+        self.assertTrue(adapter.poll_once()["more_pending"])
+        self.assertEqual(adapter.poll_once()["acked"],1)
+        self.assertEqual(self.svc.get("new-arrival")["status"],"acked")
+
+    def test_paged_inbox_large_rows_and_corrupt_marker_do_not_block_valid(self):
+        for i in range(2):
+            result = self.svc.send("other","pi","REPORT",{"text":"😀"*90_000},
+                                   message_id="large-"+str(i),signature_version=2)
+            self.assertTrue(result["ok"])
+        self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=self.review("corrupt")))
+        self.svc._conn.execute("UPDATE messages SET payload='broken-json' WHERE message_id='corrupt'")
+        self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=self.review("after-large")))
+        paged=self.client("pi",paged=True)
+        adapter=CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        first=adapter.poll_once()
+        self.assertTrue(first["more_pending"])
+        self.assertEqual(first["held"],1)
+        self.assertEqual(adapter.poll_once()["acked"],1)
+        self.assertEqual(self.svc.get("after-large")["status"],"acked")
+        self.assertEqual(self.svc._conn.execute("SELECT status FROM messages WHERE message_id='corrupt'").fetchone()[0],"queued")
+
+    def test_paged_cursor_compare_and_swap_fences_slow_poll(self):
+        paged=self.client("pi",paged=True)
+        adapter=CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        with self.store.tx() as conn:
+            raw,start=adapter._cursor_snapshot(conn)
+        self.assertTrue(adapter._advance_cursor(raw,start,{"has_more":True,"next_sequence":20,"through_sequence":30}))
+        with self.store.tx() as conn:
+            raw1,first=adapter._cursor_snapshot(conn)
+        self.assertEqual(first,{"after_sequence":20,"through_sequence":30,"generation":1})
+        self.assertTrue(adapter._advance_cursor(raw1,first,{"has_more":False,"next_sequence":30,"through_sequence":30}))
+        # Slow first poll tries to write its obsolete page after a sweep reset.
+        self.assertTrue(adapter._advance_cursor(raw,start,{"has_more":True,"next_sequence":20,"through_sequence":30}))
+        with self.store.tx() as conn:
+            _,end=adapter._cursor_snapshot(conn)
+        self.assertEqual(end,{"after_sequence":0,"through_sequence":None,"generation":2})
+
+    def test_paged_cursor_corruption_holds_without_remote_access(self):
+        paged=self.client("pi",paged=True)
+        adapter=CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        self.store.set_setting(self.pid,adapter._cursor_key(),{"after_sequence":7,"through_sequence":None,"generation":2})
+        with patch.object(paged,"inbox_page") as fetch:
+            self.assertEqual(adapter.poll_once()["status"],"UNAVAILABLE")
+            fetch.assert_not_called()
+
+    def test_paged_inbox_rejects_invalid_cursor_and_fails_closed_without_fallback(self):
+        paged=self.client("pi",paged=True)
+        adapter=CommReviewTransport(self.store,self.pid,paged,reviewer="kai")
+        self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=self.review("valid")))
+        bad={"ok":True,"page_version":1,"after_sequence":0,"through_sequence":100,
+             "next_sequence":99,"has_more":True,"messages":[]}
+        with patch.object(paged,"_request",return_value=bad), patch.object(paged,"inbox") as fallback:
+            self.assertEqual(adapter.poll_once()["status"],"UNAVAILABLE")
+            fallback.assert_not_called()
+        self.assertEqual(self.svc.get("valid")["status"],"queued")
+        self.assertEqual(adapter.poll_once()["acked"],1)
 
     def test_wrong_ca_wrong_token_and_unconfigured_authority(self):
         self.assertIsNone(self.client("pi", cert=False).inbox())
