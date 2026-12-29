@@ -42,6 +42,7 @@ TASK_RETRY = "retry"
 TASK_VERIFIED = "verified"           # verified, not yet published
 TASK_DONE = "done"                   # verified + published/verified CI
 TASK_BLOCKED = "blocked"
+TASK_RECONCILE = "reconciliation_required"
 TASK_AWAITING_OWNER = "awaiting_owner_gate"
 
 MAX_REVIEW_ATTEMPTS = 3
@@ -549,7 +550,7 @@ class EngineeringBridge:
         ci_status = "unknown"
         for t in tasks:
             detail = _loads(t.get("detail"), {})
-            if t["status"] == TASK_BLOCKED:
+            if t["status"] in (TASK_BLOCKED, TASK_RECONCILE):
                 blockers.append(f"{t['task_id']}: {detail.get('blocker', 'blocked')}")
             if t["status"] == TASK_AWAITING_OWNER:
                 blockers.append(f"{t['task_id']}: owner gate {t['owner_gate']}")
@@ -841,7 +842,36 @@ class EngineeringBridge:
         self.store.update("tasks", "task_id", task_id, changes)
         return self.store.row("tasks", "task_id", task_id)
 
+    def _finish_attempt(self, task: dict[str, Any], **changes: Any) -> bool:
+        changes["updated_at"] = self.store.now()
+        assignments = ", ".join(f"{key}=?" for key in changes)
+        with self.store.tx() as c:
+            result = c.execute(f"UPDATE tasks SET {assignments} WHERE task_id=? AND status=? AND attempt=?",
+                               (*changes.values(), task["task_id"], TASK_RUNNING, task["attempt"]))
+            return result.rowcount == 1
+
+    def _attempt_current(self, task: dict[str, Any]) -> bool:
+        current = self.store.row("tasks", "task_id", task["task_id"]) or {}
+        return current.get("status") == TASK_RUNNING and current.get("attempt") == task["attempt"]
+
+    def _lost_attempt(self, task: dict[str, Any]) -> dict[str, Any]:
+        current = self.store.row("tasks", "task_id", task["task_id"]) or {}
+        return {"task_id": task["task_id"], "status": current.get("status", TASK_RECONCILE),
+                "stopped": "ATTEMPT_FENCED"}
+
     def run_task(self, task_id: str, hooks: Any | None = None) -> dict[str, Any]:
+        """Direct callers share the programme lock used by the cycle runner."""
+        task = self.store.row("tasks", "task_id", task_id)
+        if not task:
+            raise BridgeError("unknown task")
+        try:
+            with self._programme_lock(task["programme_id"]):
+                return self._run_task_locked(task_id, hooks)
+        except LockHeld:
+            current = self.store.row("tasks", "task_id", task_id) or task
+            return {"task_id": task_id, "status": current["status"], "stopped": "LOCK_HELD"}
+
+    def _run_task_locked(self, task_id: str, hooks: Any | None = None) -> dict[str, Any]:
         task = self.store.row("tasks", "task_id", task_id)
         if not task:
             raise BridgeError("unknown task")
@@ -852,11 +882,33 @@ class EngineeringBridge:
                              programme_id=pid, cycle_id=cycle_id)
             return {"task_id": task_id, "status": TASK_AWAITING_OWNER,
                     "owner_gate": task.get("owner_gate")}
+        reason = self._stop_reason(pid)
+        if reason:
+            return {"task_id": task_id, "status": task["status"], "stopped": reason}
+        if task["status"] not in (TASK_PLANNED, TASK_RETRY):
+            return {"task_id": task_id, "status": task["status"], "not_dispatched": True}
         cfg = self.get_config(pid)
+        if cfg.get("execution_mode") == "manual_approval" and not self.store.get_setting(
+                pid, "approved_task:" + task_id):
+            return {"task_id": task_id, "status": task["status"], "stopped": "AWAITING_OWNER_APPROVAL"}
+        if cfg.get("execution_mode") == "pause_stage":
+            return {"task_id": task_id, "status": task["status"], "stopped": "PAUSED"}
         controls = cfg["controls"]
         attempt = int(task["attempt"]) + 1
         max_attempts = int(task["max_attempts"] or 3)
-        self._task_update(task_id, status=TASK_RUNNING, attempt=attempt)
+        with self.store.tx() as c:
+            if c.execute("SELECT 1 FROM tasks WHERE programme_id=? AND task_id!=? AND status IN (?,?)",
+                         (pid, task_id, TASK_RUNNING, TASK_RECONCILE)).fetchone():
+                return {"task_id": task_id, "status": task["status"], "stopped": "RECONCILIATION_REQUIRED"}
+            claimed = c.execute(
+                "UPDATE tasks SET status=?,attempt=?,updated_at=? "
+                "WHERE task_id=? AND status IN (?,?) AND attempt=?",
+                (TASK_RUNNING, attempt, self.store.now(), task_id,
+                 TASK_PLANNED, TASK_RETRY, attempt-1))
+            if claimed.rowcount != 1:
+                current = c.execute("SELECT status FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+                return {"task_id": task_id, "status": current[0], "not_dispatched": True}
+        task = {**task, "attempt": attempt}
         cyc = self.store.row("cycles", "cycle_id", cycle_id)
         if cyc and stage_index(cyc["stage"]) > 0:
             # a new bounded attempt always restarts the loop at DISCOVER
@@ -875,6 +927,8 @@ class EngineeringBridge:
             outcome = hooks.execute(task) or {}
         except Exception as e:
             outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}: {e}"}
+        if not self._attempt_current(task):
+            return self._lost_attempt(task)
         detail["execute"] = _bounded(outcome)
         if not outcome.get("ok"):
             return self._retry_or_block(task, f"build failed: {outcome.get('error', 'not ok')}",
@@ -961,12 +1015,16 @@ class EngineeringBridge:
             if not hasattr(hooks, "publish"):
                 return self._block(task, "NO_PUBLISHER_HOOK",
                                    "auto_publish enabled without a publish hook")
+            if not self._attempt_current(task):
+                return self._lost_attempt(task)
             self.advance_stage(cycle_id, "COMMIT", require_evidence=False)
             self.advance_stage(cycle_id, "PUSH", require_evidence=False)
             try:
                 pub = hooks.publish(task, outcome) or {}
             except Exception as e:
                 pub = {"ok": False, "detail": f"publisher fault: {type(e).__name__}"}
+            if not self._attempt_current(task):
+                return self._lost_attempt(task)
             publish_detail = _bounded(pub)
             detail["publish"] = publish_detail
             if not pub.get("ok"):
@@ -983,8 +1041,9 @@ class EngineeringBridge:
             final_status = TASK_VERIFIED
 
         self.advance_stage(cycle_id, "CHECKPOINT", require_evidence=False)
-        self._task_update(task_id, status=final_status, evidence_sha256=evidence_sha,
-                          commit_sha=commit_sha, ci_status=ci_status, detail=canonical_json(detail))
+        if not self._finish_attempt(task, status=final_status, evidence_sha256=evidence_sha,
+                                    commit_sha=commit_sha, ci_status=ci_status, detail=canonical_json(detail)):
+            return self._lost_attempt(task)
         self.checkpoint(pid, cycle_id)
         self.advance_stage(cycle_id, "ADVANCE", require_evidence=False)
         # reset stage to DISCOVER for the next unit
@@ -1001,8 +1060,8 @@ class EngineeringBridge:
         detail["blocker"] = reason
         if attempt >= max_attempts:
             return self._block(task, "ATTEMPTS_EXHAUSTED", reason, detail)
-        self._task_update(task["task_id"], status=TASK_RETRY,
-                          detail=canonical_json(detail))
+        if not self._finish_attempt(task, status=TASK_RETRY, detail=canonical_json(detail)):
+            return self._lost_attempt(task)
         self.store.event("task.retry", {"task_id": task["task_id"], "reason": reason,
                                         "attempt": attempt},
                          programme_id=task["programme_id"], cycle_id=task["cycle_id"])
@@ -1013,7 +1072,8 @@ class EngineeringBridge:
                detail: dict[str, Any] | None = None) -> dict[str, Any]:
         detail = dict(detail or {})
         detail["blocker"] = f"{code}: {reason}"[:500]
-        self._task_update(task["task_id"], status=TASK_BLOCKED, detail=canonical_json(detail))
+        if not self._finish_attempt(task, status=TASK_BLOCKED, detail=canonical_json(detail)):
+            return self._lost_attempt(task)
         self.store.event("task.blocked", {"task_id": task["task_id"], "code": code,
                                           "reason": reason},
                          programme_id=task["programme_id"], cycle_id=task["cycle_id"])
@@ -1023,6 +1083,17 @@ class EngineeringBridge:
 
     def run_tasks(self, cycle_id: str, hooks: Any | None = None,
                   max_tasks: int = 20) -> list[dict[str, Any]]:
+        cycle = self.store.row("cycles", "cycle_id", cycle_id)
+        if not cycle:
+            raise BridgeError("unknown cycle")
+        try:
+            with self._programme_lock(cycle["programme_id"]):
+                return self._run_tasks_locked(cycle_id, hooks, max_tasks)
+        except LockHeld:
+            return [{"stopped": "LOCK_HELD"}]
+
+    def _run_tasks_locked(self, cycle_id: str, hooks: Any | None = None,
+                          max_tasks: int = 20) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         for _ in range(max_tasks):
             eligible = self.eligible_tasks(cycle_id)
@@ -1044,7 +1115,10 @@ class EngineeringBridge:
                 self.pause(pid, "pause_stage execution mode")
                 results.append({"task_id": task["task_id"], "stopped": "PAUSED"})
                 break
-            results.append(self.run_task(task["task_id"], hooks))
+            result = self._run_task_locked(task["task_id"], hooks)
+            results.append(result)
+            if result.get("stopped"):
+                break
         return results
 
     # ------------------------------------------------------------ checkpoints
@@ -1110,7 +1184,14 @@ class EngineeringBridge:
                 "head_sha256": prev_sha}
 
     def recover(self, programme_id: str) -> dict[str, Any]:
-        """Recover the latest verified checkpoint after an interruption."""
+        """Validate checkpoints and quarantine uncertain execution; never steal a live lease."""
+        try:
+            with self._programme_lock(programme_id):
+                return self._recover_locked(programme_id)
+        except LockHeld:
+            return {"recovered": False, "reason": "LOCK_HELD"}
+
+    def _recover_locked(self, programme_id: str) -> dict[str, Any]:
         report = self.verify_checkpoints(programme_id)
         if not report["ok"]:
             raise BridgeError("checkpoint chain failed verification: " +
@@ -1118,30 +1199,33 @@ class EngineeringBridge:
         ckpt = self.latest_checkpoint(programme_id)
         if not ckpt:
             return {"recovered": False, "reason": "no checkpoint"}
-        state = _loads(ckpt["state_json"], [])
-        # release stale programme lock from a dead instance
+        state = _loads(ckpt["state_json"], {})
+        uncertain = []
         with self.store.tx() as c:
-            c.execute("DELETE FROM locks WHERE name=?", ("programme:" + programme_id,))
-        reset = []
-        for t in self.store.rows("tasks", "programme_id=? AND status=?",
-                                 (programme_id, TASK_RUNNING)):
-            self._task_update(t["task_id"], status=TASK_RETRY, detail=canonical_json(
-                {**_loads(t.get("detail"), {}), "recovered": True}))
-            reset.append(t["task_id"])
-        cyc_state = state.get("cycle") or {}
-        if cyc_state.get("cycle_id"):
-            row = self.store.row("cycles", "cycle_id", cyc_state["cycle_id"])
-            if row and row["status"] == CYCLE_ACTIVE and cyc_state.get("status") == CYCLE_AWAITING_REVIEW:
-                self.store.update("cycles", "cycle_id", row["cycle_id"],
-                                  {"status": CYCLE_AWAITING_REVIEW})
+            # Recheck the current entry under the write lock. A running task may
+            # have performed an external effect before its worker disappeared.
+            for t in c.execute("SELECT * FROM tasks WHERE programme_id=? AND status=?",
+                               (programme_id, TASK_RUNNING)).fetchall():
+                detail = {**_loads(t["detail"], {}), "recovered": True,
+                          "blocker": "EXECUTION_OUTCOME_UNCERTAIN",
+                          "interrupted_attempt": t["attempt"]}
+                c.execute("UPDATE tasks SET status=?,detail=?,updated_at=? WHERE task_id=? AND status=?",
+                          (TASK_RECONCILE, canonical_json(detail), self.store.now(),
+                           t["task_id"], TASK_RUNNING))
+                uncertain.append(t["task_id"])
+            # Do not regress an authoritative cycle to an older snapshot.
+            # The snapshot is evidence, not a command to overwrite live state.
         self.store.set_setting(programme_id, "recovered_from", {
             "checkpoint_id": ckpt["checkpoint_id"], "sha256": ckpt["sha256"],
             "ts": self.store.now()})
         self.store.event("recovery.completed", {"checkpoint_id": ckpt["checkpoint_id"],
-                                                "reset_tasks": reset},
+                                                "reconciliation_required": uncertain},
                          programme_id=programme_id)
+        if uncertain:
+            self.checkpoint(programme_id, (self.current_cycle(programme_id) or {}).get("cycle_id"))
         return {"recovered": True, "checkpoint_id": ckpt["checkpoint_id"],
-                "checkpoint_seq": ckpt["seq"], "reset_tasks": reset,
+                "checkpoint_seq": ckpt["seq"], "reset_tasks": [],
+                "reconciliation_required": uncertain,
                 "chain_verified": True, "state": state}
 
     # --------------------------------------------------------------- the loop
@@ -1162,6 +1246,9 @@ class EngineeringBridge:
                     reason = self._stop_reason(programme_id)
                     if reason:
                         return {"programme_id": programme_id, "stopped": reason, "log": log}
+                    if self.store.rows("tasks", "programme_id=? AND status IN (?,?)",
+                                       (programme_id, TASK_RUNNING, TASK_RECONCILE), limit=1):
+                        return {"programme_id": programme_id, "stopped": "RECONCILIATION_REQUIRED", "log": log}
                     cfg = self.get_config(programme_id)
                     max_cycles = int(cfg.get("max_cycles") or 0)
                     cyc = self.current_cycle(programme_id)
@@ -1216,7 +1303,7 @@ class EngineeringBridge:
                                 "stopped": "AWAITING_OWNER", "log": log}
                     if cyc["status"] != CYCLE_AWAITING_REVIEW:
                         # tasks exist and remain eligible
-                        results = self.run_tasks(cycle_id, hooks)
+                        results = self._run_tasks_locked(cycle_id, hooks)
                         log.append({"tasks": results})
                         if any(isinstance(r, dict) and r.get("stopped") for r in results):
                             return {"programme_id": programme_id,
