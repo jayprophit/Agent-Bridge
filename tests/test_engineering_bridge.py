@@ -319,7 +319,7 @@ class TestConsecutiveCycles(Base):
 
 # --------------------------------------------------------------------------- 4 recovery
 class TestInterruptedRecovery(Base):
-    def test_restart_process_and_resume_without_duplication(self):
+    def test_restart_process_holds_uncertain_execution_without_duplication(self):
         hooks = SimHooks()
         self.bridge.configure(self.pid, max_attempts_per_task=3)
         self.bridge.run_cycle(self.pid, hooks=hooks)
@@ -333,7 +333,7 @@ class TestInterruptedRecovery(Base):
         task = self.store.rows("tasks", "programme_id=?", (self.pid,))[0]
         # simulate a crash mid-task: task stuck RUNNING, programme lock held by dead instance
         self.store.update("tasks", "task_id", task["task_id"], {"status": "running"})
-        self.store.acquire_lock("programme:" + self.pid, "dead-instance", 3600)
+        self.store.acquire_lock("programme:" + self.pid, "dead-instance", -1)
 
         # "new process": fresh store connection and fresh bridge object
         store2 = BridgeStore(self.db)
@@ -345,19 +345,22 @@ class TestInterruptedRecovery(Base):
             rec = bridge2.recover(self.pid)
             self.assertTrue(rec["recovered"])
             self.assertTrue(rec["chain_verified"])
-            self.assertIn(task["task_id"], rec["reset_tasks"])
+            self.assertIn(task["task_id"], rec["reconciliation_required"])
+            self.assertEqual(rec["reset_tasks"], [])
             restored = store2.row("tasks", "task_id", task["task_id"])
-            self.assertEqual(restored["status"], TASK_RETRY)
-            out = bridge2.run_cycle(self.pid, hooks=SimHooks())
-            self.assertEqual(out["stopped"], "AWAITING_REVIEW")
+            self.assertEqual(restored["status"], "reconciliation_required")
+            new_hooks = SimHooks()
+            out = bridge2.run_cycle(self.pid, hooks=new_hooks)
+            self.assertEqual(out["stopped"], "RECONCILIATION_REQUIRED")
+            self.assertEqual(new_hooks.calls["execute"], 0)
             done_task = store2.row("tasks", "task_id", task["task_id"])
-            self.assertEqual(done_task["status"], TASK_VERIFIED)
+            self.assertEqual(done_task["status"], "reconciliation_required")
             # the original report was not duplicated
             self.assertEqual(store2.row("messages", "message_id", report_msg_id)["message_id"],
                              report_msg_id)
             reports = store2.rows("messages", "programme_id=? AND kind='engineering_report'",
                                   (self.pid,))
-            self.assertEqual(len(reports), 2)  # initial + post-task report, no repeats
+            self.assertEqual(len(reports), 1)  # initial report only; no false post-task claim
         finally:
             store2.close()
 
