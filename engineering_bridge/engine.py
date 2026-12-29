@@ -634,6 +634,11 @@ class EngineeringBridge:
         return msg
 
     def process_review(self, inbound_message_id: str) -> dict[str, Any]:
+        """Commit review, tasks, cycle transition and checkpoint as one unit."""
+        with self.store.tx():
+            return self._process_review(inbound_message_id)
+
+    def _process_review(self, inbound_message_id: str) -> dict[str, Any]:
         msg = self.store.row("messages", "message_id", inbound_message_id)
         if not msg:
             raise BridgeError("unknown message")
@@ -655,6 +660,8 @@ class EngineeringBridge:
 
         # --- binding: the review must answer the LATEST report of this cycle
         cyc_row = self.store.row("cycles", "cycle_id", cycle_id) or {}
+        if cyc_row.get("programme_id") != pid:
+            raise BridgeError("review cycle belongs to another programme or is missing")
         reports = self.store.rows(
             "messages",
             "programme_id=? AND cycle_id=? AND direction='outbound' AND kind IN ('engineering_report','clipboard_report','github_report','relay_report')",
@@ -671,6 +678,19 @@ class EngineeringBridge:
         if ext_digest and latest_report is not None and ext_digest != latest_report["body_sha256"] and ext_digest != latest_report.get("evidence_sha256"):
             return self._reject_stale_review(msg, cycle_id, "digest:" + ext_digest[:16],
                                              (latest_report.get("evidence_sha256") or latest_report["body_sha256"])[:16])
+        # One accepted review per report. Concurrent distinct review IDs
+        # must not replace an accepted decision or advance the same cycle twice.
+        if bound_parent and self.store.rows(
+                "messages", "programme_id=? AND cycle_id=? AND parent_message_id=? "
+                "AND direction='inbound' AND status='accepted' AND message_id!=?",
+                (pid, cycle_id, bound_parent, inbound_message_id), limit=1):
+            self.store.update("messages", "message_id", inbound_message_id, {
+                "status": "rejected_duplicate_review", "acceptance": "REPORT_ALREADY_REVIEWED",
+                "updated_at": self.store.now()})
+            self.store.event("review.rejected_duplicate", {"report": bound_parent},
+                             programme_id=pid, cycle_id=cycle_id)
+            return {"message_id": inbound_message_id, "status": "rejected_duplicate_review",
+                    "reason": "REPORT_ALREADY_REVIEWED"}
         # protocol version: an external review naming a version must name a registered one
         ext_ver = norm.get("external_protocol_version") or ""
         if ext_ver:
@@ -683,6 +703,14 @@ class EngineeringBridge:
                                  programme_id=pid, cycle_id=cycle_id)
                 return {"message_id": inbound_message_id, "status": "rejected_protocol_mismatch",
                         "reason": "PROTOCOL_VERSION_UNKNOWN", "version": ext_ver}
+        # Validate the entire review before creating even its first task.
+        for ins in norm["instructions"]:
+            gate = ins.get("owner_gate") or ""
+            if gate and gate not in ("PAYMENT", "LEGAL_ACCEPTANCE", "LICENCE_PURCHASE",
+                                     "PUBLIC_RELEASE", "VISIBILITY_CHANGE",
+                                     "DESTRUCTIVE_DELETION", "CREDENTIAL_ACTION",
+                                     "DANGEROUS_CONTROL", "MAJOR_ARCH_CONFLICT"):
+                return self._reject_for_gate(msg, cycle_id, f"unknown owner_gate {gate!r}")
         if bound_parent:
             self.store.update("messages", "message_id", inbound_message_id,
                               {"parent_message_id": bound_parent, "updated_at": self.store.now()})
@@ -704,11 +732,6 @@ class EngineeringBridge:
             if self.store.row("tasks", "task_id", tid):
                 continue  # duplicate instruction -> same task, never re-registered
             gate = ins.get("owner_gate") or ""
-            if gate and gate not in ("PAYMENT", "LEGAL_ACCEPTANCE", "LICENCE_PURCHASE",
-                                     "PUBLIC_RELEASE", "VISIBILITY_CHANGE",
-                                     "DESTRUCTIVE_DELETION", "CREDENTIAL_ACTION",
-                                     "DANGEROUS_CONTROL", "MAJOR_ARCH_CONFLICT"):
-                return self._reject_for_gate(msg, cycle_id, f"unknown owner_gate {gate!r}")
             cfg = self.get_config(pid)
             self.store.insert("tasks", {
                 "task_id": tid, "programme_id": pid,

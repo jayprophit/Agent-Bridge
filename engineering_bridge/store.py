@@ -166,16 +166,33 @@ class BridgeStore:
 
     @contextlib.contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
-        """BEGIN IMMEDIATE transaction; rolls back on any exception."""
+        """Write transaction; nested store helpers use local savepoints.
+
+        The reentrant lock is held until the outermost commit, including while
+        reads and helper mutations execute. Other connections are serialized
+        by BEGIN IMMEDIATE. A helper cannot accidentally commit its caller's
+        larger authority transition.
+        """
         with self._lock:
+            if self.conn.in_transaction:
+                self.conn.execute("SAVEPOINT bridge_nested")
+                try:
+                    yield self.conn
+                except BaseException:
+                    self.conn.execute("ROLLBACK TO SAVEPOINT bridge_nested")
+                    self.conn.execute("RELEASE SAVEPOINT bridge_nested")
+                    raise
+                else:
+                    self.conn.execute("RELEASE SAVEPOINT bridge_nested")
+                return
             self.conn.execute("BEGIN IMMEDIATE")
             try:
                 yield self.conn
-            except BaseException:
-                self.conn.execute("ROLLBACK")
-                raise
-            else:
                 self.conn.execute("COMMIT")
+            except BaseException:
+                if self.conn.in_transaction:
+                    self.conn.execute("ROLLBACK")
+                raise
 
     # --- generic helpers (table names validated against the schema) ---------
     def _check_table(self, table: str) -> str:
