@@ -1,0 +1,67 @@
+# Agent-Bridge ↔ Agent-Bridge-Comm transport (v1)
+
+This opt-in adapter uses the Comm HTTPS API and the existing EngineeringBridge
+SQLite authority store. It does not introduce another task store or give the
+transport execution, budget, owner-approval or independent acceptance authority.
+
+## Setup
+
+Use a trusted HTTPS service origin. Provision separate scoped Comm agents with
+`send/read/ack` and a trusted Comm service signing key. Use a secret manager or
+environment variables to supply the bearer token and trusted key; never commit
+credentials or use the shared legacy administrator token. Keep signing key
+references current on rotation. Specify a private CA only for an intentionally
+trusted server. No automatic credential discovery, fallback, redirect, or proxy.
+
+```python
+from engineering_bridge.comm_transport import CommClient, CommReviewTransport
+
+# bridge is the existing EngineeringBridge instance, with a persistent store.
+client = CommClient("https://your-comm-service.example", identity="pi",
+                    token_env="COMM_PI_TOKEN", key_refs={"k0": "COMM_SIGNING_KEY"})
+adapter = CommReviewTransport(bridge.store, programme_id, client, reviewer="kai")
+bridge.adapters.register(adapter)
+bridge.configure(programme_id, executor="pi",
+                 designated_reviewer=adapter.name, reviewer_chain=[adapter.name])
+# Existing bridge.run_cycle(...) sends reports and picks up persisted reviews.
+# A host can also call adapter.poll_once() and inspect its receipt without execution.
+```
+
+Reports travel as `REPORT` acts with a signed payload containing
+`schema=agent-bridge.engineering/v1`, `message_id`, `programme_id`, `cycle_id`,
+`report_sha256`, and `body`. A reviewer uses its own scoped credential to
+receive and verify the report. Responses are `RESPOND` acts with the same
+schema, a distinct stable message ID, the exact cycle, `reply_to` (report ID),
+`report_sha256` (report body digest), and a normal EngineeringBridge review
+object in `body` that repeats `report_sha256`. Comm correlation is the
+programme ID, and dedupe key is the signed payload's message ID.
+
+The receiver independently checks the payload digest, HMAC, trusted key ID,
+service revocation result, exact sender/recipient, and signed identity binding.
+Then in the authoritative BridgeStore transaction it checks the programme,
+designated adapter, existing cycle's current report ID/digest, review schema,
+and inserts the inbound record and dedupe row atomically. Only a committed
+exact record permits ACK. A lost ACK can replay the identical durable record
+after restart; a conflicting message is held. ACK is transport receipt only.
+
+## Qualification and remaining boundaries
+
+The integration test starts the real Comm service over loopback TLS, provisions
+three separate synthetic scoped agents, and uses two actual SQLite database files.
+It tests report and reply exchange, restart after a committed but unacknowledged
+review, replay and local validation, wrong CA/credentials/sender/digest, message
+ID transplant, storage failure, key revocation, conflicting replay, pause, and designation changes.
+Run against an explicitly pinned sibling Comm checkout:
+
+```sh
+AGENT_BRIDGE_COMM_CHECKOUT=/path/to/pinned/comm python -m unittest discover -s tests -p test_engineering_comm_transport.py -v
+```
+
+Without that checkout the six real integration cases explicitly skip; the
+configuration guard test still runs. This does not qualify actual Pi/Kai
+service credentials, public deployment, production scheduling/availability,
+large backlog pagination, physical devices, or execution-side-effect recovery.
+The existing engine owns processing after receipt; transport ACK is not evidence
+of completed review, independent acceptance, or task execution. The receiver
+must not share a service signing key with an untrusted party; this is a trusted
+service HMAC design, not end-to-end agent signatures.
