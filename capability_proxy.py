@@ -12,8 +12,14 @@ engineering capability service. It is NOT a generic HTTP forwarder:
 - redirects refused (no redirect following);
 - idempotency key deduplication with durable state: identical duplicate returns the
   recorded result; a different payload under the same key is a conflict;
-- after restart an uncertain ("dispatched") request is not replayed: it returns
-  reconcile_required so the caller reconciles instead of blindly re-executing;
+- after restart any unresolved dispatch or non-200 upstream response is not
+  replayed: it returns reconcile_required, since side effects may have occurred;
+- POST /v1/receipt/<capability> with the identical request and scoped token
+  reads a recorded result or uncertainty without invoking the upstream;
+- durable request identity includes the entire upstream body and the caller;
+  historical unbound records are held, never exposed or replayed;
+- a corrupt or missing previously initialized ledger fails closed;
+  retain the state, .initialized marker and .lock sidecar during operations;
 - credentials are read from the environment and never logged or recorded.
 
 Env:
@@ -30,7 +36,9 @@ Env:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -40,6 +48,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -52,11 +61,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError("redirects are refused")
 
 
-_opener = urllib.request.build_opener(NoRedirect)
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
 
 
 def _canon(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
 def _sha(data):
@@ -68,8 +77,17 @@ def _atomic_write(path, payload):
     fd, tmp = tempfile.mkstemp(prefix=".abcap-", dir=directory)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(payload, fh, sort_keys=True)
+            json.dump(payload, fh, sort_keys=True, allow_nan=False)
+            fh.flush()
+            os.fsync(fh.fileno())
         os.replace(tmp, path)
+        # On POSIX, persist the rename itself before allowing dispatch.
+        if os.name != "nt":
+            dfd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
     except Exception:
         try:
             os.unlink(tmp)
@@ -78,14 +96,65 @@ def _atomic_write(path, payload):
         raise
 
 
+@contextlib.contextmanager
+def _file_lock(path, timeout):
+    """Serialize JSON ledger read/modify/write across independent processes."""
+    fd = os.open(path + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    locked = False
+    try:
+        if os.name == "nt":
+            import msvcrt
+            if os.fstat(fd).st_size == 0:
+                os.write(fd, b"0")
+            def acquire():
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            def release():
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            def acquire():
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            def release():
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        deadline = time.monotonic() + timeout
+        while not locked:
+            try:
+                acquire()
+                locked = True
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("capability ledger lock unavailable")
+                time.sleep(0.02)
+        yield
+    finally:
+        try:
+            if locked:
+                release()
+        finally:
+            os.close(fd)
+
+
 class ProxyState:
     def __init__(self, state_path, tokens, upstream, upstream_token, *, timeout=30.0,
                  max_body=MAX_BODY_DEFAULT, max_concurrency=4, clock=time.time):
-        self.state_path = state_path
+        if not state_path:
+            raise ValueError("durable capability state path required")
+        parsed = urllib.parse.urlsplit(upstream)
+        if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost")
+                or not parsed.port or parsed.username or parsed.password
+                or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+            raise ValueError("fixed loopback upstream origin required")
+        if not isinstance(upstream_token, str) or not upstream_token:
+            raise ValueError("upstream token required")
+        self.state_path = os.path.realpath(state_path)
         self.tokens = tokens or {}
         self.upstream = upstream.rstrip("/")
         self.upstream_token = upstream_token
         self.timeout = float(timeout)
+        if not 0 < self.timeout <= 300:
+            raise ValueError("bounded timeout required")
         self.max_body = int(max_body)
         self.max_concurrency = max(1, int(max_concurrency))
         self.clock = clock
@@ -93,22 +162,37 @@ class ProxyState:
         self._sem = threading.BoundedSemaphore(self.max_concurrency)
         self.requests = 0
         self.upstream_calls = 0
-        self._load()
+        with self._state_guard(initialise=True):
+            pass
 
     # ---- durable request state ----
-    def _load(self):
-        self.records = {}
-        if self.state_path and os.path.exists(self.state_path):
-            try:
-                data = json.loads(Path(self.state_path).read_text(encoding="utf-8"))
-                if isinstance(data.get("records"), dict):
-                    self.records = data["records"]
-            except (OSError, ValueError):
-                self.records = {}
+    def _load(self, *, initialise=False):
+        try:
+            raw = Path(self.state_path).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            if not initialise or os.path.exists(self.state_path + ".initialized"):
+                raise ValueError("capability ledger missing after initialisation")
+            self.records = {}
+            self._save()
+            raw = Path(self.state_path).read_text(encoding="utf-8")
+        data = json.loads(raw)
+        if (not isinstance(data, dict) or data.get("schema") != "agent-bridge.capability-proxy-state/v1"
+                or not isinstance(data.get("records"), dict)
+                or any(not isinstance(k, str) or not isinstance(v, dict)
+                       or v.get("state") not in ("dispatched", "completed", "failed", "uncertain")
+                       for k, v in data["records"].items())):
+            raise ValueError("capability ledger invalid; reconcile before restarting")
+        self.records = data["records"]
+        if initialise and not os.path.exists(self.state_path + ".initialized"):
+            _atomic_write(self.state_path + ".initialized", {"initialized": True})
+
+    @contextlib.contextmanager
+    def _state_guard(self, *, initialise=False):
+        with self._lock, _file_lock(self.state_path, self.timeout):
+            self._load(initialise=initialise)
+            yield
 
     def _save(self):
-        if not self.state_path:
-            return
         _atomic_write(self.state_path, {"schema": "agent-bridge.capability-proxy-state/v1",
                                         "records": self.records})
 
@@ -134,11 +218,21 @@ class ProxyState:
                      "Authorization": "Bearer " + self.upstream_token})
         try:
             with _opener.open(request, timeout=self.timeout) as response:
-                raw = response.read()
-                return response.status, json.loads(raw.decode("utf-8"))
+                raw = response.read(self.max_body + 1)
+                if len(raw) > self.max_body:
+                    return 502, {"ok": False, "error": {"code": "upstream_response_too_large"}}
+                parsed = json.loads(raw.decode("utf-8"))
+                if not isinstance(parsed, dict):
+                    return 502, {"ok": False, "error": {"code": "invalid_upstream_response"}}
+                return response.status, parsed
         except urllib.error.HTTPError as exc:
             try:
-                body_obj = json.loads(exc.read().decode("utf-8"))
+                raw = exc.read(self.max_body + 1)
+                if len(raw) > self.max_body:
+                    raise ValueError("response too large")
+                body_obj = json.loads(raw.decode("utf-8"))
+                if not isinstance(body_obj, dict):
+                    raise ValueError("response not object")
             except Exception:
                 body_obj = {"ok": False, "error": {"code": "upstream_http_%d" % exc.code,
                                                    "message": "upstream returned an error"}}
@@ -151,53 +245,72 @@ class ProxyState:
         except Exception as exc:
             return 502, {"ok": False, "error": {"code": "upstream_unreachable", "message": type(exc).__name__}}
 
-    def handle(self, capability, token, body, headers):
-        """Process one proxied capability call. Returns (http_status, payload dict)."""
+    def handle(self, capability, token, body, headers, *, receipt_only=False):
+        """Process a call or read an exact existing receipt without dispatching."""
         self.requests += 1
-        if not isinstance(capability, str) or not CAPABILITY_RE.match(capability):
+        if not isinstance(capability, str) or not CAPABILITY_RE.fullmatch(capability):
             return 403, {"ok": False, "error": {"code": "capability_not_allowed", "message": "invalid capability name"}}
         ok, reason = self.authorise(token, capability)
         if not ok:
             return (401 if reason in ("missing_token", "invalid_token") else 403), {
                 "ok": False, "error": {"code": reason, "message": "not authorised for this capability"}}
-        if not isinstance(body, dict) or "payload" not in body:
+        if not isinstance(body, dict) or not isinstance(body.get("payload"), dict):
             return 400, {"ok": False, "error": {"code": "invalid_request", "message": "payload object required"}}
-        payload = body.get("payload") if isinstance(body.get("payload"), dict) else {}
-        idem = str(body.get("idempotency_key") or "")
-        if not idem or len(idem) > 200 or not re.match(r"^[A-Za-z0-9_.:-]{1,200}$", idem):
+        payload = body["payload"]
+        idem = body.get("idempotency_key")
+        if not isinstance(idem, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", idem):
             return 400, {"ok": False, "error": {"code": "invalid_request", "message": "idempotency_key required"}}
-        correlation = str(body.get("correlation_id") or headers.get("X-Correlation-Id") or ("corr-" + secrets.token_hex(8)))
-        if len(correlation) > 120 or not re.match(r"^[A-Za-z0-9_.:-]{1,120}$", correlation):
+        correlation = body.get("correlation_id") or headers.get("X-Correlation-Id") or ("corr-" + secrets.token_hex(8))
+        if not isinstance(correlation, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", correlation):
             return 400, {"ok": False, "error": {"code": "invalid_request", "message": "invalid correlation_id"}}
-        payload_digest = _sha(_canon(payload))
-        upstream_body = json.dumps({"payload": payload,
-                                    "task_id": str(body.get("task_id") or ""),
-                                    "agent_id": str(body.get("agent_id") or "agent-bridge-proxy")}).encode("utf-8")
+        task_id = body.get("task_id", "")
+        agent_id = body.get("agent_id", "agent-bridge-proxy")
+        if any(not isinstance(v, str) or len(v) > 200 or any(ord(c) < 32 for c in v)
+               for v in (task_id, agent_id)):
+            return 400, {"ok": False, "error": {"code": "invalid_request", "message": "invalid task/agent identifier"}}
+        # The caller's agent_id is attribution, never authority. Bind every
+        # upstream field plus the authenticated token owner to the durable record.
+        try:
+            upstream_body = _canon({"payload": payload, "task_id": task_id, "agent_id": agent_id})
+            payload_digest = _sha(_canon(payload))
+        except (ValueError, TypeError, RecursionError):
+            return 400, {"ok": False, "error": {"code": "invalid_request", "message": "noncanonical payload"}}
+        request_digest = _sha(upstream_body)
+        owner_digest = hmac.new(self.upstream_token.encode(), token.encode(), hashlib.sha256).hexdigest()
         if len(upstream_body) > self.max_body:
             return 413, {"ok": False, "error": {"code": "payload_too_large", "message": "bounded payload exceeded"}}
         record_key = capability + "|" + idem
-        with self._lock:
+        attempt_id = secrets.token_hex(16)
+        with self._state_guard():
             existing = self.records.get(record_key)
             if existing is not None:
-                if existing.get("payload_sha256") != payload_digest:
+                if not existing.get("owner_sha256") or not existing.get("request_sha256"):
+                    return 409, {"ok": False, "error": {"code": "reconcile_required",
+                        "message": "historical request lacks complete identity binding; reconcile without replay"}}
+                if existing["owner_sha256"] != owner_digest or existing["request_sha256"] != request_digest:
                     return 409, {"ok": False, "error": {"code": "conflict",
-                                                        "message": "idempotency key already used with a different payload"}}
-                if existing.get("state") == "completed":
-                    out = dict(existing.get("response") or {})
+                        "message": "idempotency key is already bound to another request or caller"}}
+                if existing.get("state") == "completed" and isinstance(existing.get("response"), dict):
+                    out = dict(existing["response"])
                     out["duplicate_suppressed"] = True
                     return 200, out
-                if existing.get("state") == "dispatched":
-                    return 409, {"ok": False, "error": {
-                        "code": "reconcile_required",
-                        "message": "a previous attempt with this key has an uncertain outcome; reconcile before retrying"}}
+                return 409, {"ok": False, "error": {"code": "reconcile_required",
+                    "message": "prior request has an uncertain outcome; reconcile before retrying"}}
+            if receipt_only:
+                return 404, {"ok": False, "error": {"code": "receipt_not_found",
+                    "message": "no recorded dispatch for this key; no capability invoked"}}
             self.records[record_key] = {"state": "dispatched", "payload_sha256": payload_digest,
+                                         "request_sha256": request_digest, "owner_sha256": owner_digest,
+                                         "attempt_id": attempt_id,
                                          "correlation_id": correlation, "started_at": self.clock()}
             self._save()
         acquired = self._sem.acquire(timeout=self.timeout)
         if not acquired:
-            with self._lock:
-                self.records.pop(record_key, None)
-                self._save()
+            with self._state_guard():
+                existing = self.records.get(record_key, {})
+                if existing.get("attempt_id") == attempt_id:
+                    self.records.pop(record_key, None)
+                    self._save()
             return 429, {"ok": False, "error": {"code": "overloaded", "message": "concurrency limit reached"}}
         try:
             self.upstream_calls += 1
@@ -208,11 +321,15 @@ class ProxyState:
             response = dict(response)
             response["proxy"] = {"service": "agent-bridge.capability-proxy/v1", "correlation_id": correlation,
                                  "capability": capability, "upstream_status": status}
-        with self._lock:
-            self.records[record_key] = {"state": "completed" if status == 200 else "failed",
-                                         "payload_sha256": payload_digest, "correlation_id": correlation,
-                                         "response": response if status == 200 else None,
-                                         "upstream_status": status, "finished_at": self.clock()}
+        with self._state_guard():
+            existing = self.records.get(record_key, {})
+            if existing.get("attempt_id") != attempt_id or existing.get("state") != "dispatched":
+                return 409, {"ok": False, "error": {"code": "reconcile_required",
+                    "message": "dispatch ledger claim changed; do not replay"}}
+            self.records[record_key] = {**existing,
+                "state": "completed" if status == 200 and isinstance(response, dict) else "uncertain",
+                "response": response if status == 200 and isinstance(response, dict) else None,
+                "upstream_status": status, "finished_at": self.clock()}
             self._save()
         return status, response
 
@@ -249,10 +366,20 @@ def make_server(state, host="127.0.0.1", port=0):
             self._send(404, {"error": "not_found"})
 
         def do_POST(self):
-            if not self.path.startswith("/v1/capability/"):
+            if self.path.startswith("/v1/capability/"):
+                capability = self.path[len("/v1/capability/"):]
+                receipt_only = False
+            elif self.path.startswith("/v1/receipt/"):
+                capability = self.path[len("/v1/receipt/"):]
+                receipt_only = True
+            else:
                 return self._send(404, {"error": "not_found"})
-            capability = self.path[len("/v1/capability/"):]
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                return self._send(400, {"ok": False, "error": {"code": "invalid_length"}})
+            if length < 0:
+                return self._send(400, {"ok": False, "error": {"code": "invalid_length"}})
             if length > state.max_body * 2:
                 return self._send(413, {"ok": False, "error": {"code": "payload_too_large"}})
             try:
@@ -262,7 +389,8 @@ def make_server(state, host="127.0.0.1", port=0):
             if not isinstance(body, dict):
                 return self._send(400, {"ok": False, "error": {"code": "invalid_request"}})
             try:
-                status, payload = state.handle(capability, self._auth_token(), body, self.headers)
+                status, payload = state.handle(capability, self._auth_token(), body, self.headers,
+                                               receipt_only=receipt_only)
             except Exception as exc:  # never leak details/credentials
                 status, payload = 500, {"ok": False, "error": {"code": "proxy_error", "message": type(exc).__name__}}
             self._send(status, payload)
