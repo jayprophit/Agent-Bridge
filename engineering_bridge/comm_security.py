@@ -239,18 +239,24 @@ class DurableMessageStore:
         # message reusing a legitimate message_id cannot reject, overwrite or
         # reserve that identity.  A stored message whose own exact bytes now
         # fail verification (e.g. its key was revoked or it expired) is durably
-        # rejected; the guard is the stored digest of the exact envelope.
+        # rejected only if the complete stored signed envelope matches, not
+        # just its body digest (which deliberately excludes authentication).
+        # An independent ingress attempt must not interrupt a claimed handler.
         try:
             verify(envelope)
         except SecurityError as exc:
             if isinstance(envelope, dict) and isinstance(envelope.get("message_id"), str):
                 try:
                     digest = self._digest(envelope)
-                except Exception:
+                    serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":"))
+                except (TypeError, ValueError, OverflowError):
                     digest = ""
                 if digest:
-                    self._db.execute("UPDATE inbox SET status='rejected', result=?, updated_at=? WHERE message_id=? AND digest=? AND status IN ('pending','processing')",
-                                     ("verification_failed:" + str(exc)[:160], now, envelope["message_id"], digest))
+                    self._db.execute(
+                        "UPDATE inbox SET status='rejected', result=?, updated_at=? "
+                        "WHERE message_id=? AND digest=? AND envelope=? AND status='pending'",
+                        ("verification_failed:" + str(exc)[:160], now, envelope["message_id"],
+                         digest, serialized))
             raise
         state = self.accept(envelope, now=now)
         if state == "duplicate":
