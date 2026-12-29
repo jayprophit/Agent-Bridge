@@ -11,6 +11,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import pytest
@@ -29,10 +30,36 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIsNone(missing.executable)
         self.assertTrue(missing.reason)
 
+    def test_discovery_refuses_unqualified_binary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / freecad_adapter.FREECADCMD_NAMES[0]
+            candidate.touch()
+            with patch.object(freecad_adapter, "_version_of", return_value=None):
+                result = discover(search_dirs=(Path(directory),))
+            self.assertFalse(result.found)
+            self.assertIn("version probe failed", result.reason)
+            self.assertIsNone(result.executable)
+
+    def test_discovery_accepts_version_qualified_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / freecad_adapter.FREECADCMD_NAMES[0]
+            candidate.touch()
+            with patch.object(freecad_adapter, "_version_of", return_value="FreeCAD 1.0"):
+                result = discover(search_dirs=(Path(directory),))
+            self.assertTrue(result.found)
+            self.assertEqual(result.executable, str(candidate))
+            self.assertEqual(result.version, "FreeCAD 1.0")
+
+    def test_explicit_directory_ignores_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(freecad_adapter.shutil, "which", return_value="/already/installed"):
+                result = discover(search_dirs=(Path(directory),))
+            self.assertFalse(result.found)
+
     def test_finds_the_real_installation(self):
         found = discover()
         if not found.found:
-            self.skipTest(f"FreeCAD not installed: {found.reason}")
+            self.skipTest(f"FreeCAD unavailable: {found.reason}")
         self.assertTrue(Path(found.executable).is_file())
         self.assertIsNotNone(found.version)
         self.assertIn("freecad", found.version.lower())
@@ -67,7 +94,7 @@ class ExecutionTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="freecad_"))
         found = discover()
         if not found.found:
-            self.skipTest(f"FreeCAD not installed: {found.reason}")
+            self.skipTest(f"FreeCAD unavailable: {found.reason}")
         self.exe = found.executable
 
     def tearDown(self):
