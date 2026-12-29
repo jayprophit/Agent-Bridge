@@ -1,0 +1,40 @@
+name: Comm transport qualification
+on:
+  pull_request:
+    paths:
+      - 'engineering_bridge/**'
+      - 'tests/test_engineering_comm_transport.py'
+      - '.github/workflows/comm-transport.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'engineering_bridge/**'
+      - 'tests/test_engineering_comm_transport.py'
+      - '.github/workflows/comm-transport.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tls-transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: jayprophit/agent-bridge-comm
+          ref: 40fd74fe8c8b258b888c994098e9e692ae550fc2
+          path: _comm_checkout
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Verify pinned dependency and run real TLS transport
+        env:
+          AGENT_BRIDGE_COMM_CHECKOUT: ${{ github.workspace }}/_comm_checkout
+        run: |
+          set -euo pipefail
+          test "$(git -C "$AGENT_BRIDGE_COMM_CHECKOUT" rev-parse HEAD)" = 40fd74fe8c8b258b888c994098e9e692ae550fc2
+          python -m unittest discover -s tests -p test_engineering_comm_transport.py -v
