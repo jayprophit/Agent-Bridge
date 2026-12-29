@@ -15,8 +15,8 @@ import unittest
 REGISTRY = "docs/requirements/PROBLEM_SOLUTION_REGISTRY.json"
 CRITERIA = "docs/requirements/TARGETED_CRITERIA.json"
 PINS = {
-    "AGENT_BRIDGE_COMM_CHECKOUT": ("sha1", "6ba3477463f7a09426f6d2e9614c6f9015964889",
-                                  "624d43605dc316d9fcfeefda13540bb06f8366ec"),
+    "AGENT_BRIDGE_COMM_CHECKOUT": ("sha1", "e89d145a3b2210d8fb37a2885c363624609ec5a2",
+                                  "e97b30fe601217d0d5675457a2098b88317e7f9d"),
     "ERGYNTH_CHECKOUT": ("sha256", "747dc78c1af700017d273e68d977f0efe6d8aba0107a1d38dc8dba97d43e6297", None)
 }
 

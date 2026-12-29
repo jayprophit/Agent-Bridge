@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
+import time
 import os
 import re
 import ssl
@@ -38,6 +40,26 @@ def _wire_json(value):
                       ensure_ascii=False, allow_nan=False)
 
 
+def _unique_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError("duplicate JSON key")
+        out[key] = value
+    return out
+
+
+def _finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite JSON number")
+    return number
+
+
+def _reject_constant(value):
+    raise ValueError("nonfinite JSON number")
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -46,7 +68,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 class CommClient:
     def __init__(self, base_url: str, *, identity: str, token_env: str,
                  key_refs: dict[str, str], ca_file: str | None = None,
-                 timeout_s: int = 10):
+                 timeout_s: int = 10, signature_version: int = 1):
         parsed = urllib.parse.urlsplit(base_url)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username
                 or parsed.password or parsed.path not in ("", "/")
@@ -55,12 +77,14 @@ class CommClient:
         if (not _matches(_ID, identity) or not token_env or not key_refs
                 or not all(_matches(_ID, k) and isinstance(v, str) and v
                            for k, v in key_refs.items())
-                or type(timeout_s) is not int or not 1 <= timeout_s <= 30):
+                or type(timeout_s) is not int or not 1 <= timeout_s <= 30
+                or type(signature_version) is not int or signature_version not in (1, 2)):
             raise ValueError("invalid Comm client configuration")
         self.base = base_url.rstrip("/")
         self.identity, self.token_env = identity, token_env
         self._key_refs = dict(key_refs)
         self._timeout = timeout_s
+        self.signature_version = signature_version
         self._opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), _NoRedirect(),
             urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=ca_file)))
@@ -81,22 +105,37 @@ class CommClient:
                 data = response.read(_LIMIT + 1)
                 if len(data) > _LIMIT or response.status not in (200, 201):
                     return None
-            result = json.loads(data)
+            result = json.loads(data, object_pairs_hook=_unique_pairs,
+                                parse_float=_finite_float, parse_constant=_reject_constant)
             return result if isinstance(result, dict) and result.get("ok") is True else None
         except (OSError, ValueError, TypeError, RecursionError):
             return None
 
-    def send(self, *, recipient, act, payload):
+    def send(self, *, recipient, act, payload, expires_at=None):
         mid = payload.get("message_id")
         programme = payload.get("programme_id")
         if not all(_matches(_ID, v) for v in (mid, programme, recipient)):
             return False
         reply_to = payload.get("reply_to")
-        result = self._request("/api/messages", {
-            "sender": self.identity, "recipient": recipient, "act": act,
-            "message_id": mid, "dedupe_key": mid, "correlation_id": programme,
-            "reply_to": reply_to, "payload": payload})
-        return bool(result and result.get("message_id") == mid)
+        body = {"sender": self.identity, "recipient": recipient, "act": act,
+                "message_id": mid, "dedupe_key": mid, "correlation_id": programme,
+                "reply_to": reply_to, "payload": payload}
+        if self.signature_version == 2:
+            body["signature_version"] = 2
+            if expires_at is not None:
+                try:
+                    if type(expires_at) not in (int, float) or not math.isfinite(expires_at):
+                        return False
+                    expires_at = float(expires_at)
+                except (ValueError, OverflowError):
+                    return False
+                body["expires_at"] = expires_at
+        elif expires_at is not None:
+            return False
+        result = self._request("/api/messages", body)
+        return bool(result and result.get("message_id") == mid
+                    and (self.signature_version == 1 or
+                         (result.get("signature_version") == 2 and result.get("expires_at") == expires_at)))
 
     def inbox(self):
         return self._request("/api/inbox?" + urllib.parse.urlencode({"recipient": self.identity}))
@@ -122,6 +161,19 @@ class CommClient:
                 return False
             signed = {k: row.get(k) for k in ("sender", "recipient", "act", "payload_digest",
                                               "correlation_id", "reply_to", "dedupe_key")}
+            version = row.get("signature_version", 1)
+            expiry = row.get("expires_at")
+            if type(version) is not int or version != self.signature_version:
+                return False
+            if version == 1 and expiry is not None:
+                return False
+            if version == 2:
+                if expiry is not None:
+                    if type(expiry) not in (int, float) or not math.isfinite(expiry) or expiry <= time.time():
+                        return False
+                    expiry = float(expiry)
+                signed.update(signature_version=2, message_id=mid, expires_at=expiry,
+                              key_id=row.get("key_id"))
             expected = hmac.new(key.encode(), _wire_json(signed).encode(), hashlib.sha256).hexdigest()
             if not hmac.compare_digest(expected, row["signature"]):
                 return False
@@ -130,15 +182,20 @@ class CommClient:
             return bool(fresh and fresh.get("signature_valid") is True
                         and isinstance(fresh.get("message"), dict)
                         and all(fresh["message"].get(k) == row.get(k) for k in
-                                (*signed, "message_id", "signature", "key_id", "payload"))
+                                (*signed, "message_id", "signature", "key_id", "payload", "expires_at", "signature_version"))
                         and fresh["message"].get("status") in ("queued", "delivering", "delivered", "acked"))
-        except (KeyError, TypeError, ValueError, RecursionError):
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             return False
 
-    def ack(self, mid):
+    def ack(self, mid, *, expected_signature=None):
         if not _matches(_ID, mid):
             return False
-        result = self._request("/api/message/" + mid + "/ack", {"recipient": self.identity})
+        body = {"recipient": self.identity}
+        if self.signature_version == 2:
+            if not _matches(_SHA, expected_signature):
+                return False
+            body["expected_signature"] = expected_signature
+        result = self._request("/api/message/" + mid + "/ack", body)
         return bool(result and result.get("message_id") == mid)
 
 
@@ -266,7 +323,10 @@ class CommReviewTransport(Adapter):
                          and self._persist(row["payload"]))
                 with self.store.tx() as c:
                     allowed = self._configured(c)
-                if valid and allowed and self.client.ack(row["message_id"]):
+                acked_exact = (valid and allowed and
+                    (self.client.ack(row["message_id"], expected_signature=row.get("signature"))
+                     if self.client.signature_version == 2 else self.client.ack(row["message_id"])))
+                if acked_exact:
                     acked += 1
                 else:
                     held += 1
