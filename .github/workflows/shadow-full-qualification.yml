@@ -1,0 +1,88 @@
+name: shadow-full-qualification
+# Separate, evidence-only experiment. Existing unfiltered full jobs remain unchanged.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/shadow_full_qualification.py
+      - tools/test_shadow_full_qualification.py
+      - .github/workflows/shadow-full-qualification.yml
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements-lock.txt
+      - run: python -m unittest tools.test_shadow_full_qualification -v
+      - run: python -m tools.shadow_full_qualification plan --out "${{ runner.temp }}/shadow-plan/plan.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-plan
+          path: ${{ runner.temp }}/shadow-plan/plan.json
+          if-no-files-found: error
+  shards:
+    needs: inventory
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [intake-a, intake-b, intake-c, approval-and-slow, ordinary]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements-lock.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: shadow-plan
+          path: ${{ runner.temp }}/shadow-plan
+      - run: python -m tools.shadow_full_qualification shard --plan "${{ runner.temp }}/shadow-plan/plan.json" --shard "${{ matrix.shard }}" --out "${{ runner.temp }}/shadow-receipts"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shadow-receipt-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shadow-receipts/
+          if-no-files-found: error
+  aggregate:
+    needs: [inventory, shards]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements-lock.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: shadow-plan
+          path: ${{ runner.temp }}/shadow-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shadow-receipt-*
+          path: ${{ runner.temp }}/shadow-receipts
+      - shell: pwsh
+        run: |
+          Get-ChildItem "${{ runner.temp }}/shadow-receipts" -Directory | ForEach-Object {
+            Rename-Item $_.FullName ($_.Name -replace '^shadow-receipt-', '')
+          }
+      - run: python -m tools.shadow_full_qualification verify --plan "${{ runner.temp }}/shadow-plan/plan.json" --receipts "${{ runner.temp }}/shadow-receipts" --out "${{ runner.temp }}/shadow-result.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-result
+          path: ${{ runner.temp }}/shadow-result.json
+          if-no-files-found: error
