@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import uuid
 from typing import Any, Callable, Iterator
 
@@ -712,6 +713,28 @@ class EngineeringBridge:
                                      "DESTRUCTIVE_DELETION", "CREDENTIAL_ACTION",
                                      "DANGEROUS_CONTROL", "MAJOR_ARCH_CONFLICT"):
                 return self._reject_for_gate(msg, cycle_id, f"unknown owner_gate {gate!r}")
+        # Deterministic task IDs are replay identities, not permission to
+        # silently replace a previously registered instruction with new intent.
+        new_task_count = 0
+        for idx, ins in enumerate(norm["instructions"]):
+            tid = _uid("tsk-", cycle_id, idx, ins["title"], n=16)
+            existing = self.store.row("tasks", "task_id", tid)
+            if existing is None:
+                new_task_count += 1
+                continue
+            expected = {"programme_id": pid, "cycle_id": cycle_id, "op": ins["op"],
+                        "title": ins["title"], "description": ins["description"],
+                        "priority": ins["priority"], "owner_gate": ins.get("owner_gate") or ""}
+            if (any(existing.get(k) != v for k,v in expected.items())
+                    or _loads(existing["requirement_ids"], None) != ins["requirement_ids"]):
+                return self._reject_integrity_review(msg, cycle_id, "rejected_task_conflict",
+                                                     "TASK_INTENT_CONFLICT")
+        # A reviewer may approve the exact report, but cannot waive task,
+        # owner, evidence or publication gates by returning an empty approval.
+        if verdict == "approve" and new_task_count == 0:
+            why = self._completion_gate(pid, cycle_id, latest_report)
+            if why:
+                return self._reject_integrity_review(msg, cycle_id, "rejected_incomplete_cycle", why)
         if bound_parent:
             self.store.update("messages", "message_id", inbound_message_id,
                               {"parent_message_id": bound_parent, "updated_at": self.store.now()})
@@ -773,6 +796,72 @@ class EngineeringBridge:
         return {"message_id": inbound_message_id, "status": "accepted",
                 "verdict": verdict, "tasks_created": created,
                 "findings": norm["findings"], "cycle_status": status}
+
+    def _completion_gate(self, programme_id: str, cycle_id: str, report: dict[str, Any] | None) -> str:
+        """Return a blocking reason unless exact current task evidence is approvable."""
+        if not report or sha256_hex(report["body_json"]) != report["body_sha256"]:
+            return "APPROVAL_REPORT_MISSING_OR_CORRUPT"
+        body = _loads(report["body_json"], None)
+        if not isinstance(body, dict) or not isinstance(body.get("tasks"), list):
+            return "APPROVAL_REPORT_TASKS_MISSING"
+        tasks = self.store.rows("tasks", "cycle_id=?", (cycle_id,))
+        reported = {}
+        for task in body["tasks"]:
+            if (not isinstance(task, dict) or not isinstance(task.get("task_id"), str)
+                    or task["task_id"] in reported):
+                return "APPROVAL_REPORT_TASKS_INVALID"
+            reported[task["task_id"]] = task
+        if set(reported) != {task["task_id"] for task in tasks}:
+            return "APPROVAL_REPORT_TASK_MISMATCH"
+        cfg = self.get_config(programme_id)
+        controls = cfg["controls"]
+        for task in tasks:
+            if (task["programme_id"] != programme_id or task.get("owner_gate")
+                    or task["status"] not in (TASK_VERIFIED, TASK_DONE)
+                    or (controls.get("auto_publish") and task["status"] != TASK_DONE)):
+                return "INCOMPLETE_TASK_OR_OWNER_GATE"
+            snapshot = reported[task["task_id"]]
+            if any(snapshot.get(k) != task.get(k) for k in
+                   ("status","attempt","evidence_sha256","commit_sha","ci_status")):
+                return "APPROVAL_REPORT_TASK_MISMATCH"
+            detail = _loads(task["detail"], None)
+            if not isinstance(detail, dict):
+                return "TASK_EVIDENCE_MISSING"
+            evidence = {"task_id":task["task_id"],"cycle_id":cycle_id,"op":task["op"],
+                        "title":task["title"],"description":task["description"],"attempt":task["attempt"],
+                        **{k:detail.get(k) for k in ("execute","tests","independent_review","security_scan")}}
+            try:
+                json.dumps(evidence, allow_nan=False, sort_keys=True)
+                valid_hash = sha256_hex(canonical_json(evidence)) == task.get("evidence_sha256")
+            except (ValueError,TypeError,RecursionError):
+                valid_hash = False
+            if not valid_hash:
+                return "TASK_EVIDENCE_DIGEST_MISMATCH"
+            execute = detail.get("execute")
+            if not isinstance(execute,dict) or execute.get("ok") is not True or execute.get("integrated",True) is not True:
+                return "TASK_EXECUTION_EVIDENCE_INVALID"
+            if controls.get("auto_test",True) and not _is_success(detail.get("tests")):
+                return "TASK_TEST_EVIDENCE_INVALID"
+            if controls.get("independent_review",True) and cfg.get("independence_required",True):
+                review = detail.get("independent_review")
+                if not _is_success(review) or not _valid_reviewer(review.get("reviewer"),cfg.get("executor")):
+                    return "TASK_REVIEW_EVIDENCE_INVALID"
+            if controls.get("security_scan",True) and not _is_success(detail.get("security_scan")):
+                return "TASK_SCAN_EVIDENCE_INVALID"
+            if controls.get("auto_publish",False) and (
+                    not _valid_commit(task.get("commit_sha"))
+                    or (controls.get("post_merge_ci",True) and task.get("ci_status") not in ("success","passed"))):
+                return "TASK_PUBLICATION_EVIDENCE_INVALID"
+        return ""
+
+    def _reject_integrity_review(self, msg: dict[str, Any], cycle_id: str, status: str, reason: str) -> dict[str, Any]:
+        # The reviewer may send a corrected reply to the same report. No task,
+        # owner approval, or cycle is advanced by a rejected completion.
+        self.store.update("messages","message_id",msg["message_id"],{
+            "status":status,"acceptance":reason,"updated_at":self.store.now()})
+        self.store.event("review.rejected_integrity",{"reason":reason,"inbound":msg["message_id"]},
+                         programme_id=msg["programme_id"],cycle_id=cycle_id)
+        return {"message_id":msg["message_id"],"status":status,"reason":reason}
 
     def _reject_stale_review(self, msg: dict[str, Any], cycle_id: str,
                              got: str, expected: str) -> dict[str, Any]:
@@ -924,19 +1013,19 @@ class EngineeringBridge:
             return self._block(task, "NO_EXECUTOR_CONFIGURED",
                                "no executor hook is configured; nothing was built or claimed")
         try:
-            outcome = hooks.execute(task) or {}
+            outcome = _validated_hook(hooks.execute(task))
         except Exception as e:
-            outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}: {e}"}
+            outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}"}
         if not self._attempt_current(task):
             return self._lost_attempt(task)
         detail["execute"] = _bounded(outcome)
-        if not outcome.get("ok"):
-            return self._retry_or_block(task, f"build failed: {outcome.get('error', 'not ok')}",
+        if outcome.get("ok") is not True:
+            return self._retry_or_block(task, "build failed: " + _hook_reason(outcome.get("error"), "not ok"),
                                         detail, attempt, max_attempts)
 
         self.advance_stage(cycle_id, "INTEGRATE", require_evidence=False)
         # INTEGRATE is reported by the executor in outcome['integrated'] (default: same unit)
-        if outcome.get("integrated") is False:
+        if outcome.get("integrated", True) is not True:
             return self._retry_or_block(task, "integration failed", detail, attempt, max_attempts)
 
         self.advance_stage(cycle_id, "TEST", require_evidence=False)
@@ -945,16 +1034,16 @@ class EngineeringBridge:
                 return self._block(task, "NO_VERIFIER_CONFIGURED",
                                    "auto_test is on but no verify hook exists")
             try:
-                tests = hooks.verify(task, outcome) or {}
+                tests = _validated_hook(hooks.verify(task, outcome))
             except Exception as e:
                 tests = {"ok": False, "failures": [f"verifier fault: {type(e).__name__}"]}
             detail["tests"] = _bounded(tests)
-            if not tests.get("ok"):
+            if tests.get("ok") is not True:
                 # REFINE -> RETEST
                 self.advance_stage(cycle_id, "REFINE", require_evidence=False)
                 self.advance_stage(cycle_id, "RETEST", require_evidence=False)
                 return self._retry_or_block(task, "tests failed: " +
-                                            "; ".join(map(str, tests.get("failures") or ["unspecified"])),
+                                            _hook_reason(tests.get("failures"),"unspecified"),
                                             detail, attempt, max_attempts)
         else:
             detail["tests"] = {"ok": None, "skipped": "auto_test disabled by owner"}
@@ -966,18 +1055,17 @@ class EngineeringBridge:
                 return self._block(task, "NO_INDEPENDENT_REVIEWER",
                                    "independent review is required and no reviewer hook exists")
             try:
-                review = hooks.independent_review(task, outcome) or {}
+                review = _validated_hook(hooks.independent_review(task, outcome))
             except Exception as e:
                 review = {"ok": False, "findings": [f"reviewer fault: {type(e).__name__}"]}
             detail["independent_review"] = _bounded(review)
-            if not review.get("ok"):
+            if review.get("ok") is not True:
                 return self._retry_or_block(task, "independent review rejected: " +
-                                            "; ".join(map(str, review.get("findings") or ["unspecified"])),
+                                            _hook_reason(review.get("findings"),"unspecified"),
                                             detail, attempt, max_attempts)
-            reviewer = str(review.get("reviewer") or "")
-            if reviewer and reviewer == cfg.get("executor"):
+            if not _valid_reviewer(review.get("reviewer"), cfg.get("executor")):
                 return self._block(task, "REVIEWER_NOT_INDEPENDENT",
-                                   "independent reviewer equals executor identity")
+                                   "independent reviewer identity missing or equals executor")
         self.advance_stage(cycle_id, "VERIFY", require_evidence=False)
 
         # SECURITY_SCAN
@@ -987,13 +1075,13 @@ class EngineeringBridge:
                 return self._block(task, "NO_SECURITY_SCANNER",
                                    "security scan is enabled but no scan hook exists")
             try:
-                scan = hooks.security_scan(task, outcome) or {}
+                scan = _validated_hook(hooks.security_scan(task, outcome))
             except Exception as e:
                 scan = {"ok": False, "findings": [f"scanner fault: {type(e).__name__}"]}
             detail["security_scan"] = _bounded(scan)
-            if not scan.get("ok"):
+            if scan.get("ok") is not True:
                 return self._retry_or_block(task, "security scan failed: " +
-                                            "; ".join(map(str, scan.get("findings") or ["unspecified"])),
+                                            _hook_reason(scan.get("findings"),"unspecified"),
                                             detail, attempt, max_attempts)
 
         evidence_core = {
@@ -1020,18 +1108,23 @@ class EngineeringBridge:
             self.advance_stage(cycle_id, "COMMIT", require_evidence=False)
             self.advance_stage(cycle_id, "PUSH", require_evidence=False)
             try:
-                pub = hooks.publish(task, outcome) or {}
+                pub = _validated_hook(hooks.publish(task, outcome))
             except Exception as e:
                 pub = {"ok": False, "detail": f"publisher fault: {type(e).__name__}"}
             if not self._attempt_current(task):
                 return self._lost_attempt(task)
             publish_detail = _bounded(pub)
             detail["publish"] = publish_detail
-            if not pub.get("ok"):
-                return self._retry_or_block(task, "publish failed: " + str(pub.get("detail", "")),
+            if pub.get("ok") is not True:
+                return self._retry_or_block(task, "publish failed: " + _hook_reason(pub.get("detail"),"unspecified"),
                                             detail, attempt, max_attempts)
             commit_sha = pub.get("commit_sha")
+            if not _valid_commit(commit_sha):
+                return self._retry_or_block(task, "publish evidence missing valid commit SHA",
+                                            detail, attempt, max_attempts)
             ci_status = pub.get("ci_status") or "unknown"
+            if not isinstance(ci_status,str) or not ci_status.isprintable() or len(ci_status)>40:
+                return self._retry_or_block(task,"publish evidence has invalid CI status",detail,attempt,max_attempts)
             self.advance_stage(cycle_id, "VERIFY_CI", require_evidence=False)
             if controls.get("post_merge_ci", True) and ci_status not in ("success", "passed"):
                 return self._retry_or_block(task, f"post-publish CI not green: {ci_status}",
@@ -1375,6 +1468,42 @@ def _safe_dump(value: Any, limit: int = 300) -> str:
         return json.dumps(value, default=str, sort_keys=True)[:limit]
     except (ValueError, RecursionError, TypeError):
         return "<unserializable: cyclic or recursive structure>"
+
+
+def _is_success(value: Any) -> bool:
+    return isinstance(value, dict) and value.get("ok") is True
+
+
+def _valid_commit(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value) is not None
+
+
+def _valid_reviewer(value: Any, executor: Any) -> bool:
+    return (isinstance(value,str) and value.isprintable() and 0 < len(value.strip()) <= 200
+            and value.strip().casefold() != str(executor).strip().casefold())
+
+
+def _hook_reason(value: Any, fallback: str) -> str:
+    if isinstance(value,list):
+        value = "; ".join(str(item)[:150] for item in value[:10])
+    elif not isinstance(value,str):
+        value = fallback
+    return security.redact((value or fallback)[:500])
+
+
+def _validated_hook(value: Any) -> dict[str, Any]:
+    """Success must be an exact boolean and retain finite, representable evidence."""
+    try:
+        if (not isinstance(value,dict) or type(value.get("ok")) is not bool
+                or len(value)>100 or not all(isinstance(k,str) for k in value)):
+            raise ValueError("untyped hook result")
+        blob = json.dumps(value,sort_keys=True,allow_nan=False,ensure_ascii=False).encode("utf-8")
+        if len(blob)>1_000_000:
+            raise ValueError("oversize hook result")
+        return json.loads(blob)
+    except (TypeError,ValueError,UnicodeError,RecursionError,OverflowError):
+        return {"ok":False,"error":"invalid hook evidence","failures":["invalid hook evidence"],
+                "findings":["invalid hook evidence"],"detail":"invalid hook evidence"}
 
 
 def _bounded(outcome: Any, limit: int = 2000) -> dict[str, Any]:
