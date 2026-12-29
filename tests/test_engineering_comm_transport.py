@@ -1,0 +1,187 @@
+"""Real TLS and SQLite cross-repository qualification (explicit checkout)."""
+import json
+import os
+from pathlib import Path
+import secrets
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from engineering_bridge.adapters import AdapterRegistry
+from engineering_bridge.comm_transport import CommClient, CommReviewTransport
+from engineering_bridge.engine import EngineeringBridge
+from engineering_bridge.store import BridgeStore
+
+COMM = os.environ.get("AGENT_BRIDGE_COMM_CHECKOUT")
+
+
+@unittest.skipUnless(COMM, "explicit pinned Agent-Bridge-Comm checkout required")
+class TestCommTransport(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        directory = Path(self.tmp.name)
+        cert, key = directory / "cert.pem", directory / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-days", "1", "-subj", "/CN=localhost", "-addext",
+                        "subjectAltName=DNS:localhost", "-keyout", str(key), "-out", str(cert)],
+                       check=True, capture_output=True)
+        sys.path.insert(0, str(Path(COMM).resolve()))
+        self.addCleanup(sys.path.remove, sys.path[0])
+        from comm_service import CommService
+        from comm_http import make_server
+        self.secret = secrets.token_hex(32)
+        self.tokens = {k: secrets.token_urlsafe(32) for k in ("pi", "kai", "other")}
+        env = patch.dict(os.environ, {"TEST_COMM_SIGN": self.secret,
+                                    **{"TEST_COMM_" + k.upper(): v for k, v in self.tokens.items()}})
+        env.start()
+        self.addCleanup(env.stop)
+        self.svc = CommService(str(directory / "comm.db"), secret=self.secret)
+        self.addCleanup(self.svc.close)
+        for identity, token in self.tokens.items():
+            self.assertTrue(self.svc.register_agent(identity, token, ["send", "read", "ack"])["ok"])
+        server = make_server("127.0.0.1", 0, self.svc, None, None)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, key)
+        server.socket = ctx.wrap_socket(server.socket, server_side=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.shutdown)
+        self.url = f"https://localhost:{server.server_port}"
+        self.cert = str(cert)
+        self.pi = self.client("pi")
+        self.kai = self.client("kai")
+        self.db = str(directory / "bridge.db")
+        self.store = BridgeStore(self.db)
+        self.addCleanup(lambda: self.store.close())
+        self.registry = AdapterRegistry()
+        self.bridge = EngineeringBridge(self.store, adapters=self.registry)
+        self.pid = self.bridge.create_programme("TLS integration", config={
+            "designated_reviewer": "agent-bridge-comm",
+            "reviewer_chain": ["agent-bridge-comm"], "executor": "pi"})["programme_id"]
+        self.adapter = CommReviewTransport(self.store, self.pid, self.pi, reviewer="kai")
+        self.registry.register(self.adapter)
+        cycle = self.bridge.start_cycle(self.pid)
+        self.cycle = cycle["cycle_id"]
+        self.report = self.bridge.submit_report(self.pid, self.cycle)
+        self.assertEqual(self.report["status"], "queued_for_reviewer")
+
+    def client(self, name, *, cert=True):
+        return CommClient(self.url, identity=name, token_env="TEST_COMM_" + name.upper(),
+                          key_refs={"k0": "TEST_COMM_SIGN"}, ca_file=self.cert if cert else None)
+
+    def review(self, message_id="review-1", **changes):
+        payload = {"schema": "agent-bridge.engineering/v1", "message_id": message_id,
+                   "programme_id": self.pid, "cycle_id": self.cycle,
+                   "reply_to": self.report["message_id"],
+                   "report_sha256": self.report["body_sha256"],
+                   "body": {"verdict": "revise", "summary": "Test only", "findings": [],
+                            "instructions": [{"op": "research", "title": "Review test evidence",
+                                              "description": "Read test results", "priority": 5}],
+                            "report_sha256": self.report["body_sha256"]}}
+        payload.update(changes)
+        return payload
+
+    def test_real_exchange_persist_before_ack_restart_and_duplicate(self):
+        report = self.kai.inbox()["messages"][0]
+        self.assertTrue(self.kai.verify(report, sender="pi", act="REPORT"))
+        self.assertEqual(report["payload"]["report_sha256"], self.report["body_sha256"])
+        self.assertTrue(self.kai.ack(report["message_id"]))
+        review = self.review()
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=review))
+        # Actual DB commit succeeds, but the ACK is lost before reaching Comm.
+        with patch.object(self.pi, "ack", return_value=False):
+            self.assertEqual(self.adapter.poll_once()["held"], 1)
+        self.assertEqual(self.svc.get("review-1")["status"], "queued")
+        rows = self.store.rows("messages", "direction='inbound'")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "received")
+        self.assertEqual(self.store.rows("tasks"), [])
+        self.store.close()
+        self.store = BridgeStore(self.db)
+        self.adapter = CommReviewTransport(self.store, self.pid, self.pi, reviewer="kai")
+        original_ack = self.pi.ack
+        def assert_durable(mid):
+            another = BridgeStore(self.db)
+            try:
+                self.assertEqual(len(another.rows("inbound_dedupe")), 1)
+                self.assertEqual(len(another.rows("messages", "direction='inbound'")), 1)
+            finally:
+                another.close()
+            return original_ack(mid)
+        with patch.object(self.pi, "ack", side_effect=assert_durable):
+            self.assertEqual(self.adapter.poll_once(), {"status": "OK", "acked": 1, "held": 0})
+        self.assertEqual(self.svc.get("review-1")["status"], "acked")
+        self.assertEqual(len(self.store.rows("messages", "direction='inbound'")), 1)
+        bridge = EngineeringBridge(self.store)
+        bridge.process_review(rows[0]["message_id"])
+        self.assertEqual(len(self.store.rows("tasks")), 1)
+        bridge.process_review(rows[0]["message_id"])
+        self.assertEqual(len(self.store.rows("tasks")), 1)
+
+    def test_bad_sender_stale_digest_and_tampered_id_held(self):
+        self.assertTrue(self.client("other").send(recipient="pi", act="RESPOND", payload=self.review("wrong-sender")))
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review("wrong-digest", report_sha256="0"*64)))
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review("tampered")))
+        self.svc._conn.execute("UPDATE messages SET message_id='transplant' WHERE message_id='tampered'")
+        self.assertEqual(self.adapter.poll_once(), {"status": "HELD", "acked": 0, "held": 3})
+        self.assertEqual(self.store.rows("messages", "direction='inbound'"), [])
+
+    def test_missing_persistence_never_acks_and_revocation_held(self):
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review()))
+        with patch.object(self.adapter, "_persist", side_effect=OSError("disk unavailable")):
+            self.assertEqual(self.adapter.poll_once()["acked"], 0)
+        self.assertEqual(self.svc.get("review-1")["status"], "queued")
+        self.svc.revoke_key("k0")
+        self.assertEqual(self.adapter.poll_once()["acked"], 0)
+        self.assertEqual(self.store.rows("messages", "direction='inbound'"), [])
+
+    def test_conflicting_replay_never_acknowledged(self):
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review()))
+        with patch.object(self.pi, "ack", return_value=False):
+            self.assertEqual(self.adapter.poll_once()["held"], 1)
+        # Simulate transport restoration of a differently signed message with the
+        # same identity. The authority store retains its original exact record.
+        self.svc._conn.execute("DELETE FROM messages WHERE message_id='review-1'")
+        changed = self.review()
+        changed["body"]["summary"] = "Different review"
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=changed))
+        self.assertEqual(self.adapter.poll_once()["acked"], 0)
+        self.assertEqual(self.svc.get("review-1")["status"], "queued")
+        self.assertEqual(len(self.store.rows("messages", "direction='inbound'")), 1)
+        self.assertEqual(json.loads(self.store.rows("messages", "direction='inbound'")[0]["body_json"])["summary"], "Test only")
+
+    def test_pause_holds_even_valid_signed_review(self):
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review()))
+        self.store.set_setting(self.pid, "paused", True)
+        self.assertEqual(self.adapter.poll_once()["status"], "STOPPED")
+        self.assertEqual(self.svc.get("review-1")["status"], "queued")
+        self.assertEqual(self.store.rows("messages", "direction='inbound'"), [])
+
+    def test_wrong_ca_wrong_token_and_unconfigured_authority(self):
+        self.assertIsNone(self.client("pi", cert=False).inbox())
+        with patch.dict(os.environ, {"TEST_COMM_PI": "wrong"}):
+            self.assertIsNone(self.pi.inbox())
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review()))
+        self.bridge.configure(self.pid, designated_reviewer="manual")
+        self.assertEqual(self.adapter.poll_once()["acked"], 0)
+        self.assertEqual(self.store.rows("messages", "direction='inbound'"), [])
+
+
+class TestCommTransportConfiguration(unittest.TestCase):
+    def test_reject_non_https_and_in_memory_store(self):
+        with self.assertRaises(ValueError):
+            CommClient("http://localhost", identity="pi", token_env="TOKEN", key_refs={"k0": "SIGN"})
+        client = CommClient("https://localhost", identity="pi", token_env="TOKEN", key_refs={"k0": "SIGN"})
+        store = BridgeStore(":memory:")
+        try:
+            with self.assertRaises(ValueError):
+                CommReviewTransport(store, "programme", client, reviewer="kai")
+        finally:
+            store.close()
