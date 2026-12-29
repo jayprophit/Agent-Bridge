@@ -217,6 +217,34 @@ class DurableStoreTests(unittest.TestCase):
         self.assertEqual(self.store.status("m-1")["status"], "acked")
         self.assertEqual(self.calls, ["m-1"])
 
+    def test_invalid_authentication_cannot_change_pending_message(self):
+        legit = self.signed()
+        self.store.accept(legit, now=NOW)
+        for auth in (None, dict(legit["auth"], mac="0" * 64),
+                     dict(legit["auth"], kid="unknown")):
+            candidate = dict(legit)
+            if auth is None:
+                candidate.pop("auth")
+            else:
+                candidate["auth"] = auth
+            with self.subTest(auth=auth):
+                with self.assertRaises(cs.SecurityError):
+                    self.store.process(candidate, self.verify, self.handler, now=NOW)
+                self.assertEqual(self.store.status("m-1")["status"], "pending")
+        self.assertEqual(self.store.process(legit, self.verify, self.handler, now=NOW + 1),
+                         "processed:acked")
+        self.assertEqual(self.calls, ["m-1"])
+
+    def test_failed_ingress_cannot_interrupt_a_claimed_message(self):
+        legit = self.signed()
+        self.store.accept(legit, now=NOW)
+        self.assertIsNotNone(self.store.claim("m-1", now=NOW))
+        self.reg.revoke("pi-1")
+        with self.assertRaises(cs.SecurityError):
+            self.store.process(legit, self.verify, self.handler, now=NOW + 1)
+        self.assertEqual(self.store.status("m-1")["status"], "processing")
+        self.assertEqual(self.calls, [])
+
     def test_forged_envelope_cannot_reserve_new_message_identity(self):
         forged = dict(self.signed(message_id="m-new"), sender="kai")
         with self.assertRaises(cs.SecurityError):
