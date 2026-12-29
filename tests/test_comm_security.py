@@ -164,18 +164,28 @@ class DurableStoreTests(unittest.TestCase):
     def test_crash_during_processing_recovers_and_retries_bounded(self):
         e = self.signed()
         self.store.accept(e, now=NOW)
-        self.assertIsNotNone(self.store.claim("m-1", now=NOW))
+        receipt = self.store.claim_with_receipt("m-1", now=NOW)
+        self.assertIsNotNone(receipt)
         self.assertEqual(self.store.status("m-1")["status"], "processing")
-        # simulated crash: nothing acked; restart recovery returns it to pending
+        # Simulate a crash before any handler ran. Restart alone is not proof.
         self.assertEqual(self.store.recover(now=NOW + 1), 1)
-        self.assertEqual(self.store.status("m-1")["status"], "pending")
+        self.assertEqual(self.store.status("m-1")["status"], "uncertain")
+        self.assertEqual(self.store.process(e, self.verify, self.handler, now=NOW + 1), "duplicate:uncertain")
+        self.assertEqual(self.calls, [])
+        # The fixture directly knows that no handler was called. Reconcile the exact attempt.
+        self.assertEqual(self.store.retry_uncertain("m-1", expected_attempt=receipt.attempt,
+                         expected_digest=receipt.digest, no_effect_verified=True, prior_attempt_quiescent=True, now=NOW + 1), "pending")
         self.assertEqual(self.store.process(e, self.verify, self.handler, now=NOW + 2), "processed:acked")
         # attempts exhausted -> dead, handler never called for dead letter
         e2 = self.signed(message_id="m-2")
         self.store.accept(e2, now=NOW)
-        for _ in range(3):
-            self.store.claim("m-2", now=NOW)
+        for index in range(3):
+            receipt2 = self.store.claim_with_receipt("m-2", now=NOW)
+            self.assertIsNotNone(receipt2)
             self.store.recover(now=NOW + 1)
+            self.assertEqual(self.store.retry_uncertain("m-2", expected_attempt=receipt2.attempt,
+                             expected_digest=receipt2.digest, no_effect_verified=True, prior_attempt_quiescent=True, now=NOW + 1),
+                             "dead" if index == 2 else "pending")
         self.assertEqual(self.store.status("m-2")["status"], "dead")
         self.assertEqual(self.store.process(e2, self.verify, self.handler, now=NOW + 3), "duplicate:dead")
         self.assertNotIn("m-2", self.calls)
@@ -193,8 +203,11 @@ class DurableStoreTests(unittest.TestCase):
     def test_expired_message_retried_after_recovery_is_not_executed(self):
         e = self.signed(expires_at=NOW + 5)
         self.store.accept(e, now=NOW)
-        self.assertIsNotNone(self.store.claim("m-1", now=NOW))
+        receipt = self.store.claim_with_receipt("m-1", now=NOW)
+        self.assertIsNotNone(receipt)
         self.store.recover(now=NOW + 1)
+        self.assertEqual(self.store.retry_uncertain("m-1", expected_attempt=receipt.attempt,
+                         expected_digest=receipt.digest, no_effect_verified=True, prior_attempt_quiescent=True, now=NOW + 1), "pending")
         # retry long after expiry (beyond bounded clock tolerance)
         with self.assertRaises(cs.SecurityError):
             self.store.process(e, self.verify, self.handler, now=NOW + 500)
