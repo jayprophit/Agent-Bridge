@@ -1,0 +1,54 @@
+{
+  "schema": "agent-bridge.targeted-technical-criteria/v1",
+  "authority": "Delegated technical engineering criteria; not independent acceptance of the complete source requirement.",
+  "criteria": [
+    {
+      "id": "AI-004-Q01",
+      "requirement_id": "AI-004",
+      "statement": "A review interrupted before its authoritative task/checkpoint transaction commits must not be recorded as accepted; checkpoint errors leave no partial acceptance.",
+      "boundary": "Review/task SQLite transaction only; not general AI output truthfulness.",
+      "sources": [{"path": "engineering_bridge/engine.py", "symbol": "EngineeringBridge.process_review"}],
+      "tests": ["tests.test_engineering_review_atomic.TestReviewAtomic.test_process_dies_mid_review_then_reopens", "tests.test_engineering_review_atomic.TestReviewAtomic.test_checkpoint_failure_rolls_back_review_and_tasks"]
+    },
+    {
+      "id": "AI-023-Q01",
+      "requirement_id": "AI-023",
+      "statement": "A crashed attempt after an observable external effect is held for reconciliation rather than dispatched again; independent concurrent claims execute once.",
+      "boundary": "Local engineering execution claims and recorded uncertainty; not distributed exactly-once effects.",
+      "sources": [{"path": "engineering_bridge/engine.py", "symbol": "EngineeringBridge._run_task_locked"}, {"path": "engineering_bridge/engine.py", "symbol": "EngineeringBridge.recover"}],
+      "tests": ["tests.test_engineering_execution_recovery.ExecutionRecovery.test_process_death_after_external_effect_never_replays", "tests.test_engineering_execution_recovery.ExecutionRecovery.test_concurrent_task_invocation_claims_once", "tests.test_engineering_execution_recovery.ExecutionRecovery.test_expired_worker_late_result_cannot_overwrite_reconciliation"]
+    },
+    {
+      "id": "AI-028-Q01",
+      "requirement_id": "AI-028",
+      "statement": "An invalid credential, unconfigured authority, wrong sender, stale digest or transplanted message ID cannot be accepted as an authorized review.",
+      "boundary": "Actual pinned loopback Comm HTTPS transport with synthetic scoped identities; not every tool or provider.",
+      "sources": [{"path": "engineering_bridge/comm_transport.py", "symbol": "CommClient.verify"}, {"path": "engineering_bridge/comm_transport.py", "symbol": "CommReviewTransport.poll_once"}],
+      "tests": ["tests.test_engineering_comm_transport.TestCommTransport.test_bad_sender_stale_digest_and_tampered_id_held", "tests.test_engineering_comm_transport.TestCommTransport.test_wrong_ca_wrong_token_and_unconfigured_authority"]
+    },
+    {
+      "id": "AI-093-Q01",
+      "requirement_id": "AI-093",
+      "statement": "An unknown later owner gate aborts the complete review rather than releasing an earlier executable task, while a revoked transport identity cannot ACK.",
+      "boundary": "Review ownership and Comm identity revocation only; broader agency/privilege requirements remain unqualified.",
+      "sources": [{"path": "engineering_bridge/engine.py", "symbol": "EngineeringBridge.process_review"}, {"path": "engineering_bridge/comm_transport.py", "symbol": "CommClient.verify"}],
+      "tests": ["tests.test_engineering_review_atomic.TestReviewAtomic.test_unknown_gate_cannot_leave_prior_task", "tests.test_engineering_comm_transport.TestCommTransport.test_missing_persistence_never_acks_and_revocation_held"]
+    },
+    {
+      "id": "AI-094-Q01",
+      "requirement_id": "AI-094",
+      "statement": "A different scoped caller, task or agent cannot retrieve another capability request's cached receipt; the persistent proxy ledger does not store raw bearer tokens.",
+      "boundary": "Capability proxy ledger and cached HTTP response isolation with synthetic credentials; not full-system data-loss prevention.",
+      "sources": [{"path": "capability_proxy.py", "symbol": "ProxyState.handle"}, {"path": "capability_proxy.py", "symbol": "ProxyState._save"}],
+      "tests": ["tests.test_capability_proxy.CapabilityProxyTests.test_idempotency_binds_caller_and_task_and_agent", "tests.test_capability_proxy.CapabilityProxyTests.test_payload_bounds_and_state_never_stores_tokens"]
+    },
+    {
+      "id": "AI-023-Q02",
+      "requirement_id": "AI-023",
+      "statement": "An actual bounded edit through a pinned Ergynth service has an authenticated, durable exact receipt; obtaining the receipt after restart does not repeat the effect.",
+      "boundary": "One local cross-process engineering capability with pinned Ergynth and temporary workspace; production effects and reconciliation remain separate.",
+      "sources": [{"path": "capability_proxy.py", "symbol": "ProxyState.handle"}, {"path": "capability_proxy.py", "symbol": "ProxyState._state_guard"}],
+      "tests": ["tests.test_capability_proxy_ergynth.RealErgynthProxy.test_live_edit_and_durable_exact_receipt", "tests.test_capability_proxy.CapabilityProxyTests.test_non_200_after_effect_never_replays_even_on_restart"]
+    }
+  ]
+}
