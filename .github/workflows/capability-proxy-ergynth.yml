@@ -1,0 +1,45 @@
+name: Capability proxy real Ergynth qualification
+on:
+  pull_request:
+    paths:
+      - 'capability_proxy.py'
+      - 'tests/test_capability_proxy*.py'
+      - '.github/workflows/capability-proxy-ergynth.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'capability_proxy.py'
+      - 'tests/test_capability_proxy*.py'
+      - '.github/workflows/capability-proxy-ergynth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proxy-real:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: jayprophit/Ergynth
+          ref: 747dc78c1af700017d273e68d977f0efe6d8aba0107a1d38dc8dba97d43e6297
+          path: _ergynth_checkout
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check pinned code and qualify actual service
+        shell: bash
+        env:
+          ERGYNTH_CHECKOUT: ${{ github.workspace }}/_ergynth_checkout
+        run: |
+          set -euo pipefail
+          python -c "import os,subprocess; assert subprocess.check_output(['git','-C',os.environ['ERGYNTH_CHECKOUT'],'rev-parse','HEAD'],text=True).strip() == '747dc78c1af700017d273e68d977f0efe6d8aba0107a1d38dc8dba97d43e6297'"
+          python -m unittest tests.test_capability_proxy tests.test_capability_proxy_ergynth -v
