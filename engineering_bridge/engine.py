@@ -18,6 +18,7 @@ from decimal import Decimal
 import math
 import sqlite3
 import json
+import re
 import uuid
 from typing import Any, Callable, Iterator
 
@@ -915,6 +916,11 @@ class EngineeringBridge:
             return self._reject_stale_review(msg, cycle_id, bound_parent, "NO_REPORT")
         if bound_parent != latest_report["message_id"]:
             return self._reject_stale_review(msg, cycle_id, bound_parent, latest_report["message_id"])
+        if not isinstance(raw_text, str) or sha256_hex(raw_text) != msg["body_sha256"]:
+            return self._reject_review_integrity(msg, cycle_id, "INBOUND_DIGEST_MISMATCH")
+        why = self._review_route_error(pid, msg, latest_report)
+        if why:
+            return self._reject_review_integrity(msg, cycle_id, why)
         # optional digest binding: if the review names a report digest it must match
         ext_digest = ""
         payload_obj, _ = security.extract_json_payload(raw_text)
@@ -970,6 +976,25 @@ class EngineeringBridge:
                                      "DESTRUCTIVE_DELETION", "CREDENTIAL_ACTION",
                                      "DANGEROUS_CONTROL", "MAJOR_ARCH_CONFLICT"):
                 return self._reject_for_gate(msg, cycle_id, f"unknown owner_gate {gate!r}")
+        # Check deterministic task intent before committing any new work.
+        # Re-use of the same task key is an exact replay, not an edit.
+        new_tasks=0
+        for idx, ins in enumerate(norm["instructions"]):
+            tid=_uid("tsk-",cycle_id,idx,ins["title"],n=16)
+            existing=self.store.row("tasks","task_id",tid)
+            if existing is None:
+                new_tasks+=1
+                continue
+            expected={"programme_id":pid,"cycle_id":cycle_id,"op":ins["op"],
+                      "title":ins["title"],"description":ins["description"],
+                      "priority":ins["priority"],"owner_gate":ins.get("owner_gate") or ""}
+            if (any(existing.get(k)!=v for k,v in expected.items())
+                    or _loads(existing.get("requirement_ids"),None)!=ins["requirement_ids"]):
+                return self._reject_review_integrity(msg,cycle_id,"TASK_INTENT_CONFLICT")
+        if verdict=="approve" and new_tasks==0:
+            why=self._completion_error(pid,cycle_id,latest_report)
+            if why:
+                return self._reject_review_integrity(msg,cycle_id,why)
         if bound_parent:
             self.store.update("messages", "message_id", inbound_message_id,
                               {"parent_message_id": bound_parent, "updated_at": self.store.now()})
@@ -1032,6 +1057,122 @@ class EngineeringBridge:
         return {"message_id": inbound_message_id, "status": "accepted",
                 "verdict": verdict, "tasks_created": created,
                 "findings": norm["findings"], "cycle_status": status}
+
+    def _completion_error(self, programme_id: str, cycle_id: str, report: dict[str, Any]) -> str:
+        """Reject a local completion that is not supported by its exact task snapshot.
+
+        This checks persisted consistency and enabled controls, not the truth
+        of an injected hook's assertions or an independent reviewer's identity.
+        """
+        tasks=self.store.rows("tasks","cycle_id=?",(cycle_id,))
+        cfg=self.get_config(programme_id); controls=cfg["controls"]
+        raw=report.get("body_json")
+        if not isinstance(raw,str):
+            return "APPROVAL_REPORT_INVALID"
+        if report.get("kind")=="clipboard_report":
+            # Generated clipboard reports contain exactly one JSON block.
+            # Explicit free-text no-work reviews remain manual handoffs.
+            if not tasks:
+                return ""
+            blocks=re.findall(r"```json\s*(.*?)```",raw,re.DOTALL|re.IGNORECASE)
+            if len(blocks)!=1:
+                return "APPROVAL_REPORT_TASKS_MISSING"
+            raw=blocks[0]
+        body=_strict_local_object(raw)
+        if (body is None or body.get("programme_id")!=programme_id or
+                body.get("cycle_id")!=cycle_id or not isinstance(body.get("tasks"),list)):
+            return "APPROVAL_REPORT_TASKS_MISSING"
+        by_id={}
+        for snapshot in body["tasks"]:
+            if (not isinstance(snapshot,dict) or not isinstance(snapshot.get("task_id"),str)
+                    or snapshot["task_id"] in by_id):
+                return "APPROVAL_REPORT_TASKS_INVALID"
+            by_id[snapshot["task_id"]]=snapshot
+        if set(by_id)!={t["task_id"] for t in tasks}:
+            return "APPROVAL_REPORT_TASK_MISMATCH"
+        for task in tasks:
+            if (task["programme_id"]!=programme_id or task.get("owner_gate") or
+                    task["status"] not in (TASK_VERIFIED,TASK_DONE) or
+                    (controls.get("auto_publish") and task["status"]!=TASK_DONE)):
+                return "INCOMPLETE_TASK_OR_OWNER_GATE"
+            snapshot=by_id[task["task_id"]]
+            if any(snapshot.get(k)!=task.get(k) for k in
+                   ("title","op","status","attempt","evidence_sha256","commit_sha","ci_status")):
+                return "APPROVAL_REPORT_TASK_MISMATCH"
+            if snapshot.get("requirement_ids")!=_loads(task.get("requirement_ids"),None):
+                return "APPROVAL_REPORT_TASK_MISMATCH"
+            detail=_strict_local_object(task.get("detail"))
+            if detail is None:
+                return "TASK_EVIDENCE_MISSING"
+            evidence={"task_id":task["task_id"],"cycle_id":cycle_id,"op":task["op"],
+                      "title":task["title"],"description":task["description"],"attempt":task["attempt"],
+                      **{k:detail.get(k) for k in ("execute","tests","independent_review","security_scan")}}
+            try:
+                json.dumps(evidence,allow_nan=False,sort_keys=True)
+                valid=sha256_hex(canonical_json(evidence))==task.get("evidence_sha256")
+            except (ValueError,TypeError,RecursionError):
+                valid=False
+            if not valid:
+                return "TASK_EVIDENCE_DIGEST_MISMATCH"
+            execute=detail.get("execute")
+            if not _local_success(execute) or execute.get("integrated",True) is not True:
+                return "TASK_EXECUTION_EVIDENCE_INVALID"
+            if controls.get("auto_test",True) and not _local_success(detail.get("tests")):
+                return "TASK_TEST_EVIDENCE_INVALID"
+            if controls.get("independent_review",True) and cfg.get("independence_required",True):
+                review=detail.get("independent_review")
+                if not _local_success(review):
+                    return "TASK_REVIEW_EVIDENCE_INVALID"
+                reviewer=review.get("reviewer")
+                if (not isinstance(reviewer,str) or not reviewer.strip() or
+                        reviewer.strip().casefold()==cfg["executor"].strip().casefold()):
+                    return "TASK_REVIEW_EVIDENCE_INVALID"
+            if controls.get("security_scan",True) and not _local_success(detail.get("security_scan")):
+                return "TASK_SCAN_EVIDENCE_INVALID"
+            if task["status"]==TASK_DONE:
+                commit=task.get("commit_sha")
+                if (not _local_success(detail.get("publish")) or not isinstance(commit,str) or
+                        re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",commit) is None or
+                        (controls.get("post_merge_ci",True) and task.get("ci_status") not in ("success","passed"))):
+                    return "TASK_PUBLICATION_EVIDENCE_INVALID"
+        return ""
+
+    def _review_route_error(self, programme_id: str, inbound: dict[str, Any],
+                            report: dict[str, Any]) -> str:
+        """Necessary local receipt/provenance checks, not reviewer authentication."""
+        body=report.get("body_json")
+        if not isinstance(body,str) or sha256_hex(body)!=report.get("body_sha256"):
+            return "REPORT_DIGEST_MISMATCH"
+        route=report.get("transport")
+        if inbound.get("transport")!=route:
+            return "REVIEW_TRANSPORT_MISMATCH"
+        if (route=="clipboard" and report.get("kind")=="clipboard_report"
+                and report.get("status") in ("prepared_for_clipboard","owner_pasted")):
+            # Explicit owner-attended clipboard staging is the local manual
+            # handoff boundary. It does not authenticate the reviewer.
+            return ""
+        cfg=self.get_config(programme_id)
+        chain=cfg.get("reviewer_chain") or []
+        permitted=(route in chain and (route==cfg.get("designated_reviewer")
+                                     or cfg.get("independence_required") is False))
+        dispatch=self.store.row("outbound_dispatch","message_id",report["message_id"])
+        if (not permitted or report.get("status") not in ("queued_for_reviewer","delivered")
+                or not isinstance(report.get("provider"),str) or not report["provider"]
+                or not dispatch or dispatch["programme_id"]!=programme_id
+                or dispatch["state"]!="settled" or dispatch["adapter"]!=route):
+            return "REPORT_ROUTE_RECEIPT_MISSING_OR_UNAUTHORIZED"
+        return ""
+
+    def _reject_review_integrity(self, msg: dict[str, Any], cycle_id: str,
+                                 reason: str) -> dict[str, Any]:
+        # The next correctly bound reply may still be reviewed. The invalid
+        # message must not mutate the cycle, owner gate, tasks or retry count.
+        self.store.update("messages", "message_id", msg["message_id"], {
+            "status":"rejected_review_integrity", "acceptance":reason,
+            "updated_at":self.store.now()})
+        self.store.event("review.rejected_integrity", {"reason":reason,"inbound":msg["message_id"]},
+                         programme_id=msg["programme_id"],cycle_id=cycle_id)
+        return {"message_id":msg["message_id"],"status":"rejected_review_integrity","reason":reason}
 
     def _reject_stale_review(self, msg: dict[str, Any], cycle_id: str,
                              got: str, expected: str) -> dict[str, Any]:
@@ -1183,19 +1324,22 @@ class EngineeringBridge:
             return self._block(task, "NO_EXECUTOR_CONFIGURED",
                                "no executor hook is configured; nothing was built or claimed")
         try:
-            outcome = hooks.execute(task) or {}
+            outcome = _validated_hook(hooks.execute(task))
         except Exception as e:
-            outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}: {e}"}
+            outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}"}
         if not self._attempt_current(task):
             return self._lost_attempt(task)
         detail["execute"] = _bounded(outcome)
-        if not outcome.get("ok"):
+        stopped=self._local_hook_control_change(task,cfg,detail)
+        if stopped is not None:
+            return stopped
+        if outcome.get("ok") is not True:
             return self._retry_or_block(task, f"build failed: {outcome.get('error', 'not ok')}",
                                         detail, attempt, max_attempts)
 
         self.advance_stage(cycle_id, "INTEGRATE", require_evidence=False)
         # INTEGRATE is reported by the executor in outcome['integrated'] (default: same unit)
-        if outcome.get("integrated") is False:
+        if outcome.get("integrated",True) is not True:
             return self._retry_or_block(task, "integration failed", detail, attempt, max_attempts)
 
         self.advance_stage(cycle_id, "TEST", require_evidence=False)
@@ -1204,11 +1348,14 @@ class EngineeringBridge:
                 return self._block(task, "NO_VERIFIER_CONFIGURED",
                                    "auto_test is on but no verify hook exists")
             try:
-                tests = hooks.verify(task, outcome) or {}
+                tests = _validated_hook(hooks.verify(task, outcome))
             except Exception as e:
                 tests = {"ok": False, "failures": [f"verifier fault: {type(e).__name__}"]}
             detail["tests"] = _bounded(tests)
-            if not tests.get("ok"):
+            stopped=self._local_hook_control_change(task,cfg,detail)
+            if stopped is not None:
+                return stopped
+            if tests.get("ok") is not True:
                 # REFINE -> RETEST
                 self.advance_stage(cycle_id, "REFINE", require_evidence=False)
                 self.advance_stage(cycle_id, "RETEST", require_evidence=False)
@@ -1225,18 +1372,22 @@ class EngineeringBridge:
                 return self._block(task, "NO_INDEPENDENT_REVIEWER",
                                    "independent review is required and no reviewer hook exists")
             try:
-                review = hooks.independent_review(task, outcome) or {}
+                review = _validated_hook(hooks.independent_review(task, outcome))
             except Exception as e:
                 review = {"ok": False, "findings": [f"reviewer fault: {type(e).__name__}"]}
             detail["independent_review"] = _bounded(review)
-            if not review.get("ok"):
+            stopped=self._local_hook_control_change(task,cfg,detail)
+            if stopped is not None:
+                return stopped
+            if review.get("ok") is not True:
                 return self._retry_or_block(task, "independent review rejected: " +
                                             "; ".join(map(str, review.get("findings") or ["unspecified"])),
                                             detail, attempt, max_attempts)
-            reviewer = str(review.get("reviewer") or "")
-            if reviewer and reviewer == cfg.get("executor"):
+            reviewer = review.get("reviewer")
+            if (not isinstance(reviewer,str) or not reviewer.strip() or
+                    reviewer.strip().casefold()==cfg["executor"].strip().casefold()):
                 return self._block(task, "REVIEWER_NOT_INDEPENDENT",
-                                   "independent reviewer equals executor identity")
+                                   "reviewer identity missing or equals executor identity")
         self.advance_stage(cycle_id, "VERIFY", require_evidence=False)
 
         # SECURITY_SCAN
@@ -1246,11 +1397,14 @@ class EngineeringBridge:
                 return self._block(task, "NO_SECURITY_SCANNER",
                                    "security scan is enabled but no scan hook exists")
             try:
-                scan = hooks.security_scan(task, outcome) or {}
+                scan = _validated_hook(hooks.security_scan(task, outcome))
             except Exception as e:
                 scan = {"ok": False, "findings": [f"scanner fault: {type(e).__name__}"]}
             detail["security_scan"] = _bounded(scan)
-            if not scan.get("ok"):
+            stopped=self._local_hook_control_change(task,cfg,detail)
+            if stopped is not None:
+                return stopped
+            if scan.get("ok") is not True:
                 return self._retry_or_block(task, "security scan failed: " +
                                             "; ".join(map(str, scan.get("findings") or ["unspecified"])),
                                             detail, attempt, max_attempts)
@@ -1278,23 +1432,37 @@ class EngineeringBridge:
                 return self._lost_attempt(task)
             self.advance_stage(cycle_id, "COMMIT", require_evidence=False)
             self.advance_stage(cycle_id, "PUSH", require_evidence=False)
+            stopped=self._local_hook_control_change(task,cfg,detail)
+            if stopped is not None:
+                return stopped
             try:
-                pub = hooks.publish(task, outcome) or {}
+                pub = _validated_hook(hooks.publish(task, outcome))
             except Exception as e:
-                pub = {"ok": False, "detail": f"publisher fault: {type(e).__name__}"}
+                pub = {"ok": False, "error": f"publisher fault: {type(e).__name__}"}
             if not self._attempt_current(task):
                 return self._lost_attempt(task)
             publish_detail = _bounded(pub)
             detail["publish"] = publish_detail
-            if not pub.get("ok"):
-                return self._retry_or_block(task, "publish failed: " + str(pub.get("detail", "")),
-                                            detail, attempt, max_attempts)
+            if pub.get("ok") is not True:
+                # A failed/invalid callback does not establish absence of a
+                # publication. Only an explicitly declared no-dispatch result
+                # without a commit may use the bounded retry path.
+                if pub.get("effect_state")=="not_sent" and not pub.get("commit_sha"):
+                    return self._retry_or_block(task,"publisher explicitly reports no dispatch",detail,attempt,max_attempts)
+                return self._reconcile_local_task(task,detail,"PUBLICATION_OUTCOME_UNCERTAIN",
+                                                  evidence_sha=evidence_sha,commit=pub.get("commit_sha"),
+                                                  ci=pub.get("ci_status"))
             commit_sha = pub.get("commit_sha")
             ci_status = pub.get("ci_status") or "unknown"
+            if (not isinstance(commit_sha,str) or
+                    re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",commit_sha) is None or
+                    not isinstance(ci_status,str)):
+                return self._reconcile_local_task(task,detail,"PUBLICATION_RECEIPT_INVALID",
+                                                  evidence_sha=evidence_sha,commit=commit_sha,ci=ci_status)
             self.advance_stage(cycle_id, "VERIFY_CI", require_evidence=False)
             if controls.get("post_merge_ci", True) and ci_status not in ("success", "passed"):
-                return self._retry_or_block(task, f"post-publish CI not green: {ci_status}",
-                                            detail, attempt, max_attempts)
+                return self._reconcile_local_task(task,detail,"POST_PUBLICATION_CI_NOT_GREEN",
+                                                  evidence_sha=evidence_sha,commit=commit_sha,ci=ci_status)
             final_status = TASK_DONE
         else:
             final_status = TASK_VERIFIED
@@ -1313,6 +1481,36 @@ class EngineeringBridge:
         return {"task_id": task_id, "status": final_status,
                 "evidence_sha256": evidence_sha, "commit_sha": commit_sha,
                 "ci_status": ci_status}
+
+    def _local_hook_control_change(self, task: dict[str, Any], cfg: dict[str, Any],
+                                   detail: dict[str, Any]) -> dict[str, Any] | None:
+        if not self._attempt_current(task):
+            return self._lost_attempt(task)
+        reason=self._stop_reason(task["programme_id"])
+        try:
+            same=self.get_config(task["programme_id"])==cfg
+        except (BridgeError,StoreError):
+            same=False
+        if reason or not same:
+            return self._reconcile_local_task(task,detail,reason or "CONTROL_POLICY_CHANGED")
+        return None
+
+    def _reconcile_local_task(self, task: dict[str, Any], detail: dict[str, Any],
+                              reason: str, *, evidence_sha=None, commit=None, ci=None) -> dict[str, Any]:
+        """Hold a potentially side-effecting attempt; no automatic replay."""
+        detail=dict(detail);detail["blocker"]=reason
+        commit=commit if isinstance(commit,str) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}",commit) else None
+        ci=ci if isinstance(ci,str) and len(ci)<=80 else None
+        with self.store.tx():
+            if not self._finish_attempt(task,status=TASK_RECONCILE,
+                                       evidence_sha256=evidence_sha,commit_sha=commit,ci_status=ci,
+                                       detail=canonical_json(detail)):
+                return self._lost_attempt(task)
+            self.store.event("task.reconciliation_required",{"task_id":task["task_id"],"reason":reason},
+                             programme_id=task["programme_id"],cycle_id=task["cycle_id"])
+            self.checkpoint(task["programme_id"],task["cycle_id"])
+        return {"task_id":task["task_id"],"status":TASK_RECONCILE,"stopped":"RECONCILIATION_REQUIRED",
+                "reason":reason,"commit_sha":commit,"ci_status":ci}
 
     def _retry_or_block(self, task: dict[str, Any], reason: str, detail: dict[str, Any],
                         attempt: int, max_attempts: int) -> dict[str, Any]:
@@ -1648,6 +1846,52 @@ class EngineeringBridge:
 
 def detail_note(receipt: AdapterReceipt) -> str:
     return f"{receipt.transport}:{receipt.provider}:{receipt.model}:{receipt.detail}"[:200]
+
+
+def _strict_local_object(text: Any) -> dict[str, Any] | None:
+    if not isinstance(text,str):
+        return None
+    def unique(pairs):
+        obj={}
+        for key,value in pairs:
+            if key in obj:
+                raise ValueError("duplicate field")
+            obj[key]=value
+        return obj
+    def finite_token(raw):
+        raise ValueError("nonfinite JSON")
+    try:
+        value=json.loads(text,object_pairs_hook=unique,parse_constant=finite_token)
+        json.dumps(value,allow_nan=False)
+        return value if isinstance(value,dict) else None
+    except (TypeError,ValueError,RecursionError):
+        return None
+
+
+def _validated_hook(value: Any) -> dict[str, Any]:
+    """Require exact JSON-shaped, finite and bounded typed callback receipts."""
+    if not isinstance(value,dict) or type(value.get("ok")) is not bool:
+        return {"ok":False,"error":"invalid hook receipt"}
+    try:
+        encoded=json.dumps(value,allow_nan=False)
+        if len(encoded)>65536:
+            raise ValueError("hook result too large")
+        pending=[value]
+        while pending:
+            obj=pending.pop()
+            if isinstance(obj,dict):
+                if not all(isinstance(key,str) for key in obj):
+                    raise ValueError("nonstring key")
+                pending.extend(obj.values())
+            elif isinstance(obj,(list,tuple)):
+                pending.extend(obj)
+        return value
+    except (TypeError,ValueError,RecursionError):
+        return {"ok":False,"error":"invalid hook receipt"}
+
+
+def _local_success(value: Any) -> bool:
+    return isinstance(value,dict) and value.get("ok") is True
 
 
 def _loads(text: Any, default: Any) -> Any:
