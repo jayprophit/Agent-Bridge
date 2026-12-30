@@ -26,7 +26,7 @@ from . import security
 from .adapters import (Adapter, AdapterReceipt, AdapterRegistry, InboundMessage,
                        STATUS_BAD_REQUEST, STATUS_NOT_PERMITTED_BY_POLICY,
                        STATUS_NO_CREDENTIAL_REF, STATUS_QUEUED, COST_FREE,
-                       COST_PAID, ManualQueueAdapter)
+                       COST_PAID, ManualQueueAdapter, FileDropAdapter)
 from .protocol import (EVIDENCE_GATES, PROTOCOL_ID, STAGES, ProtocolRegistry,
                        ProtocolError, next_stage, stage_index)
 from .store import (BridgeStore, LockHeld, StoreError, canonical_json,
@@ -595,15 +595,18 @@ class EngineeringBridge:
                 if not cycle or cycle["programme_id"] != programme_id:
                     raise BridgeError("inbound cycle belongs to another programme or is missing")
             row = c.execute(
-                "SELECT body_sha256, message_row_id FROM inbound_dedupe "
-                "WHERE transport=? AND external_id=?", (transport, ext)).fetchone()
+                "SELECT d.body_sha256 AS dedupe_sha,m.* FROM inbound_dedupe d "
+                "LEFT JOIN messages m ON m.message_id=d.message_row_id WHERE d.transport=? AND d.external_id=?",
+                (transport, ext)).fetchone()
             if row is not None:
-                if row["body_sha256"] != body_sha:
-                    c.execute(
-                        "INSERT INTO events(ts, programme_id, cycle_id, kind, detail_json) "
-                        "VALUES(?,?,?,?,?)",
-                        (self.store.now(), programme_id, cycle_id, "inbound.conflict",
-                         canonical_json({"transport": transport, "external_id": ext})))
+                exact=(row["dedupe_sha"]==body_sha and row["body_sha256"]==body_sha
+                       and row["body_json"]==text and row["programme_id"]==programme_id
+                       and row["cycle_id"]==cycle_id and row["sender_id"]==sender
+                       and row["parent_message_id"]==reply_to and row["transport"]==transport
+                       and row["direction"]=="inbound")
+                if not exact:
+                    self.store.event("inbound.conflict",{"transport":transport,"external_id":ext},
+                                     programme_id=programme_id,cycle_id=cycle_id)
                 return None
             mid = _uid("msg-", programme_id, "inbound", transport, ext)
             c.execute(
@@ -640,7 +643,16 @@ class EngineeringBridge:
         for name in self.adapters.names():
             adapter = self.adapters.get(name)
             try:
-                inbound = adapter.poll()
+                if isinstance(adapter,ManualQueueAdapter):
+                    awaiting=self.store.rows("cycles","status=?",(CYCLE_AWAITING_REVIEW,),limit=2)
+                    inbound=adapter.poll(programme_id=programme_id,cycle_id=cycle_id,
+                         allow_untagged=len(awaiting)==1 and awaiting[0]["cycle_id"]==cycle_id)
+                elif isinstance(adapter,FileDropAdapter):
+                    awaiting=self.store.rows("cycles","status=?",(CYCLE_AWAITING_REVIEW,),limit=2)
+                    inbound=adapter.poll(store=self.store,programme_id=programme_id,cycle_id=cycle_id,
+                                         allow_untagged=len(awaiting)==1 and awaiting[0]["cycle_id"]==cycle_id)
+                else:
+                    inbound=adapter.poll()
             except Exception as e:  # adapter fault must not stop the loop
                 self.store.event("poll.failed", {"adapter": name, "error": type(e).__name__},
                                  programme_id=programme_id, cycle_id=cycle_id)
@@ -648,14 +660,94 @@ class EngineeringBridge:
             for im in inbound:
                 if not isinstance(im, InboundMessage):
                     continue
-                if not self._reply_targets_programme(im, programme, cfg):
-                    continue
-                row = self.store_inbound(programme_id, cycle_id, name, im.body,
-                                         sender=im.sender, reply_to=im.reply_to,
-                                         external_id=im.external_id)
+                if isinstance(adapter,ManualQueueAdapter) and isinstance(im.meta,dict) and "queue_id" in im.meta:
+                    try:
+                        row=self._persist_manual_reply(programme,cycle_id,name,im,cfg)
+                    except Exception as exc:
+                        self.store.event("manual.persist_failed",{"adapter":name,"error":type(exc).__name__},
+                                         programme_id=programme_id,cycle_id=cycle_id)
+                        continue
+                elif isinstance(adapter,FileDropAdapter):
+                    try:
+                        row=self._persist_file_reply(adapter,programme,cycle_id,im,cfg)
+                    except Exception as exc:
+                        self.store.event("filedrop.persist_failed",{"adapter":name,"error":type(exc).__name__},
+                                         programme_id=programme_id,cycle_id=cycle_id)
+                        continue
+                else:
+                    if not self._reply_targets_programme(im,programme,cfg):
+                        continue
+                    row=self.store_inbound(programme_id,cycle_id,name,im.body,
+                                           sender=im.sender,reply_to=im.reply_to,
+                                           external_id=im.external_id)
                 if row is not None:
                     out.append(row)
         return out
+
+    def _persist_manual_reply(self, programme: dict[str,Any], cycle_id: str | None,
+                              transport: str, im: InboundMessage, cfg: dict[str,Any]) -> dict[str,Any] | None:
+        """One SQLite commit for exact manual queue receipt and inbound row."""
+        queue_id=im.meta.get("queue_id");pid=programme["programme_id"]
+        if type(queue_id) is not int:
+            return None
+        with self.store.tx() as c:
+            queue=c.execute("SELECT * FROM queue WHERE queue_id=? AND adapter=? AND direction='inbound'",
+                            (queue_id,transport)).fetchone()
+            if queue is None or queue["status"]!="pending":
+                return None
+            expected=canonical_json({"external_id":im.external_id,"sender":im.sender,
+                                     "body":im.body,"reply_to":im.reply_to})
+            if (queue["payload_json"]!=expected or queue["idempotency_key"]!=im.external_id
+                    or im.transport!=transport or im.raw_sha256!=sha256_hex(im.body)):
+                self.store.update("queue","queue_id",queue_id,{"status":"held_conflict","detail":"manual receipt identity mismatch"})
+                self.store.event("manual.receipt_conflict",{"queue_id":queue_id},programme_id=pid,cycle_id=cycle_id)
+                return None
+            current=self.current_cycle(pid)
+            if not current or current["cycle_id"]!=cycle_id or not self._reply_targets_programme(im,programme,cfg):
+                return None
+            row=self.store_inbound(pid,cycle_id,transport,im.body,sender=im.sender,
+                                   reply_to=im.reply_to,external_id=im.external_id)
+            settled=c.execute("SELECT d.body_sha256 AS dedupe_sha,m.* FROM inbound_dedupe d "
+                              "JOIN messages m ON m.message_id=d.message_row_id "
+                              "WHERE d.transport=? AND d.external_id=?",(transport,im.external_id)).fetchone()
+            exact=(settled is not None and settled["dedupe_sha"]==im.raw_sha256
+                   and settled["body_sha256"]==im.raw_sha256 and settled["body_json"]==im.body
+                   and settled["programme_id"]==pid and settled["cycle_id"]==cycle_id
+                   and settled["parent_message_id"]==im.reply_to and settled["sender_id"]==im.sender
+                   and settled["direction"]=="inbound" and settled["transport"]==transport)
+            if not exact:
+                self.store.update("queue","queue_id",queue_id,{"status":"held_conflict","detail":"inbound receipt conflict"})
+                self.store.event("manual.receipt_conflict",{"queue_id":queue_id},programme_id=pid,cycle_id=cycle_id)
+                return None
+            self.store.update("queue","queue_id",queue_id,{"status":"delivered","updated_at":self.store.now()})
+            self.store.event("manual.receipt_committed",{"queue_id":queue_id,"message_id":settled["message_id"]},
+                             programme_id=pid,cycle_id=cycle_id)
+            return row
+
+    def _persist_file_reply(self, adapter: FileDropAdapter, programme: dict[str,Any],
+                            cycle_id: str | None, im: InboundMessage, cfg: dict[str,Any]) -> dict[str,Any] | None:
+        """Commit DB first, then write exact immutable local file receipt."""
+        pid=programme["programme_id"]
+        with self.store.tx() as c:
+            current=self.current_cycle(pid)
+            if (not current or current["cycle_id"]!=cycle_id or not adapter.still_matches(im)
+                    or not self._reply_targets_programme(im,programme,cfg)):
+                return None
+            row=self.store_inbound(pid,cycle_id,adapter.name,im.body,sender=im.sender,
+                                   reply_to=im.reply_to,external_id=im.external_id)
+            settled=c.execute("SELECT d.body_sha256 AS dedupe_sha,m.* FROM inbound_dedupe d "
+                              "JOIN messages m ON m.message_id=d.message_row_id "
+                              "WHERE d.transport=? AND d.external_id=?",(adapter.name,im.external_id)).fetchone()
+            if (settled is None or settled["programme_id"]!=pid or settled["cycle_id"]!=cycle_id
+                    or settled["parent_message_id"]!=im.reply_to or settled["dedupe_sha"]!=im.raw_sha256
+                    or not adapter._durable_match(self.store,im,settled["message_id"])):
+                self.store.event("filedrop.receipt_conflict",{"adapter":adapter.name},programme_id=pid,cycle_id=cycle_id)
+                return None
+            mid=settled["message_id"]
+        if not adapter.acknowledge_persisted(self.store,im,mid):
+            self.store.event("filedrop.receipt_pending",{"adapter":adapter.name,"message_id":mid},
+                             programme_id=pid,cycle_id=cycle_id)
+        return row
 
     def _reply_targets_programme(self, im: InboundMessage, programme: dict[str, Any],
                                  cfg: dict[str, Any]) -> bool:

@@ -766,7 +766,7 @@ class TestOtherAdapters(Base):
         got = drop.poll()
         self.assertEqual(len(got), 1)
         self.assertEqual(got[0].external_id, "r-1")
-        self.assertEqual(drop.poll(), [])  # moved to .done, at-most-once
+        self.assertEqual(len(drop.poll()), 1)  # direct peek is non-destructive
 
     def test_webhook_signature_verification(self):
         secret = "shared-secret"

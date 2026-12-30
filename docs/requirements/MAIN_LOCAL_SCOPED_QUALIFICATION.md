@@ -97,3 +97,24 @@ reconciliation rather than automatic republishing after ambiguous or non-green r
 A generated clipboard report can support the exact local task snapshot; free-text
 nonempty cycles cannot close. Synthetic test receipts do not prove independent review,
 actual remote publication, or generalized atomic authorization across external callbacks.
+
+Three strengthened local criteria cover unambiguous strict review JSON,
+exact typed external owner-gate preservation and oversized task refusal,
+and scanning surrounding prose rather than only a mapped payload. One
+explicit fenced review with ordinary prose remains supported. No general
+prompt-injection immunity or reviewer authentication is claimed.
+
+Three strengthened local criteria cover exact manual queue identity and transaction
+settlement, including a disposable subprocess interruption after inbound insert,
+concurrent two-connection polling, and cross-programme filtering prior to the
+200-row limit (SQLite JSON functions). Direct queue poll is non-destructive;
+only engine persistence settles the exact manual queue record. No external
+adapter delivery, disconnected-device or authenticated reviewer claim.
+
+Four strengthened local criteria cover bounded regular-file snapshots, strict typed
+outbox identity, and durable SQLite-before-file receipt markers without deleting
+original inbox files. A direct peek does not acknowledge work. A forged marker
+without its matching DB row is not completion. An actual disposable subprocess
+exit after DB commit is recovered without creating a second inbound record.
+These local filesystem/SQLite tests do not prove arbitrary mounted-device durability,
+hostile-directory isolation, authenticated remote identity or exactly-once external effects.
