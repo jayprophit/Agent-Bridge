@@ -54,6 +54,25 @@ class RuntimeAdapterTests(unittest.TestCase):
         self.assertTrue(r2["duplicate"]); self.assertEqual(r2["status"], "uncertain")
         self.assertEqual(len(calls), 1)
 
+    def test_dynamic_add_remove_any_connected_agent(self):
+        # universal participants: add a new agent, it is allowed; remove it, rejected
+        self.assertEqual(self.a.process(msg(message_id="m-0", sender="subagent")).get("error"), "UNAUTHORISED_SENDER")
+        self.a.add_sender("subagent")
+        m = msg(message_id="m-2", sender="subagent")
+        self.assertTrue(self.a.process(m)["ok"])
+        self.assertTrue(self.a.remove_sender("subagent"))
+        self.assertFalse(self.a.remove_sender("subagent"))
+        m3 = msg(message_id="m-3", sender="subagent")
+        self.assertEqual(self.a.process(m3).get("error"), "UNAUTHORISED_SENDER")
+
+    def test_dynamic_handler_add_remove(self):
+        self.a.add_handler("DELEGATE", self.handler)
+        r = self.a.process(msg(message_id="m-d", act="DELEGATE"))
+        self.assertTrue(r["ok"])
+        self.assertTrue(self.a.remove_handler("DELEGATE"))
+        r2 = self.a.process(msg(message_id="m-d2", act="DELEGATE"))
+        self.assertEqual(r2.get("error"), "UNSUPPORTED_ACT")
+
     def test_http_client_requires_url_and_token(self):
         with self.assertRaises(ValueError): CommHttpClient("", "tok")
         with self.assertRaises(ValueError): CommHttpClient("https://localhost:1", "")

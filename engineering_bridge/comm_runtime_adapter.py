@@ -49,13 +49,32 @@ class RuntimeAdapter:
     def __init__(self, transport, *, recipient: str, allowed_senders: tuple[str, ...],
                  handlers: dict[str, Callable[[dict], Any]],
                  ledger: ExecutionLedger | None = None):
-        if not recipient or not allowed_senders:
-            raise ValueError("recipient and allowed_senders required")
+        if not recipient:
+            raise ValueError("recipient required")
         self.transport = transport
         self.recipient = recipient
-        self.allowed_senders = frozenset(allowed_senders)
-        self.handlers = dict(handlers)
+        # Any connected agent/model/sub-agent can be added or removed at runtime.
+        self.allowed_senders = set(allowed_senders or ())
+        self.handlers = dict(handlers or {})
         self.ledger = ledger or ExecutionLedger()
+
+    def add_sender(self, agent_id: str) -> None:
+        if not agent_id:
+            raise ValueError("agent_id required")
+        self.allowed_senders.add(agent_id)
+
+    def remove_sender(self, agent_id: str) -> bool:
+        if agent_id in self.allowed_senders:
+            self.allowed_senders.remove(agent_id); return True
+        return False
+
+    def add_handler(self, act: str, fn) -> None:
+        if act not in ALLOWED_RUNTIME_ACTS or not callable(fn):
+            raise ValueError("unsupported act or handler")
+        self.handlers[act] = fn
+
+    def remove_handler(self, act: str) -> bool:
+        return self.handlers.pop(act, None) is not None
 
     def process(self, message: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(message, dict):
