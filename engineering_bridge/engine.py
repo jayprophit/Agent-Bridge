@@ -98,29 +98,31 @@ class EngineeringBridge:
     # ------------------------------------------------------------------ setup
     def create_programme(self, name: str, *, repo_id: str = "", project_id: str = "",
                          config: dict[str, Any] | None = None) -> dict[str, Any]:
-        if not isinstance(name, str) or not name.strip():
-            raise BridgeError("programme name required")
-        pid = _uid("prg-", name.strip(), self.store.now(), n=12)
-        # ensure the protocol is registered and verified
-        try:
-            proto = self.protocols.latest()
-            if not self.protocols.verify(proto):
-                raise BridgeError("registered protocol failed integrity verification")
-        except ProtocolError:
-            proto = self.protocols.register_builtin()
-        now = self.store.now()
-        self.store.insert("programmes", {
-            "programme_id": pid, "name": name.strip(),
-            "project_id": project_id or _uid("prj-", pid, n=8),
-            "repo_id": repo_id or "",
-            "created_at": now, "protocol_id": proto["protocol_id"],
-            "protocol_version": proto["version"],
-        })
-        self.configure(pid, **(config or {}))
-        self.store.set_setting(pid, "cycle_seq", 0)
-        self.store.event("programme.created", {"name": name, "repo_id": repo_id},
-                         programme_id=pid)
-        return self.get_programme(pid)
+        with self.store.tx():
+            if not isinstance(name, str) or not name.strip():
+                raise BridgeError("programme name required")
+            pid = _uid("prg-", name.strip(), self.store.now(), n=12)
+            # ensure the protocol is registered and verified
+            try:
+                proto = self.protocols.latest()
+                if not self.protocols.verify(proto):
+                    raise BridgeError("registered protocol failed integrity verification")
+            except ProtocolError:
+                proto = self.protocols.register_builtin()
+            now = self.store.now()
+            self.store.insert("programmes", {
+                "programme_id": pid, "name": name.strip(),
+                "project_id": project_id or _uid("prj-", pid, n=8),
+                "repo_id": repo_id or "",
+                "created_at": now, "protocol_id": proto["protocol_id"],
+                "protocol_version": proto["version"],
+            })
+            self.configure(pid, **(config or {}))
+            self.store.set_setting(pid, "cycle_seq", 0)
+            self.store.event("programme.created", {"name": name, "repo_id": repo_id},
+                             programme_id=pid)
+            return self.get_programme(pid)
+
 
     def get_programme(self, programme_id: str) -> dict[str, Any]:
         row = self.store.row("programmes", "programme_id", programme_id)
@@ -130,6 +132,12 @@ class EngineeringBridge:
         return row
 
     def configure(self, programme_id: str, **overrides: Any) -> dict[str, Any]:
+        with self.store.tx():
+            if not self.store.row("programmes","programme_id",programme_id):
+                raise BridgeError("unknown programme")
+            return self._configure(programme_id, **overrides)
+
+    def _configure(self, programme_id: str, **overrides: Any) -> dict[str, Any]:
         cfg = self.get_config(programme_id)
         controls = dict(cfg.get("controls", {}))
         if "controls" in overrides:
@@ -166,47 +174,99 @@ class EngineeringBridge:
                 raise BridgeError("bad execution_mode")
             cfg[k] = v
         cfg["controls"] = {**DEFAULT_CONFIG["controls"], **controls}
+        self._validate_config(cfg)
         self.store.set_setting(programme_id, "config", cfg)
         self.store.event("config.updated", {"config": cfg}, programme_id=programme_id)
         return cfg
 
+    @staticmethod
+    def _validate_config(cfg):
+        if not isinstance(cfg,dict) or set(cfg)-set(DEFAULT_CONFIG):
+            raise BridgeError("invalid persisted configuration")
+        controls=cfg.get("controls")
+        if not isinstance(controls,dict) or set(controls)-set(DEFAULT_CONFIG["controls"]) or any(type(v) is not bool for v in controls.values()):
+            raise BridgeError("invalid persisted control authority")
+        if type(cfg.get("independence_required")) is not bool:
+            raise BridgeError("invalid independence authority")
+        if cfg.get("execution_mode") not in ("continuous","pause_stage","manual_approval"):
+            raise BridgeError("invalid execution mode")
+        for field in ("designated_reviewer","executor","protocol_id","protocol_version"):
+            if not isinstance(cfg.get(field),str) or not cfg[field].strip():
+                raise BridgeError("invalid configuration identity: "+field)
+        chain=cfg.get("reviewer_chain")
+        if not isinstance(chain,list) or not chain or not all(isinstance(v,str) and v.strip() for v in chain):
+            raise BridgeError("invalid reviewer chain")
+        if len(set(chain))!=len(chain):
+            raise BridgeError("duplicate reviewer chain identity")
+        if type(cfg.get("max_cycles")) is not int or cfg["max_cycles"]<0 or (
+                type(cfg.get("max_attempts_per_task")) is not int or not 1<=cfg["max_attempts_per_task"]<=100):
+            raise BridgeError("invalid execution bounds")
+        try:
+            finite_amount(cfg["additional_expenditure_limit_gbp"])
+        except StoreError as exc:
+            raise BridgeError("invalid budget authority") from exc
+
     def get_config(self, programme_id: str) -> dict[str, Any]:
-        cfg = self.store.get_setting(programme_id, "config")
-        base = json.loads(json.dumps(DEFAULT_CONFIG))
-        if isinstance(cfg, dict):
-            base.update({k: v for k, v in cfg.items() if k != "controls"})
-            base["controls"] = {**DEFAULT_CONFIG["controls"], **cfg.get("controls", {})}
+        with self.store._lock:
+            row=self.store.conn.execute("SELECT value_json FROM settings WHERE programme_id=? AND key='config'",
+                                        (programme_id,)).fetchone()
+        base=json.loads(json.dumps(DEFAULT_CONFIG))
+        if row is not None:
+            try:
+                cfg=json.loads(row["value_json"])
+            except (ValueError,TypeError):
+                raise BridgeError("invalid persisted configuration JSON") from None
+            if not isinstance(cfg,dict) or set(cfg)-set(DEFAULT_CONFIG):
+                raise BridgeError("invalid persisted configuration")
+            raw_controls=cfg.get("controls",{})
+            if not isinstance(raw_controls,dict):
+                raise BridgeError("invalid persisted control authority")
+            base.update({k:v for k,v in cfg.items() if k!="controls"})
+            base["controls"]={**DEFAULT_CONFIG["controls"],**raw_controls}
+        self._validate_config(base)
         return base
 
     # ------------------------------------------------------- runtime controls
     def emergency_stop(self, programme_id: str, reason: str) -> None:
-        self.store.set_setting(programme_id, "emergency_stop", {"reason": reason,
-                                                                 "ts": self.store.now()})
-        self.store.event("control.emergency_stop", {"reason": reason},
-                         programme_id=programme_id)
+        with self.store.tx():
+            self.store.set_setting(programme_id, "emergency_stop", {"reason": reason,
+                                                                     "ts": self.store.now()})
+            self.store.event("control.emergency_stop", {"reason": reason},
+                             programme_id=programme_id)
+
 
     def clear_emergency_stop(self, programme_id: str, owner: str) -> None:
-        self.store.set_setting(programme_id, "emergency_stop", None)
-        self.store.event("control.emergency_stop_cleared", {"owner": owner},
-                         programme_id=programme_id)
+        with self.store.tx():
+            self.store.set_setting(programme_id, "emergency_stop", None)
+            self.store.event("control.emergency_stop_cleared", {"owner": owner},
+                             programme_id=programme_id)
+
 
     def pause(self, programme_id: str, reason: str = "") -> None:
-        self.store.set_setting(programme_id, "paused", {"reason": reason,
-                                                         "ts": self.store.now()})
-        self.store.event("control.paused", {"reason": reason}, programme_id=programme_id)
+        with self.store.tx():
+            self.store.set_setting(programme_id, "paused", {"reason": reason,
+                                                             "ts": self.store.now()})
+            self.store.event("control.paused", {"reason": reason}, programme_id=programme_id)
+
 
     def resume(self, programme_id: str) -> None:
-        self.store.set_setting(programme_id, "paused", None)
-        self.store.event("control.resumed", {}, programme_id=programme_id)
+        with self.store.tx():
+            self.store.set_setting(programme_id, "paused", None)
+            self.store.event("control.resumed", {}, programme_id=programme_id)
+
 
     def _stop_reason(self, programme_id: str) -> str:
-        es = self.store.get_setting(programme_id, "emergency_stop")
-        if es:
-            return "EMERGENCY_STOP"
-        if self.store.get_setting(programme_id, "paused"):
-            return "PAUSED"
-        if self.store.get_setting(programme_id, "owner_manual_approval") is False:
-            return "AWAITING_OWNER_APPROVAL"
+        # Explicit null clears a control. Malformed persisted authority never
+        # becomes an implicit permission to execute.
+        try:
+            es=self.store.get_setting_strict(programme_id,"emergency_stop")
+            paused=self.store.get_setting_strict(programme_id,"paused")
+            owner=self.store.get_setting_strict(programme_id,"owner_manual_approval")
+        except StoreError:
+            return "CONTROL_STATE_INVALID"
+        if es is not None:return "EMERGENCY_STOP"
+        if paused is not None:return "PAUSED"
+        if owner is not None and owner is not True:return "AWAITING_OWNER_APPROVAL"
         return ""
 
     @contextlib.contextmanager
@@ -407,7 +467,10 @@ class EngineeringBridge:
             outbound_body=msg["body_json"]
         payload={"message_id":mid,"kind":msg["kind"], "idempotency_key":msg["idempotency_key"],
                  "programme_id":programme_id,"cycle_id":msg.get("cycle_id"),"body":outbound_body}
-        last_status,last_detail="QUEUED","no adapter available"
+        last_status,last_detail="NO_ADAPTER","no adapter available"
+        if independence and designated not in chain:
+            chain=[]
+            last_status,last_detail=STATUS_NOT_PERMITTED_BY_POLICY,"designated reviewer not in configured chain"
         for idx,name in enumerate(chain):
             if idx>0 and independence:
                 self.store.event("delivery.fallback_refused_independence",{"designated":designated,"candidate":name},
@@ -523,6 +586,13 @@ class EngineeringBridge:
         body_sha = sha256_hex(text)
         ext = external_id or ("sha:" + body_sha[:24])
         with self.store.tx() as c:
+            programme = self.store.row("programmes", "programme_id", programme_id)
+            if not programme:
+                raise BridgeError("unknown inbound programme")
+            if cycle_id is not None:
+                cycle = self.store.row("cycles", "cycle_id", cycle_id)
+                if not cycle or cycle["programme_id"] != programme_id:
+                    raise BridgeError("inbound cycle belongs to another programme or is missing")
             row = c.execute(
                 "SELECT body_sha256, message_row_id FROM inbound_dedupe "
                 "WHERE transport=? AND external_id=?", (transport, ext)).fetchone()
@@ -588,23 +658,29 @@ class EngineeringBridge:
 
     def _reply_targets_programme(self, im: InboundMessage, programme: dict[str, Any],
                                  cfg: dict[str, Any]) -> bool:
-        """Only accept replies addressed to this programme."""
-        if im.meta.get("programme_id") and im.meta["programme_id"] != programme["programme_id"]:
+        """Reject explicit stale or conflicting routing metadata."""
+        if not isinstance(im.meta, dict):
+            return False
+        pid = programme["programme_id"]
+        if im.meta.get("programme_id") and im.meta["programme_id"] != pid:
+            return False
+        current = self.current_cycle(pid)
+        if not current:
             return False
         target_cycle = im.meta.get("cycle_id")
-        if target_cycle:
-            c = self.store.row("cycles", "cycle_id", target_cycle)
-            if not c or c["programme_id"] != programme["programme_id"]:
-                return False
-            return True
-        # replies without an explicit programme/cycle tag are accepted only
-        # when they reply to one of this programme's outbound messages
+        if target_cycle and target_cycle != current["cycle_id"]:
+            return False
         if im.reply_to:
             parent = self.store.row("messages", "message_id", im.reply_to)
-            return bool(parent and parent["programme_id"] == programme["programme_id"])
-        # manual queue entries are global: accept if programme has an awaiting report
-        c = self.current_cycle(programme["programme_id"])
-        return bool(c and c["status"] == CYCLE_AWAITING_REVIEW)
+            return bool(parent and parent["programme_id"] == pid
+                        and parent["cycle_id"] == current["cycle_id"]
+                        and parent["direction"] == "outbound")
+        if target_cycle:
+            return True
+        # Legacy untagged manual queue replies are only unambiguous if
+        # exactly one programme is awaiting review in the local store.
+        awaiting = self.store.rows("cycles", "status=?", (CYCLE_AWAITING_REVIEW,), limit=2)
+        return bool(len(awaiting) == 1 and awaiting[0]["cycle_id"] == current["cycle_id"])
 
     # ------------------------------------------------------------------ cycles
     def current_cycle(self, programme_id: str) -> dict[str, Any] | None:
@@ -618,7 +694,11 @@ class EngineeringBridge:
 
     def start_cycle(self, programme_id: str) -> dict[str, Any]:
         with self.store.tx():
+            cfg = self.get_config(programme_id)
             self.get_programme(programme_id)
+            maximum = cfg["max_cycles"]
+            if maximum and self._completed_cycle_count(programme_id) >= maximum:
+                raise BridgeError("MAX_CYCLES")
             if self.current_cycle(programme_id):
                 raise BridgeError("a cycle is already open for this programme")
             seq = int(self.store.get_setting(programme_id, "cycle_seq", 0)) + 1
@@ -636,10 +716,24 @@ class EngineeringBridge:
             return self.store.row("cycles", "cycle_id", cid)
 
 
+    def _completed_cycle_count(self, programme_id: str) -> int:
+        # The terminal rows are authoritative. The historical setting is a
+        # derived display cache, never a ceiling-control input.
+        with self.store.tx() as c:
+            return int(c.execute(
+                "SELECT COUNT(*) FROM cycles WHERE programme_id=? AND status=?",
+                (programme_id, CYCLE_COMPLETE)).fetchone()[0])
+
     def advance_stage(self, cycle_id: str, stage: str, *, require_evidence: bool = True) -> dict[str, Any]:
+        with self.store.tx():
+            return self._advance_stage(cycle_id, stage, require_evidence=require_evidence)
+
+    def _advance_stage(self, cycle_id: str, stage: str, *, require_evidence: bool = True) -> dict[str, Any]:
         cyc = self.store.row("cycles", "cycle_id", cycle_id)
         if not cyc:
             raise BridgeError("unknown cycle")
+        if cyc["status"] == CYCLE_COMPLETE:
+            raise BridgeError("completed cycle is immutable")
         cur_i = stage_index(cyc["stage"])
         new_i = stage_index(stage)
         if new_i < cur_i:
@@ -804,12 +898,9 @@ class EngineeringBridge:
         if not cycle_id:
             raise BridgeError("no cycle to attach review to")
         raw_text = msg["body_json"]
-        validation = security.validate_any_review(raw_text, source=msg["transport"])
-        if not validation.ok:
-            return self._handle_invalid_review(msg, cycle_id, validation)
-        norm = validation.normalized or {}
-        verdict = norm["verdict"]
 
+        # Verify persisted scope and report identity before parsing or
+        # consuming retry attempts. Even malformed stale replies are inert.
         # --- binding: the review must answer the LATEST report of this cycle
         cyc_row = self.store.row("cycles", "cycle_id", cycle_id) or {}
         if cyc_row.get("programme_id") != pid:
@@ -820,9 +911,9 @@ class EngineeringBridge:
             (pid, cycle_id), "created_at DESC, message_id DESC", 5)
         latest_report = reports[0] if reports else None
         bound_parent = msg.get("parent_message_id") or cyc_row.get("report_message_id") or ""
-        if latest_report is not None and latest_report["status"] in ("dispatching","blocked:DELIVERY_RECONCILIATION_REQUIRED"):
-            return self._reject_for_gate(msg,cycle_id,"DELIVERY_RECONCILIATION_REQUIRED")
-        if latest_report is not None and bound_parent != latest_report["message_id"]:
+        if latest_report is None:
+            return self._reject_stale_review(msg, cycle_id, bound_parent, "NO_REPORT")
+        if bound_parent != latest_report["message_id"]:
             return self._reject_stale_review(msg, cycle_id, bound_parent, latest_report["message_id"])
         # optional digest binding: if the review names a report digest it must match
         ext_digest = ""
@@ -845,6 +936,20 @@ class EngineeringBridge:
                              programme_id=pid, cycle_id=cycle_id)
             return {"message_id": inbound_message_id, "status": "rejected_duplicate_review",
                     "reason": "REPORT_ALREADY_REVIEWED"}
+        # A manually staged clipboard report can be reviewed while the
+        # cycle is active. Completed, stopped or owner-held cycles cannot
+        # be advanced by a late reply, including a malformed one.
+        if (cyc_row["status"] != CYCLE_AWAITING_REVIEW and not
+                (cyc_row["status"] == CYCLE_ACTIVE and latest_report["kind"] == "clipboard_report"
+                 and latest_report["status"] in ("prepared_for_clipboard", "owner_pasted"))):
+            return self._reject_stale_review(msg, cycle_id, bound_parent, "CYCLE_NOT_REVIEWABLE")
+        if latest_report["status"] in ("dispatching", "blocked:DELIVERY_RECONCILIATION_REQUIRED"):
+            return self._reject_for_gate(msg,cycle_id,"DELIVERY_RECONCILIATION_REQUIRED")
+        validation = security.validate_any_review(raw_text, source=msg["transport"])
+        if not validation.ok:
+            return self._handle_invalid_review(msg, cycle_id, validation)
+        norm = validation.normalized or {}
+        verdict = norm["verdict"]
         # protocol version: an external review naming a version must name a registered one
         ext_ver = norm.get("external_protocol_version") or ""
         if ext_ver:
@@ -922,6 +1027,7 @@ class EngineeringBridge:
         if status == CYCLE_COMPLETE:
             self.store.update("cycles", "cycle_id", cycle_id, {
                 "finished_at": self.store.now()})
+            self.store.set_setting(pid, "completed_cycles", self._completed_cycle_count(pid))
         self.checkpoint(pid, cycle_id)
         return {"message_id": inbound_message_id, "status": "accepted",
                 "verdict": verdict, "tasks_created": created,
@@ -1041,8 +1147,8 @@ class EngineeringBridge:
         if task["status"] not in (TASK_PLANNED, TASK_RETRY):
             return {"task_id": task_id, "status": task["status"], "not_dispatched": True}
         cfg = self.get_config(pid)
-        if cfg.get("execution_mode") == "manual_approval" and not self.store.get_setting(
-                pid, "approved_task:" + task_id):
+        if cfg.get("execution_mode") == "manual_approval" and self.store.get_setting(
+                pid, "approved_task:" + task_id) is not True:
             return {"task_id": task_id, "status": task["status"], "stopped": "AWAITING_OWNER_APPROVAL"}
         if cfg.get("execution_mode") == "pause_stage":
             return {"task_id": task_id, "status": task["status"], "stopped": "PAUSED"}
@@ -1259,8 +1365,8 @@ class EngineeringBridge:
                 results.append({"stopped": reason})
                 break
             cfg = self.get_config(pid)
-            if cfg.get("execution_mode") == "manual_approval" and not self.store.get_setting(
-                    pid, "approved_task:" + task["task_id"]):
+            if cfg.get("execution_mode") == "manual_approval" and self.store.get_setting(
+                    pid, "approved_task:" + task["task_id"]) is not True:
                 self.store.set_setting(pid, "owner_manual_approval", False)
                 results.append({"task_id": task["task_id"], "stopped": "AWAITING_OWNER_APPROVAL"})
                 break
@@ -1276,44 +1382,56 @@ class EngineeringBridge:
 
     # ------------------------------------------------------------ checkpoints
     def checkpoint(self, programme_id: str, cycle_id: str | None = None) -> dict[str, Any]:
-        prev = self.latest_checkpoint(programme_id)
-        seq = int(prev["seq"]) + 1 if prev else 1
-        cyc = self.store.row("cycles", "cycle_id", cycle_id) if cycle_id else None
-        tasks = self.store.rows("tasks", "programme_id=? AND cycle_id=?",
-                                (programme_id, cycle_id), "created_at ASC", 200) if cycle_id else []
-        msgs = self.store.rows("messages", "programme_id=?", (programme_id,),
-                               "created_at DESC", 20)
-        state = {
-            "programme_id": programme_id,
-            "cycle_id": cycle_id,
-            "cycle": {k: cyc[k] for k in ("cycle_id", "seq", "stage", "status",
-                                          "report_message_id", "review_message_id")} if cyc else None,
-            "tasks": [{"task_id": t["task_id"], "status": t["status"],
-                       "attempt": t["attempt"], "evidence_sha256": t["evidence_sha256"],
-                       "commit_sha": t["commit_sha"]} for t in tasks],
-            "recent_messages": [{"message_id": m["message_id"], "direction": m["direction"],
-                                 "kind": m["kind"], "status": m["status"],
-                                 "body_sha256": m["body_sha256"]} for m in msgs],
-            "expenditure": self.budget_status(programme_id),
-            "config": self.get_config(programme_id),
-            "protocol": self.get_programme(programme_id)["protocol_version"],
-            "created_at": self.store.now(),
-        }
-        state_json = canonical_json(state)
-        digest = sha256_hex(state_json)
-        ckpt_id = _uid("ckp-", programme_id, seq, digest, n=16)
-        self.store.insert("checkpoints", {
-            "checkpoint_id": ckpt_id, "programme_id": programme_id,
-            "cycle_id": cycle_id, "seq": seq, "state_json": state_json,
-            "sha256": digest, "prev_sha256": prev["sha256"] if prev else "",
-            "created_at": self.store.now(),
-        })
-        if cycle_id:
-            self.store.update("cycles", "cycle_id", cycle_id, {"checkpoint_id": ckpt_id})
-        self.store.event("checkpoint.created", {"checkpoint_id": ckpt_id, "seq": seq,
-                                                "sha256": digest},
-                         programme_id=programme_id, cycle_id=cycle_id)
-        return self.store.row("checkpoints", "checkpoint_id", ckpt_id)
+        with self.store.tx():
+            self.get_programme(programme_id)
+            verified=self.verify_checkpoints(programme_id)
+            if not verified['ok']:
+                raise BridgeError('checkpoint chain failed verification')
+            prev = self.latest_checkpoint(programme_id)
+            seq = int(prev["seq"]) + 1 if prev else 1
+            cyc = self.store.row("cycles", "cycle_id", cycle_id) if cycle_id else None
+            if cycle_id and (not cyc or cyc["programme_id"]!=programme_id):
+                raise BridgeError("checkpoint cycle scope mismatch")
+            tasks = self.store.rows("tasks", "programme_id=? AND cycle_id=?",
+                                    (programme_id, cycle_id), "created_at ASC,task_id ASC", 10001) if cycle_id else []
+            if len(tasks)>10000:
+                raise BridgeError("checkpoint task snapshot bound exceeded")
+            msgs = self.store.rows("messages", "programme_id=?", (programme_id,),
+                                   "created_at DESC", 20)
+            created_at=self.store.now()
+            state = {
+                "checkpoint_schema":"bridge.checkpoint/v2",
+                "programme_id": programme_id,
+                "cycle_id": cycle_id,
+                "cycle": {k: cyc[k] for k in ("cycle_id", "seq", "stage", "status",
+                                              "report_message_id", "review_message_id")} if cyc else None,
+                "tasks": [{"task_id": t["task_id"], "status": t["status"],
+                           "attempt": t["attempt"], "evidence_sha256": t["evidence_sha256"],
+                           "commit_sha": t["commit_sha"]} for t in tasks],
+                "recent_messages": [{"message_id": m["message_id"], "direction": m["direction"],
+                                     "kind": m["kind"], "status": m["status"],
+                                     "body_sha256": m["body_sha256"]} for m in msgs],
+                "expenditure": self.budget_status(programme_id),
+                "config": self.get_config(programme_id),
+                "protocol": self.get_programme(programme_id)["protocol_version"],
+                "created_at": created_at,
+            }
+            state_json = canonical_json(state)
+            digest = sha256_hex(state_json)
+            ckpt_id = _uid("ckp-", programme_id, seq, digest, n=16)
+            self.store.insert("checkpoints", {
+                "checkpoint_id": ckpt_id, "programme_id": programme_id,
+                "cycle_id": cycle_id, "seq": seq, "state_json": state_json,
+                "sha256": digest, "prev_sha256": prev["sha256"] if prev else "",
+                "created_at": created_at,
+            })
+            if cycle_id:
+                self.store.update("cycles", "cycle_id", cycle_id, {"checkpoint_id": ckpt_id})
+            self.store.event("checkpoint.created", {"checkpoint_id": ckpt_id, "seq": seq,
+                                                    "sha256": digest},
+                             programme_id=programme_id, cycle_id=cycle_id)
+            return self.store.row("checkpoints", "checkpoint_id", ckpt_id)
+
 
     def latest_checkpoint(self, programme_id: str) -> dict[str, Any] | None:
         rows = self.store.rows("checkpoints", "programme_id=?", (programme_id,),
@@ -1321,20 +1439,33 @@ class EngineeringBridge:
         return rows[0] if rows else None
 
     def verify_checkpoints(self, programme_id: str) -> dict[str, Any]:
-        rows = self.store.rows("checkpoints", "programme_id=?", (programme_id,),
-                               "seq ASC", 100000)
-        prev_sha = ""
-        errors = []
-        for i, row in enumerate(rows, start=1):
-            if row["seq"] != i:
-                errors.append(f"seq gap at {i}: {row['seq']}")
-            if sha256_hex(row["state_json"]) != row["sha256"]:
-                errors.append(f"state hash mismatch at seq {row['seq']}")
-            if row["prev_sha256"] != prev_sha:
-                errors.append(f"chain break at seq {row['seq']}")
-            prev_sha = row["sha256"]
-        return {"ok": not errors, "count": len(rows), "errors": errors,
-                "head_sha256": prev_sha}
+        with self.store.tx():
+            rows=self.store.rows("checkpoints","programme_id=?",(programme_id,),"seq ASC",100001)
+            prev_sha="";errors=[];legacy=0
+            if len(rows)>100000:
+                return {"ok":False,"count":len(rows),"errors":["checkpoint verification bound exceeded"],"head_sha256":""}
+            for i,row in enumerate(rows,start=1):
+                if row["seq"]!=i:errors.append(f"seq gap at {i}: {row['seq']}")
+                try:
+                    text=row["state_json"];digest=sha256_hex(text);state=json.loads(text)
+                    if digest!=row["sha256"]:errors.append(f"state hash mismatch at seq {i}")
+                    if not isinstance(state,dict) or state.get("programme_id")!=programme_id or state.get("cycle_id")!=row["cycle_id"]:
+                        errors.append(f"state scope mismatch at seq {i}")
+                    elif state.get("checkpoint_schema")=="bridge.checkpoint/v2":
+                        if state.get("created_at")!=row["created_at"]:
+                            errors.append(f"state timestamp mismatch at seq {i}")
+                    elif "checkpoint_schema" in state:
+                        errors.append(f"unknown checkpoint schema at seq {i}")
+                    else:
+                        legacy+=1  # historic row timestamp was not bound exactly
+                    if row["checkpoint_id"]!=_uid("ckp-",programme_id,row["seq"],digest,n=16):
+                        errors.append(f"checkpoint identity mismatch at seq {i}")
+                except (ValueError,TypeError,UnicodeError,RecursionError):
+                    errors.append(f"invalid checkpoint state at seq {i}")
+                if row["prev_sha256"]!=prev_sha:errors.append(f"chain break at seq {i}")
+                prev_sha=row["sha256"]
+            return {"ok":not errors,"count":len(rows),"errors":errors,"head_sha256":prev_sha,
+                    "legacy_timestamp_unbound":legacy}
 
     def recover(self, programme_id: str) -> dict[str, Any]:
         """Validate checkpoints and quarantine uncertain execution; never steal a live lease."""
@@ -1345,41 +1476,43 @@ class EngineeringBridge:
             return {"recovered": False, "reason": "LOCK_HELD"}
 
     def _recover_locked(self, programme_id: str) -> dict[str, Any]:
-        report = self.verify_checkpoints(programme_id)
-        if not report["ok"]:
-            raise BridgeError("checkpoint chain failed verification: " +
-                              "; ".join(report["errors"][:3]))
-        ckpt = self.latest_checkpoint(programme_id)
-        if not ckpt:
-            return {"recovered": False, "reason": "no checkpoint"}
-        state = _loads(ckpt["state_json"], {})
-        uncertain = []
-        with self.store.tx() as c:
-            # Recheck the current entry under the write lock. A running task may
-            # have performed an external effect before its worker disappeared.
-            for t in c.execute("SELECT * FROM tasks WHERE programme_id=? AND status=?",
-                               (programme_id, TASK_RUNNING)).fetchall():
-                detail = {**_loads(t["detail"], {}), "recovered": True,
-                          "blocker": "EXECUTION_OUTCOME_UNCERTAIN",
-                          "interrupted_attempt": t["attempt"]}
-                c.execute("UPDATE tasks SET status=?,detail=?,updated_at=? WHERE task_id=? AND status=?",
-                          (TASK_RECONCILE, canonical_json(detail), self.store.now(),
-                           t["task_id"], TASK_RUNNING))
-                uncertain.append(t["task_id"])
-            # Do not regress an authoritative cycle to an older snapshot.
-            # The snapshot is evidence, not a command to overwrite live state.
-        self.store.set_setting(programme_id, "recovered_from", {
-            "checkpoint_id": ckpt["checkpoint_id"], "sha256": ckpt["sha256"],
-            "ts": self.store.now()})
-        self.store.event("recovery.completed", {"checkpoint_id": ckpt["checkpoint_id"],
-                                                "reconciliation_required": uncertain},
-                         programme_id=programme_id)
-        if uncertain:
-            self.checkpoint(programme_id, (self.current_cycle(programme_id) or {}).get("cycle_id"))
-        return {"recovered": True, "checkpoint_id": ckpt["checkpoint_id"],
-                "checkpoint_seq": ckpt["seq"], "reset_tasks": [],
-                "reconciliation_required": uncertain,
-                "chain_verified": True, "state": state}
+        with self.store.tx():
+            report = self.verify_checkpoints(programme_id)
+            if not report["ok"]:
+                raise BridgeError("checkpoint chain failed verification: " +
+                                  "; ".join(report["errors"][:3]))
+            ckpt = self.latest_checkpoint(programme_id)
+            if not ckpt:
+                return {"recovered": False, "reason": "no checkpoint"}
+            state = _loads(ckpt["state_json"], {})
+            uncertain = []
+            with self.store.tx() as c:
+                # Recheck the current entry under the write lock. A running task may
+                # have performed an external effect before its worker disappeared.
+                for t in c.execute("SELECT * FROM tasks WHERE programme_id=? AND status=?",
+                                   (programme_id, TASK_RUNNING)).fetchall():
+                    detail = {**_loads(t["detail"], {}), "recovered": True,
+                              "blocker": "EXECUTION_OUTCOME_UNCERTAIN",
+                              "interrupted_attempt": t["attempt"]}
+                    c.execute("UPDATE tasks SET status=?,detail=?,updated_at=? WHERE task_id=? AND status=?",
+                              (TASK_RECONCILE, canonical_json(detail), self.store.now(),
+                               t["task_id"], TASK_RUNNING))
+                    uncertain.append(t["task_id"])
+                # Do not regress an authoritative cycle to an older snapshot.
+                # The snapshot is evidence, not a command to overwrite live state.
+            self.store.set_setting(programme_id, "recovered_from", {
+                "checkpoint_id": ckpt["checkpoint_id"], "sha256": ckpt["sha256"],
+                "ts": self.store.now()})
+            self.store.event("recovery.completed", {"checkpoint_id": ckpt["checkpoint_id"],
+                                                    "reconciliation_required": uncertain},
+                             programme_id=programme_id)
+            if uncertain:
+                self.checkpoint(programme_id, (self.current_cycle(programme_id) or {}).get("cycle_id"))
+            return {"recovered": True, "checkpoint_id": ckpt["checkpoint_id"],
+                    "checkpoint_seq": ckpt["seq"], "reset_tasks": [],
+                    "reconciliation_required": uncertain,
+                    "chain_verified": True, "state": state}
+
 
     # --------------------------------------------------------------- the loop
     def run_cycle(self, programme_id: str, hooks: Any | None = None,
@@ -1409,7 +1542,7 @@ class EngineeringBridge:
                     max_cycles = int(cfg.get("max_cycles") or 0)
                     cyc = self.current_cycle(programme_id)
                     if cyc is None:
-                        done = int(self.store.get_setting(programme_id, "completed_cycles", 0))
+                        done = self._completed_cycle_count(programme_id)
                         if max_cycles and done >= max_cycles:
                             return {"programme_id": programme_id, "stopped": "MAX_CYCLES",
                                     "log": log}
@@ -1454,10 +1587,6 @@ class EngineeringBridge:
                                     "stopped": "AWAITING_REVIEW", "log": log}
                         cyc = self.store.row("cycles", "cycle_id", cycle_id)
                         if cyc["status"] == CYCLE_COMPLETE:
-                            self.store.set_setting(
-                                programme_id, "completed_cycles",
-                                int(self.store.get_setting(programme_id,
-                                                           "completed_cycles", 0)) + 1)
                             log.append({"cycle_complete": cycle_id})
                             continue
                     cyc = self.store.row("cycles", "cycle_id", cycle_id)

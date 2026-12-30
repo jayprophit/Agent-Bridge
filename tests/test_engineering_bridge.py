@@ -340,7 +340,9 @@ class TestInterruptedRecovery(Base):
         task = self.store.rows("tasks", "programme_id=?", (self.pid,))[0]
         # simulate a crash mid-task: task stuck RUNNING, programme lock held by dead instance
         self.store.update("tasks", "task_id", task["task_id"], {"status": "running"})
-        self.store.acquire_lock("programme:" + self.pid, "dead-instance", -1)
+        self.store.acquire_lock("programme:" + self.pid, "dead-instance", 10)
+        # Test-only persisted expiration, not an invalid lease grant.
+        self.store.update("locks","name","programme:"+self.pid,{"expires_at":self.store.now()-1})
 
         # "new process": fresh store connection and fresh bridge object
         store2 = BridgeStore(self.db)
