@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .security import BROWSER_POLICY, redact_secrets, scan_untrusted
-from .store import BridgeStore, canonical_json, sha256_hex
+from .store import BridgeStore, StoreError, finite_amount, canonical_json, sha256_hex
 
 # Cost classes: only ZERO_COST providers may be called with a £0 budget.
 COST_FREE = "FREE"
@@ -70,6 +70,9 @@ class AdapterReceipt:
     cost_class: str = COST_FREE
     cost_gbp: float = 0.0
     payload: dict[str, Any] = field(default_factory=dict)
+    # An ambiguous failed request is not safe to replay or reroute. A local
+    # adapter may expressly attest it did not dispatch at all.
+    effect_state: str = "unknown"
 
     def as_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)
@@ -305,8 +308,12 @@ class OpenAICompatibleAdapter(Adapter):
         self.provider = provider or name
         self.api_key_env = api_key_env
         self.cost_class = cost_class
-        self.cost_per_1k_tokens_gbp = float(cost_per_1k_tokens_gbp)
-        self.max_call_cost_gbp = float(max_call_cost_gbp)
+        self.cost_per_1k_tokens_gbp = float(finite_amount(cost_per_1k_tokens_gbp))
+        self.max_call_cost_gbp = float(finite_amount(max_call_cost_gbp))
+        if cost_class not in (COST_FREE,COST_PAID):
+            raise StoreError("unknown provider cost class")
+        if cost_class == COST_FREE and (self.cost_per_1k_tokens_gbp or self.max_call_cost_gbp):
+            raise StoreError("free provider cannot declare nonzero price")
         self.timeout_s = float(timeout_s)
         self.system_prompt = system_prompt
         self._http_post = http_post
@@ -333,7 +340,11 @@ class OpenAICompatibleAdapter(Adapter):
             return AdapterReceipt(False, STATUS_NO_CREDENTIAL_REF, self.name,
                                   provider=self.provider, model=self.model,
                                   detail=f"credential env var {self.api_key_env} is not set",
-                                  cost_class=self.cost_class)
+                                  cost_class=self.cost_class,effect_state="not_sent")
+        if self.cost_class==COST_PAID and not (self.max_call_cost_gbp>0 and self.cost_per_1k_tokens_gbp>0):
+            return AdapterReceipt(False,STATUS_NOT_PERMITTED_BY_POLICY,self.name,
+                provider=self.provider,model=self.model,cost_class=self.cost_class,
+                detail="explicit positive paid price and maximum required",effect_state="not_sent")
         body = message.get("body")
         text = body if isinstance(body, str) else json.dumps(body, indent=1, default=str)
         messages = []
@@ -383,13 +394,23 @@ class OpenAICompatibleAdapter(Adapter):
                                   provider=self.provider, model=self.model,
                                   detail="unparseable provider response",
                                   retryable=True, cost_class=self.cost_class)
-        usage = data.get("usage") or {}
-        tokens = 0
+        usage=data.get("usage")
+        raw_tokens=usage.get("total_tokens") if isinstance(usage,dict) else None
+        if self.cost_class==COST_PAID and (type(raw_tokens) is not int or raw_tokens<0):
+            return AdapterReceipt(False,STATUS_PROVIDER_UNAVAILABLE,self.name,provider=self.provider,
+                                  model=self.model,cost_class=self.cost_class,
+                                  detail="paid usage missing or invalid; charge unknown")
+        tokens=raw_tokens if type(raw_tokens) is int and raw_tokens>=0 else 0
         try:
-            tokens = int(usage.get("total_tokens") or 0)
-        except (TypeError, ValueError):
-            tokens = 0
-        cost = round(tokens / 1000.0 * self.cost_per_1k_tokens_gbp, 6)
+            cost=float(finite_amount(round(tokens / 1000.0 * self.cost_per_1k_tokens_gbp,6)))
+        except (StoreError,OverflowError):
+            return AdapterReceipt(False,STATUS_PROVIDER_UNAVAILABLE,self.name,provider=self.provider,
+                                  model=self.model,cost_class=self.cost_class,
+                                  detail="reported charge invalid")
+        if self.cost_class==COST_PAID and cost>self.max_call_cost_gbp:
+            return AdapterReceipt(False,STATUS_PROVIDER_UNAVAILABLE,self.name,provider=self.provider,
+                                  model=self.model,cost_class=self.cost_class,cost_gbp=cost,
+                                  detail="reported charge exceeds declared bound")
         pm_id = str(data.get("id") or ("http-" + sha256_hex(content)[:16]))
         red, _ = redact_secrets(content)
         self._inbox.append(InboundMessage(
@@ -449,7 +470,7 @@ class GitHubIssueQueueAdapter(Adapter):
         token = self._token()
         if not token:
             return AdapterReceipt(False, STATUS_NO_CREDENTIAL_REF, self.name,
-                                  detail=f"credential env var {self.token_env} is not set")
+                                  detail=f"credential env var {self.token_env} is not set",effect_state="not_sent")
         body = message.get("body")
         text = body if isinstance(body, str) else json.dumps(body, indent=1, default=str)
         title = f"[engineering-bridge] {message.get('kind', 'message')} {message.get('message_id', '')}"[:250]
@@ -549,7 +570,7 @@ class WebhookInboxAdapter(Adapter):
 
     def send(self, message: dict[str, Any]) -> AdapterReceipt:
         return AdapterReceipt(False, STATUS_NOT_CONFIGURED, self.name,
-                              detail="webhook adapter is inbound-only")
+                              detail="webhook adapter is inbound-only",effect_state="not_sent")
 
     def ingest(self, headers: dict[str, str], raw_body: bytes) -> InboundMessage | None:
         """Verify signature; queue an inbound message. Returns None if rejected/dupe."""
@@ -606,7 +627,7 @@ class BrowserHandoffAdapter(Adapter):
         scan = scan_untrusted(text, source="browser_handoff")
         return AdapterReceipt(
             ok=False, status=STATUS_NOT_PERMITTED_BY_POLICY, transport=self.name,
-            detail=BROWSER_POLICY["reason"],
+            detail=BROWSER_POLICY["reason"],effect_state="not_sent",
             payload={"owner_attended_handoff": {
                 "url": self.target_url,
                 "copy_text": text,
@@ -646,10 +667,10 @@ class MCPBridgeAdapter(Adapter):
     def send(self, message: dict[str, Any]) -> AdapterReceipt:
         if self._delegate is None:
             return AdapterReceipt(False, STATUS_NOT_CONFIGURED, self.name,
-                                  detail="mcp_adapter not importable in this interpreter")
+                                  detail="mcp_adapter not importable in this interpreter",effect_state="not_sent")
         return AdapterReceipt(False, STATUS_NOT_CONFIGURED, self.name,
                               detail="MCP tool invocation is performed by the MCP host "
-                                     "(the Pi app), not by this library; no call made")
+                                     "(the Pi app), not by this library; no call made",effect_state="not_sent")
 
     def poll(self) -> list[InboundMessage]:
         return []
