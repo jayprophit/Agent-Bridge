@@ -16,6 +16,8 @@ on:
       - "tests/test_engineering_*.py"
       - "nodes/**"
       - "compute/providers.py"
+      - "resources/**"
+      - "tests/test_resource*.py"
       - "tests/test_node*.py"
       - "tests/test_compute*.py"
       - ".github/workflows/engineering-bridge-qualify.yml"

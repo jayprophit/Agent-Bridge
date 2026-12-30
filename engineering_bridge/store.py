@@ -11,6 +11,8 @@ keep an environment-variable *name* (a credential reference), not a secret.
 from __future__ import annotations
 
 import contextlib
+import math
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -19,11 +21,11 @@ import threading
 import time
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _TABLES = (
     "protocols", "programmes", "cycles", "tasks", "messages", "checkpoints",
-    "ledger", "locks", "queue", "events", "settings", "inbound_dedupe",
+    "ledger", "locks", "queue", "events", "settings", "inbound_dedupe", "outbound_dispatch",
 )
 
 _SCHEMA = """
@@ -68,6 +70,13 @@ CREATE TABLE IF NOT EXISTS messages (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_messages_prog ON messages(programme_id, created_at);
+CREATE TABLE IF NOT EXISTS outbound_dispatch (
+    message_id TEXT PRIMARY KEY, programme_id TEXT NOT NULL,
+    request_sha256 TEXT NOT NULL, claim_id TEXT,
+    state TEXT NOT NULL, adapter TEXT, estimate_gbp REAL NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dispatch_programme ON outbound_dispatch(programme_id, state);
 CREATE TABLE IF NOT EXISTS checkpoints (
     checkpoint_id TEXT PRIMARY KEY, programme_id TEXT NOT NULL, cycle_id TEXT,
     seq INTEGER NOT NULL, state_json TEXT NOT NULL, sha256 TEXT NOT NULL,
@@ -120,6 +129,18 @@ class LockHeld(StoreError):
     pass
 
 
+def finite_amount(value: Any) -> Decimal:
+    """Validate a declared GBP amount without boolean coercion or NaN comparisons."""
+    if type(value) not in (int, float):
+        raise StoreError("amount must be numeric")
+    try:
+        if value < 0 or not math.isfinite(value):
+            raise StoreError("amount must be finite and nonnegative")
+    except OverflowError:
+        raise StoreError("amount out of range") from None
+    return Decimal(str(value))
+
+
 def sha256_hex(data: str | bytes) -> str:
     if isinstance(data, str):
         data = data.encode("utf-8")
@@ -149,13 +170,26 @@ class BridgeStore:
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA busy_timeout=30000")
         with self._lock:
-            self.conn.executescript(_SCHEMA)
-            row = self.conn.execute(
-                "SELECT value FROM meta WHERE key='schema_version'").fetchone()
-            if row is None:
-                self.conn.execute(
-                    "INSERT INTO meta(key, value) VALUES('schema_version', ?)",
-                    (str(SCHEMA_VERSION),))
+            # Schema creation and version advancement are one migration. The
+            # additive v2 table never rewrites existing messages or ledger rows.
+            try:
+                self.conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA)
+                row = self.conn.execute(
+                    "SELECT value FROM meta WHERE key='schema_version'").fetchone()
+                if row is None:
+                    self.conn.execute("INSERT INTO meta(key,value) VALUES('schema_version',?)",
+                                      (str(SCHEMA_VERSION),))
+                elif row["value"] == "1":
+                    self.conn.execute("UPDATE meta SET value=? WHERE key='schema_version'",
+                                      (str(SCHEMA_VERSION),))
+                elif row["value"] != str(SCHEMA_VERSION):
+                    raise StoreError("unsupported bridge schema version")
+                self.conn.execute("COMMIT")
+            except BaseException:
+                if self.conn.in_transaction:
+                    self.conn.execute("ROLLBACK")
+                self.conn.close()
+                raise
 
     def close(self) -> None:
         with self._lock:
@@ -306,17 +340,22 @@ class BridgeStore:
     def add_expenditure(self, programme_id: str | None, provider: str,
                         model: str | None, kind: str, amount_gbp: float,
                         note: str = "") -> None:
-        if amount_gbp < 0:
-            raise StoreError("negative expenditure")
+        amount = finite_amount(amount_gbp)
         with self.tx() as c:
             c.execute(
                 "INSERT INTO ledger(ts, programme_id, provider, model, kind, amount_gbp, note) "
                 "VALUES(?,?,?,?,?,?,?)",
-                (self.now(), programme_id, provider, model, kind, float(amount_gbp), note))
+                (self.now(), programme_id, provider, model, kind, float(amount), note))
+
+    def expenditure_decimal(self, programme_id: str) -> Decimal:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT amount_gbp FROM ledger WHERE programme_id=?", (programme_id,)).fetchall()
+            return sum((finite_amount(r["amount_gbp"]) for r in rows), Decimal(0))
 
     def expenditure_total(self, programme_id: str) -> float:
-        with self._lock:
-            r = self.conn.execute(
-                "SELECT COALESCE(SUM(amount_gbp), 0.0) AS total FROM ledger "
-                "WHERE programme_id=?", (programme_id,)).fetchone()
-        return float(r["total"] or 0.0)
+        total = self.expenditure_decimal(programme_id)
+        result = float(total)
+        if not math.isfinite(result):
+            raise StoreError("expenditure total out of range")
+        return result

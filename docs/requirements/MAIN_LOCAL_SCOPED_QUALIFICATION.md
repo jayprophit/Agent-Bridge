@@ -1,6 +1,6 @@
 # Main local scoped qualification
 
-Forty-eight original canonical requirement IDs have bounded technical evidence
+Sixty-two original canonical requirement IDs have bounded technical evidence
 criteria, specified in [MAIN_LOCAL_SCOPED_CRITERIA.json](MAIN_LOCAL_SCOPED_CRITERIA.json).
 The existing immutable 450-ID registry and historical dispositions remain
 unchanged. This independent local-only package does not replace the broader
@@ -58,3 +58,19 @@ compute catalog selection: no fabricated defaults for an explicitly empty catalo
 remote eligibility only with explicit remote-ok, and no silent CPU substitution
 for specialized simulator-only requests. No actual inference, disclosure, or
 physical accelerator performance is claimed.
+
+Four additional bounded criteria qualify the local callback receipt and legacy
+in-memory transport: no placeholder completion, explicit uncertainty, exact task
+identity, and no reopening of a settled or canceled fixture. The actual
+authenticated remote adapter is separate; fixture settlement is SIMULATED.
+
+Five new and three strengthened criteria cover preflight dependency graphs,
+conservative declared path aliases, detached plans, finite resource catalog and
+benchmark observations, and hard same-node RAM/VRAM/GPU requirements. No actual
+resource reservation, measured hardware capability or filesystem lock is claimed.
+
+Five added and five strengthened criteria qualify local durable outbound identity,
+pre-dispatch declared cost reservation and accounting, unknown adapter effect
+containment and programme-cycle report scope. Real provider billing, price
+accuracy, authenticated multi-tenant access and independent acceptance remain
+separate. Tests use synthetic adapters and a disposable subprocess.

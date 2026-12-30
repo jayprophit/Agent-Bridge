@@ -14,6 +14,9 @@ task as verified when a required hook was absent.
 from __future__ import annotations
 
 import contextlib
+from decimal import Decimal
+import math
+import sqlite3
 import json
 import uuid
 from typing import Any, Callable, Iterator
@@ -26,7 +29,7 @@ from .adapters import (Adapter, AdapterReceipt, AdapterRegistry, InboundMessage,
 from .protocol import (EVIDENCE_GATES, PROTOCOL_ID, STAGES, ProtocolRegistry,
                        ProtocolError, next_stage, stage_index)
 from .store import (BridgeStore, LockHeld, StoreError, canonical_json,
-                    sha256_hex)
+                    finite_amount, sha256_hex)
 
 FEATURE_LEVEL = "implemented+tested(simulated reviewer)"
 
@@ -151,13 +154,11 @@ class EngineeringBridge:
                 raise BridgeError(f"unknown config key: {k}")
             if k == "additional_expenditure_limit_gbp":
                 try:
-                    v = float(v)
-                except (TypeError, ValueError) as e:
-                    raise BridgeError("budget must be a number") from e
-                if v < 0:
-                    raise BridgeError("budget cannot be negative")
-            if k in ("independence_required",):
-                v = bool(v)
+                    v = float(finite_amount(v))
+                except StoreError as e:
+                    raise BridgeError("budget must be a finite nonnegative number") from e
+            if k == "independence_required" and type(v) is not bool:
+                raise BridgeError("independence_required must be boolean")
             if k == "reviewer_chain":
                 if not isinstance(v, list) or not v or not all(isinstance(x, str) for x in v):
                     raise BridgeError("reviewer_chain must be a non-empty list of adapter names")
@@ -230,12 +231,17 @@ class EngineeringBridge:
                      idempotency_key: str, parent_message_id: str = "",
                      task_id: str = "", transport: str = "internal",
                      body_text: str = "", **extra: Any) -> dict[str, Any]:
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            raise BridgeError("nonempty idempotency key required")
         mid = self._message_id(programme_id, idempotency_key)
-        existing = self.store.row("messages", "message_id", mid)
-        if existing:
-            existing["duplicate_send_suppressed"] = True
-            return existing
         body_json = body_text if isinstance(body_text, str) and body_text else canonical_json(body)
+        request_sha = sha256_hex(canonical_json({
+            "programme_id": programme_id, "cycle_id": cycle_id, "task_id": task_id,
+            "parent_message_id": parent_message_id, "kind": kind, "sender_id": sender_id,
+            "recipient_id": recipient_id, "transport": transport, "body_sha256": sha256_hex(body_json),
+            "evidence_sha256": extra.get("evidence_sha256"), "commit_sha": extra.get("commit_sha"),
+            "ci_status": extra.get("ci_status"),
+        }))
         values = {
             "message_id": mid, "programme_id": programme_id,
             "project_id": self.get_programme(programme_id).get("project_id"),
@@ -259,131 +265,249 @@ class EngineeringBridge:
             "attempts": 0, "created_at": self.store.now(),
             "updated_at": self.store.now(),
         }
-        self.store.insert("messages", values)
-        return self.store.row("messages", "message_id", mid)
+        with self.store.tx() as c:
+            if cycle_id is not None:
+                cycle=self.store.row("cycles","cycle_id",cycle_id)
+                if not cycle or cycle["programme_id"]!=programme_id:
+                    raise BridgeError("outbound cycle belongs to another programme or is missing")
+            if task_id:
+                task=self.store.row("tasks","task_id",task_id)
+                if not task or task["programme_id"]!=programme_id or (cycle_id and task["cycle_id"]!=cycle_id):
+                    raise BridgeError("outbound task scope mismatch")
+            if parent_message_id:
+                parent=self.store.row("messages","message_id",parent_message_id)
+                if not parent or parent["programme_id"]!=programme_id or (cycle_id and parent["cycle_id"]!=cycle_id):
+                    raise BridgeError("outbound parent scope mismatch")
+            existing = c.execute("SELECT * FROM messages WHERE message_id=?", (mid,)).fetchone()
+            if existing:
+                identity = c.execute("SELECT * FROM outbound_dispatch WHERE message_id=?", (mid,)).fetchone()
+                if identity is None:
+                    # Existing v1 deliveries lack the original immutable
+                    # address fields after dispatch. Never invent identity.
+                    if existing["status"] != "created" or any(existing[k] != values[k] for k in
+                       ("programme_id","cycle_id","task_id","parent_message_id","kind","sender_id",
+                        "recipient_id","transport","body_sha256","body_json","evidence_sha256","commit_sha","ci_status")):
+                        raise BridgeError("LEGACY_OUTBOUND_IDENTITY_UNBOUND")
+                    c.execute("INSERT INTO outbound_dispatch(message_id,programme_id,request_sha256,state,updated_at) "
+                              "VALUES(?,?,?,'created',?)", (mid,programme_id,request_sha,self.store.now()))
+                elif identity["request_sha256"] != request_sha or existing["body_sha256"] != sha256_hex(existing["body_json"]):
+                    raise BridgeError("OUTBOUND_IDENTITY_CONFLICT")
+                result=dict(existing);result["duplicate_send_suppressed"]=True
+                return result
+            if c.execute("SELECT 1 FROM messages WHERE idempotency_key=?", (idempotency_key,)).fetchone():
+                raise BridgeError("OUTBOUND_IDENTITY_CONFLICT")
+            self.store.insert("messages", values)
+            c.execute("INSERT INTO outbound_dispatch(message_id,programme_id,request_sha256,state,updated_at) "
+                      "VALUES(?,?,?,'created',?)", (mid,programme_id,request_sha,self.store.now()))
+            return self.store.row("messages", "message_id", mid)
+
+    def _budget_values(self, programme_id: str):
+        limit = finite_amount(self.get_config(programme_id)["additional_expenditure_limit_gbp"])
+        spent = self.store.expenditure_decimal(programme_id)
+        reservations = self.store.rows("outbound_dispatch",
+            "programme_id=? AND state IN ('reserved','uncertain')",(programme_id,),limit=100001)
+        if len(reservations) > 100000:
+            raise StoreError("reservation ledger bound exceeded")
+        reserved = sum((finite_amount(row["estimate_gbp"]) for row in reservations),Decimal(0))
+        return limit, spent, reserved, any(row["state"]=="uncertain" for row in reservations)
 
     def budget_status(self, programme_id: str) -> dict[str, Any]:
-        cfg = self.get_config(programme_id)
-        limit = float(cfg["additional_expenditure_limit_gbp"])
-        spent = self.store.expenditure_total(programme_id)
-        return {"limit_gbp": limit, "spent_gbp": round(spent, 6),
-                "remaining_gbp": round(limit - spent, 6)}
+        with self.store.tx():
+            limit,spent,reserved,uncertain=self._budget_values(programme_id)
+            return {"limit_gbp":float(limit),"spent_gbp":round(float(spent),6),
+                    "reserved_gbp":round(float(reserved),6),
+                    "remaining_gbp":round(float(limit-spent-reserved),6),
+                    "reconciliation_required":uncertain}
 
     def budget_permits(self, programme_id: str, cost_class: str,
-                       estimate_gbp: float = 0.0) -> tuple[bool, str]:
-        if cost_class == COST_FREE and estimate_gbp <= 0:
-            return True, "free"
-        st = self.budget_status(programme_id)
-        if st["limit_gbp"] <= 0:
-            return False, "BUDGET_EXHAUSTED: additional expenditure limit is £0"
-        if estimate_gbp > st["remaining_gbp"]:
-            return False, f"BUDGET_EXHAUSTED: remaining £{st['remaining_gbp']:.4f}"
-        return True, "within budget"
+                       estimate_gbp: float = 0.0) -> tuple[bool,str]:
+        try:
+            estimate=finite_amount(estimate_gbp)
+            with self.store.tx():
+                limit,spent,reserved,uncertain=self._budget_values(programme_id)
+            if cost_class == COST_FREE and estimate==0:
+                return True,"declared free"
+            if cost_class != COST_PAID or estimate<=0:
+                return False,"BUDGET_EXHAUSTED: unknown or invalid cost declaration"
+            if uncertain:
+                return False,"BUDGET_EXHAUSTED: unresolved delivery expenditure"
+            if limit<=0 or spent+reserved+estimate>limit:
+                return False,"BUDGET_EXHAUSTED: declared estimate exceeds unreserved limit"
+            return True,"within declared budget"
+        except (StoreError,ValueError,TypeError,OverflowError):
+            return False,"BUDGET_EXHAUSTED: invalid accounting state"
+
+    @staticmethod
+    def _cost_declaration(caps):
+        if not isinstance(caps,dict):
+            raise StoreError("missing adapter cost declaration")
+        if "cost_class" not in caps and caps.get("cost") == "free":
+            # Explicit historical free declaration, not an absent default.
+            cost,estimate=COST_FREE,caps.get("max_call_cost_gbp",0)
+        else:
+            cost,estimate=caps.get("cost_class"),caps.get("max_call_cost_gbp")
+        amount=finite_amount(estimate)
+        if not ((cost==COST_FREE and amount==0) or (cost==COST_PAID and amount>0)):
+            raise StoreError("unknown or invalid adapter cost")
+        return cost,float(amount)
+
+    def _mark_delivery_uncertain(self, programme_id, mid, claim, name, reason, amount=None):
+        with self.store.tx() as c:
+            row=c.execute("SELECT * FROM outbound_dispatch WHERE message_id=? AND claim_id=?",
+                          (mid,claim)).fetchone()
+            if not row or row["state"] not in ("claimed","reserved"):
+                return self.store.row("messages","message_id",mid)
+            if amount is not None and amount>0:
+                self.store.add_expenditure(programme_id,name,None,"provider_reported_uncertain",
+                                           amount,"Reported charge; reconciliation required")
+            c.execute("UPDATE outbound_dispatch SET state='uncertain',updated_at=? WHERE message_id=? AND claim_id=?",
+                      (self.store.now(),mid,claim))
+            self.store.update("messages","message_id",mid,{
+                "status":"blocked:DELIVERY_RECONCILIATION_REQUIRED","transport":name,
+                "updated_at":self.store.now(),"acceptance":None})
+            self.store.event("delivery.reconciliation_required",{"adapter":name,"reason":reason},
+                             programme_id=programme_id)
+            return self.store.row("messages","message_id",mid)
 
     def _deliver(self, programme_id: str, msg: dict[str, Any], *,
                  require_independent: bool) -> dict[str, Any]:
-        cfg = self.get_config(programme_id)
-        chain = list(cfg.get("reviewer_chain") or ["manual"])
-        designated = cfg.get("designated_reviewer") or chain[0]
+        """Claim once, reserve declared cost, never replay an ambiguous effect.
+
+        This is local admission accounting, not provider-enforced price capping
+        or exactly-once external delivery. A crashed claim remains held.
+        """
+        mid=msg["message_id"];claim=uuid.uuid4().hex
+        with self.store.tx() as c:
+            current=self.store.row("messages","message_id",mid)
+            identity=self.store.row("outbound_dispatch","message_id",mid)
+            if (not current or current["programme_id"]!=programme_id
+                    or current["direction"]!="outbound"
+                    or current["body_json"]!=msg.get("body_json")
+                    or current["body_sha256"]!=sha256_hex(current["body_json"])):
+                raise BridgeError("OUTBOUND_IDENTITY_CONFLICT")
+            if not identity:
+                raise BridgeError("LEGACY_OUTBOUND_IDENTITY_UNBOUND")
+            if identity["state"]!="created" or current["status"]!="created":
+                return current
+            if self._stop_reason(programme_id):
+                return current
+            c.execute("UPDATE outbound_dispatch SET claim_id=?,state='claimed',updated_at=? WHERE message_id=? AND state='created'",
+                      (claim,self.store.now(),mid))
+            self.store.update("messages","message_id",mid,{"status":"dispatching","updated_at":self.store.now()})
+            msg=current
+            cfg=self.get_config(programme_id)
+        chain=list(cfg.get("reviewer_chain") or ["manual"])
+        designated=cfg.get("designated_reviewer") or chain[0]
         if designated in chain:
-            chain = [designated] + [c for c in chain if c != designated]
-        independence = bool(cfg.get("independence_required")) and require_independent
-        body = msg.get("body_json", "")
-        # the report is canonical JSON; send the parsed object when possible
+            chain=[designated]+[c for c in chain if c!=designated]
+        independence=cfg.get("independence_required") is not False and require_independent
         try:
-            outbound_body = json.loads(body)
+            outbound_body=json.loads(msg["body_json"])
         except ValueError:
-            outbound_body = body
-        payload = {"message_id": msg["message_id"], "kind": msg["kind"],
-                   "idempotency_key": msg["idempotency_key"],
-                   "programme_id": programme_id, "cycle_id": msg.get("cycle_id"),
-                   "body": outbound_body}
-        last_status, last_detail = "QUEUED", "no adapter available"
-        for idx, name in enumerate(chain):
+            outbound_body=msg["body_json"]
+        payload={"message_id":mid,"kind":msg["kind"], "idempotency_key":msg["idempotency_key"],
+                 "programme_id":programme_id,"cycle_id":msg.get("cycle_id"),"body":outbound_body}
+        last_status,last_detail="QUEUED","no adapter available"
+        for idx,name in enumerate(chain):
+            if idx>0 and independence:
+                self.store.event("delivery.fallback_refused_independence",{"designated":designated,"candidate":name},
+                                 programme_id=programme_id,cycle_id=msg.get("cycle_id"))
+                continue
             if not self.adapters.has(name):
-                last_status, last_detail = "NO_ADAPTER", f"adapter {name!r} not registered"
+                last_status,last_detail="NO_ADAPTER","adapter not registered"
                 continue
-            adapter = self.adapters.get(name)
-            caps = adapter.capabilities()
-            if idx > 0 and independence:
-                self.store.event("delivery.fallback_refused_independence",
-                                 {"designated": designated, "candidate": name},
-                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
+            adapter=self.adapters.get(name)
+            try:
+                cost_class,estimate=self._cost_declaration(adapter.capabilities())
+            except Exception:
+                last_status,last_detail="BUDGET_EXHAUSTED","unknown or invalid adapter cost declaration"
+                self.store.event("delivery.budget_refused",{"adapter":name,"why":last_detail},
+                                 programme_id=programme_id,cycle_id=msg.get("cycle_id"))
                 continue
-            cost_class = caps.get("cost_class", COST_FREE)
-            estimate = float(caps.get("max_call_cost_gbp") or 0.0)
-            ok, why = self.budget_permits(programme_id, cost_class, estimate)
-            if not ok:
-                last_status, last_detail = "BUDGET_EXHAUSTED", why
-                self.store.event("delivery.budget_refused",
-                                 {"adapter": name, "why": why},
-                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
-                continue
-            receipt = adapter.send(payload)
-            if isinstance(receipt, AdapterReceipt) and receipt.ok and receipt.cost_gbp > 0:
-                # refuse to record spend beyond the limit (provider already billed
-                # is reported, not hidden; owner sees it in the ledger)
-                self.store.add_expenditure(programme_id, receipt.provider or name,
-                                           receipt.model, "provider_call",
-                                           receipt.cost_gbp, detail_note(receipt))
-            if receipt.ok and receipt.status == STATUS_QUEUED:
-                self.store.update("messages", "message_id", msg["message_id"], {
-                    "status": "queued_for_reviewer", "transport": name,
-                    "recipient_id": designated, "updated_at": self.store.now(),
-                    "attempts": int(msg.get("attempts") or 0) + 1,
-                    "provider": receipt.provider or name, "model": receipt.model or None,
-                })
-                self.store.event("delivery.queued", {"adapter": name,
-                                                     "designated": designated},
-                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
-                return self.store.row("messages", "message_id", msg["message_id"])
-            if receipt.ok and receipt.status == "OK":
-                self.store.update("messages", "message_id", msg["message_id"], {
-                    "status": "delivered", "transport": name,
-                    "recipient_id": receipt.provider or name,
-                    "updated_at": self.store.now(),
-                    "attempts": int(msg.get("attempts") or 0) + 1,
-                    "provider": receipt.provider or name, "model": receipt.model,
-                    "expenditure_gbp": float(receipt.cost_gbp or 0.0),
-                })
-                self.store.event("delivery.ok", {"adapter": name,
-                                                 "provider_message_id": receipt.provider_message_id},
-                                 programme_id=programme_id, cycle_id=msg.get("cycle_id"))
-                # synchronous reply (API adapter): register an inbound message
-                reply_text = (receipt.payload or {}).get("reply_text")
-                if isinstance(reply_text, str):
-                    self.store_inbound(programme_id, msg.get("cycle_id"), name,
-                                       reply_text, sender=f"{receipt.provider}:{receipt.model}",
-                                       reply_to=msg["message_id"],
-                                       external_id=receipt.provider_message_id,
-                                       used_fallback=(idx > 0))
-                return self.store.row("messages", "message_id", msg["message_id"])
-            # failure
-            retryable = bool(receipt.retryable)
-            last_status, last_detail = receipt.status, receipt.detail
-            self.store.event("delivery.failed",
-                             {"adapter": name, "status": receipt.status,
-                              "retryable": retryable, "detail": receipt.detail,
-                              "fallback_allowed": not (idx + 1 < len(chain)) or not independence},
-                             programme_id=programme_id, cycle_id=msg.get("cycle_id"))
-            if receipt.status in (STATUS_NOT_PERMITTED_BY_POLICY, STATUS_NO_CREDENTIAL_REF):
-                break
-            # try the next candidate only when independence is not required;
-            # continuing here records the refusal against each fallback
-            if independence:
-                continue
-        final = "queued_for_reviewer" if last_status not in (
-            STATUS_NOT_PERMITTED_BY_POLICY, STATUS_NO_CREDENTIAL_REF, "BUDGET_EXHAUSTED",
-            "NO_ADAPTER") else "blocked:" + last_status
-        self.store.update("messages", "message_id", msg["message_id"], {
-            "status": final, "transport": chain[0] if chain else "none",
-            "updated_at": self.store.now(),
-            "attempts": int(msg.get("attempts") or 0) + 1,
-            "acceptance": None,
-        })
-        row = self.store.row("messages", "message_id", msg["message_id"])
-        row["delivery_detail"] = last_detail
-        return row
+            with self.store.tx() as c:
+                latest=self.get_config(programme_id)
+                if (self._stop_reason(programme_id) or
+                    any(latest.get(k)!=cfg.get(k) for k in ("designated_reviewer","reviewer_chain","independence_required"))):
+                    last_status,last_detail=STATUS_NOT_PERMITTED_BY_POLICY,"delivery policy changed"
+                    break
+                ok,why=self.budget_permits(programme_id,cost_class,estimate)
+                if not ok:
+                    last_status,last_detail="BUDGET_EXHAUSTED",why
+                    self.store.event("delivery.budget_refused",{"adapter":name,"why":why},
+                                     programme_id=programme_id,cycle_id=msg.get("cycle_id"))
+                    continue
+                result=c.execute("UPDATE outbound_dispatch SET state='reserved',adapter=?,estimate_gbp=?,updated_at=? "
+                                 "WHERE message_id=? AND claim_id=? AND state='claimed'",
+                                 (name,estimate,self.store.now(),mid,claim))
+                if result.rowcount!=1:
+                    return self.store.row("messages","message_id",mid)
+                self.store.event("delivery.reserved",{"adapter":name,"estimate_gbp":estimate},
+                                 programme_id=programme_id,cycle_id=msg.get("cycle_id"))
+            try:
+                receipt=adapter.send(payload)
+            except Exception:
+                return self._mark_delivery_uncertain(programme_id,mid,claim,name,"adapter exception")
+            amount=None
+            if isinstance(receipt,AdapterReceipt):
+                try:amount=float(finite_amount(receipt.cost_gbp))
+                except StoreError:pass
+            if (not isinstance(receipt,AdapterReceipt) or type(receipt.ok) is not bool
+                    or receipt.transport!=name or receipt.cost_class!=cost_class or amount is None
+                    or amount>estimate or not isinstance(receipt.payload,dict)
+                    or (receipt.ok and receipt.status not in ("OK",STATUS_QUEUED))):
+                return self._mark_delivery_uncertain(programme_id,mid,claim,name,"invalid or over-bound receipt",amount)
+            if not receipt.ok and (amount>0 or receipt.effect_state!="not_sent"):
+                return self._mark_delivery_uncertain(programme_id,mid,claim,name,"unconfirmed adapter effect",amount)
+            try:
+                with self.store.tx() as c:
+                    matched=c.execute("SELECT 1 FROM outbound_dispatch WHERE message_id=? AND claim_id=? AND state='reserved'",
+                                      (mid,claim)).fetchone()
+                    if not matched:
+                        return self.store.row("messages","message_id",mid)
+                    if receipt.ok:
+                        if amount>0:
+                            self.store.add_expenditure(programme_id,receipt.provider or name,receipt.model,
+                                                       "provider_call",amount,detail_note(receipt))
+                        status="queued_for_reviewer" if receipt.status==STATUS_QUEUED else "delivered"
+                        self.store.update("messages","message_id",mid,{
+                            "status":status,"transport":name,"recipient_id":designated if status=="queued_for_reviewer" else receipt.provider or name,
+                            "updated_at":self.store.now(),"attempts":int(msg.get("attempts") or 0)+1,
+                            "provider":receipt.provider or name,"model":receipt.model or None,"expenditure_gbp":amount,
+                        })
+                        self.store.event("delivery.queued" if status=="queued_for_reviewer" else "delivery.ok",
+                                         {"adapter":name,"provider_message_id":receipt.provider_message_id},
+                                         programme_id=programme_id,cycle_id=msg.get("cycle_id"))
+                        if status=="delivered" and isinstance(receipt.payload.get("reply_text"),str):
+                            self.store_inbound(programme_id,msg.get("cycle_id"),name,receipt.payload["reply_text"],
+                                               sender=f"{receipt.provider}:{receipt.model}",reply_to=mid,
+                                               external_id=receipt.provider_message_id,used_fallback=(idx>0))
+                        c.execute("UPDATE outbound_dispatch SET state='settled',estimate_gbp=0,updated_at=? WHERE message_id=? AND claim_id=?",
+                                  (self.store.now(),mid,claim))
+                        return self.store.row("messages","message_id",mid)
+                    # Explicit no-dispatch acknowledgement releases reservation
+                    # so another allowed adapter can be considered.
+                    last_status,last_detail=receipt.status,receipt.detail
+                    c.execute("UPDATE outbound_dispatch SET state='claimed',estimate_gbp=0,updated_at=? WHERE message_id=? AND claim_id=?",
+                              (self.store.now(),mid,claim))
+                    self.store.event("delivery.failed",{"adapter":name,"status":receipt.status,
+                                      "effect_state":"not_sent"},programme_id=programme_id,cycle_id=msg.get("cycle_id"))
+                if receipt.status in (STATUS_NOT_PERMITTED_BY_POLICY,STATUS_NO_CREDENTIAL_REF):
+                    break
+            except Exception:
+                return self._mark_delivery_uncertain(programme_id,mid,claim,name,"local settlement failed",amount)
+        # No adapter admitted this message; do not invent a manual queue.
+        final="blocked:"+last_status
+        with self.store.tx() as c:
+            result=c.execute("UPDATE outbound_dispatch SET state='settled',estimate_gbp=0,updated_at=? "
+                             "WHERE message_id=? AND claim_id=? AND state IN ('claimed','reserved')",
+                             (self.store.now(),mid,claim))
+            if result.rowcount!=1:
+                return self.store.row("messages","message_id",mid)
+            self.store.update("messages","message_id",mid,{"status":final,
+                "transport":chain[0] if chain else "none","updated_at":self.store.now(),
+                "attempts":int(msg.get("attempts") or 0)+1,"acceptance":None})
+            row=self.store.row("messages","message_id",mid);row["delivery_detail"]=last_detail
+            return row
 
     # --------------------------------------------------------------- inbound
     def store_inbound(self, programme_id: str, cycle_id: str | None, transport: str,
@@ -493,21 +617,24 @@ class EngineeringBridge:
         return rows[0] if rows else None
 
     def start_cycle(self, programme_id: str) -> dict[str, Any]:
-        if self.current_cycle(programme_id):
-            raise BridgeError("a cycle is already open for this programme")
-        seq = int(self.store.get_setting(programme_id, "cycle_seq", 0)) + 1
-        self.store.set_setting(programme_id, "cycle_seq", seq)
-        cid = _uid("cyc-", programme_id, seq, n=12)
-        self.store.insert("cycles", {
-            "cycle_id": cid, "programme_id": programme_id, "seq": seq,
-            "stage": STAGES[0], "status": CYCLE_ACTIVE,
-            "started_at": self.store.now(), "finished_at": None,
-            "report_message_id": None, "review_message_id": None,
-            "checkpoint_id": None,
-        })
-        self.store.set_setting(programme_id, "review_attempts:" + cid, 0)
-        self.store.event("cycle.started", {"seq": seq}, programme_id=programme_id, cycle_id=cid)
-        return self.store.row("cycles", "cycle_id", cid)
+        with self.store.tx():
+            self.get_programme(programme_id)
+            if self.current_cycle(programme_id):
+                raise BridgeError("a cycle is already open for this programme")
+            seq = int(self.store.get_setting(programme_id, "cycle_seq", 0)) + 1
+            self.store.set_setting(programme_id, "cycle_seq", seq)
+            cid = _uid("cyc-", programme_id, seq, n=12)
+            self.store.insert("cycles", {
+                "cycle_id": cid, "programme_id": programme_id, "seq": seq,
+                "stage": STAGES[0], "status": CYCLE_ACTIVE,
+                "started_at": self.store.now(), "finished_at": None,
+                "report_message_id": None, "review_message_id": None,
+                "checkpoint_id": None,
+            })
+            self.store.set_setting(programme_id, "review_attempts:" + cid, 0)
+            self.store.event("cycle.started", {"seq": seq}, programme_id=programme_id, cycle_id=cid)
+            return self.store.row("cycles", "cycle_id", cid)
+
 
     def advance_stage(self, cycle_id: str, stage: str, *, require_evidence: bool = True) -> dict[str, Any]:
         cyc = self.store.row("cycles", "cycle_id", cycle_id)
@@ -540,7 +667,9 @@ class EngineeringBridge:
     def build_report(self, programme_id: str, cycle_id: str) -> dict[str, Any]:
         p = self.get_programme(programme_id)
         cyc = self.store.row("cycles", "cycle_id", cycle_id)
-        tasks = self.store.rows("tasks", "cycle_id=?", (cycle_id,), "priority ASC, created_at ASC")
+        if not cyc or cyc["programme_id"] != programme_id:
+            raise BridgeError("report cycle belongs to another programme or is missing")
+        tasks = self.store.rows("tasks", "cycle_id=? AND programme_id=?", (cycle_id,programme_id), "priority ASC, created_at ASC")
         ckpt = self.latest_checkpoint(programme_id)
         findings: list[str] = []
         blockers: list[str] = []
@@ -610,28 +739,50 @@ class EngineeringBridge:
 
     def submit_report(self, programme_id: str, cycle_id: str,
                       report: dict[str, Any] | None = None) -> dict[str, Any]:
-        report = report or self.build_report(programme_id, cycle_id)
-        key = f"report:{cycle_id}:{report['evidence_sha256'][:16]}"
-        msg = self.send_message(
-            programme_id, cycle_id, kind="engineering_report", body=report,
-            sender_id=self.get_config(programme_id)["executor"], recipient_id="reviewer",
-            idempotency_key=key, transport="pending",
-            evidence_sha256=report.get("evidence_sha256"),
-            commit_sha=(report.get("commits") or [{}])[0].get("sha") if report.get("commits") else None,
-            ci_status=report.get("ci_status"), findings=report.get("findings"),
-            next_actions=report.get("next_actions"),
-            expenditure_gbp=float(self.budget_status(programme_id)["spent_gbp"]))
-        if msg["status"] == "created":
-            msg = self._deliver(programme_id, msg, require_independent=True)
-        self.store.update("cycles", "cycle_id", cycle_id, {
-            "report_message_id": msg["message_id"],
-            "status": CYCLE_AWAITING_REVIEW,
-            "stage": "ADVANCE",
-        })
-        self.store.event("report.submitted",
-                         {"message_id": msg["message_id"], "status": msg["status"]},
-                         programme_id=programme_id, cycle_id=cycle_id)
-        self.checkpoint(programme_id, cycle_id)
+        with self.store.tx():
+            cyc=self.store.row("cycles","cycle_id",cycle_id)
+            if (not cyc or cyc["programme_id"]!=programme_id
+                    or cyc["status"] not in (CYCLE_ACTIVE,CYCLE_AWAITING_REVIEW)):
+                raise BridgeError("report requires the current active or awaiting-review programme cycle")
+            current=self.current_cycle(programme_id)
+            if not current or current["cycle_id"]!=cycle_id:
+                raise BridgeError("report is not for the current programme cycle")
+            if cyc["status"]==CYCLE_AWAITING_REVIEW and cyc["report_message_id"]:
+                msg=self.store.row("messages","message_id",cyc["report_message_id"])
+                if (not msg or msg["programme_id"]!=programme_id or msg["cycle_id"]!=cycle_id
+                        or msg["kind"]!="engineering_report" or msg["direction"]!="outbound"):
+                    raise BridgeError("invalid staged report identity")
+                if report is not None and canonical_json(report)!=msg["body_json"]:
+                    raise BridgeError("awaiting-review report cannot be replaced")
+            else:
+                report=self.build_report(programme_id,cycle_id) if report is None else report
+                if (not isinstance(report,dict) or report.get("programme_id")!=programme_id
+                        or report.get("cycle_id")!=cycle_id or report.get("kind")!="engineering_report"
+                        or not isinstance(report.get("evidence_sha256"),str)
+                        or len(report["evidence_sha256"])!=64
+                        or any(ch not in "0123456789abcdef" for ch in report["evidence_sha256"])):
+                    raise BridgeError("report identity or declared evidence digest invalid")
+                key=f"report:{cycle_id}:{report['evidence_sha256'][:16]}"
+                msg=self.send_message(
+                    programme_id,cycle_id,kind="engineering_report",body=report,
+                    sender_id=self.get_config(programme_id)["executor"],recipient_id="reviewer",
+                    idempotency_key=key,transport="pending",
+                    evidence_sha256=report.get("evidence_sha256"),
+                    commit_sha=(report.get("commits") or [{}])[0].get("sha") if report.get("commits") else None,
+                    ci_status=report.get("ci_status"),findings=report.get("findings"),
+                    next_actions=report.get("next_actions"),
+                    expenditure_gbp=float(self.budget_status(programme_id)["spent_gbp"]))
+                self.store.update("cycles","cycle_id",cycle_id,{"report_message_id":msg["message_id"],
+                                  "status":CYCLE_AWAITING_REVIEW,"stage":"ADVANCE"})
+                self.store.event("report.staged",{"message_id":msg["message_id"]},
+                                 programme_id=programme_id,cycle_id=cycle_id)
+        # No transaction spans a callback. The exact cycle/report binding
+        # exists durably before dispatch; a later review must not be regressed.
+        if msg["status"]=="created":
+            msg=self._deliver(programme_id,msg,require_independent=True)
+        self.store.event("report.submitted",{"message_id":msg["message_id"],"status":msg["status"]},
+                         programme_id=programme_id,cycle_id=cycle_id)
+        self.checkpoint(programme_id,cycle_id)
         return msg
 
     def process_review(self, inbound_message_id: str) -> dict[str, Any]:
@@ -669,6 +820,8 @@ class EngineeringBridge:
             (pid, cycle_id), "created_at DESC, message_id DESC", 5)
         latest_report = reports[0] if reports else None
         bound_parent = msg.get("parent_message_id") or cyc_row.get("report_message_id") or ""
+        if latest_report is not None and latest_report["status"] in ("dispatching","blocked:DELIVERY_RECONCILIATION_REQUIRED"):
+            return self._reject_for_gate(msg,cycle_id,"DELIVERY_RECONCILIATION_REQUIRED")
         if latest_report is not None and bound_parent != latest_report["message_id"]:
             return self._reject_stale_review(msg, cycle_id, bound_parent, latest_report["message_id"])
         # optional digest binding: if the review names a report digest it must match
@@ -1246,6 +1399,9 @@ class EngineeringBridge:
                     reason = self._stop_reason(programme_id)
                     if reason:
                         return {"programme_id": programme_id, "stopped": reason, "log": log}
+                    if self.store.rows("outbound_dispatch", "programme_id=? AND state IN ('claimed','reserved','uncertain')",
+                                       (programme_id,),limit=1):
+                        return {"programme_id":programme_id,"stopped":"DELIVERY_RECONCILIATION_REQUIRED","log":log}
                     if self.store.rows("tasks", "programme_id=? AND status IN (?,?)",
                                        (programme_id, TASK_RUNNING, TASK_RECONCILE), limit=1):
                         return {"programme_id": programme_id, "stopped": "RECONCILIATION_REQUIRED", "log": log}
@@ -1270,6 +1426,13 @@ class EngineeringBridge:
                                     "stopped": msg["status"], "log": log}
                         continue
                     if cyc["status"] == CYCLE_AWAITING_REVIEW:
+                        report=self.store.row("messages","message_id",cyc.get("report_message_id")) if cyc.get("report_message_id") else None
+                        if report and report["status"]=="created":
+                            report=self._deliver(programme_id,report,require_independent=True)
+                        if report and report["status"].startswith("blocked:"):
+                            return {"programme_id":programme_id,"stopped":report["status"],"log":log}
+                        if report and report["status"]=="dispatching":
+                            return {"programme_id":programme_id,"stopped":"DELIVERY_RECONCILIATION_REQUIRED","log":log}
                         replies = self.poll_replies(programme_id)
                         seen_ids = {r["message_id"] for r in replies}
                         # synchronous replies (API adapters) were persisted during
