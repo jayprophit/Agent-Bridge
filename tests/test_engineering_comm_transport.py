@@ -127,6 +127,59 @@ class TestCommTransport(unittest.TestCase):
         bridge.process_review(rows[0]["message_id"])
         self.assertEqual(len(self.store.rows("tasks")), 1)
 
+    def test_signed_revision_runs_read_only_task_once_and_stops_for_review(self):
+        """A synthetic reviewer requests a real, fixed inspection. No self-approval."""
+        import ast
+        import hashlib
+
+        source = Path(__file__).resolve().parents[1] / "engineering_bridge" / "comm_transport.py"
+        calls = []
+
+        class InspectTransport:
+            def execute(self, task):
+                if task["op"] != "research" or task["title"] != "Inspect CommReviewTransport":
+                    return {"ok": False, "error": "unsupported inspection"}
+                calls.append(task["task_id"])
+                data = source.read_bytes()
+                methods = sorted(node.name for cls in ast.parse(data).body
+                                 if isinstance(cls, ast.ClassDef) and cls.name == "CommReviewTransport"
+                                 for node in cls.body if isinstance(node, ast.FunctionDef))
+                return {"ok": True, "methods": methods, "source_sha256": hashlib.sha256(data).hexdigest()}
+
+            def verify(self, task, outcome):
+                required = {"send", "poll_once", "poll"}
+                return {"ok": required.issubset(outcome["methods"]) and
+                        outcome["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()}
+
+        report, = self.kai.inbox()["messages"]
+        self.assertTrue(self.kai.verify(report, sender="pi", act="REPORT"))
+        self.assertTrue(self.kai.ack(report["message_id"], expected_signature=report["signature"]))
+        review = self.review("inspect-transport")
+        review["body"]["instructions"][0].update(
+            title="Inspect CommReviewTransport", description="Check send and polling methods")
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=review))
+        self.assertEqual(self.adapter.poll_once(), {"status": "OK", "acked": 1, "held": 0})
+        inbound, = self.store.rows("messages", "direction='inbound'")
+        self.bridge.process_review(inbound["message_id"])
+        task, = self.store.rows("tasks")
+        hooks = InspectTransport()
+        result = self.bridge.run_task(task["task_id"], hooks)
+        self.assertEqual(result.get("blocker"), "NO_INDEPENDENT_REVIEWER", result)
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(calls, [task["task_id"]])
+
+        # Re-process the durable message after reopening the database.
+        self.store.close()
+        self.store = BridgeStore(self.db)
+        restarted = EngineeringBridge(self.store, adapters=self.registry)
+        restarted.process_review(inbound["message_id"])
+        existing, = self.store.rows("tasks")
+        self.assertEqual(existing["task_id"], task["task_id"])
+        retry = restarted.run_task(existing["task_id"], hooks)
+        self.assertTrue(retry["not_dispatched"])
+        self.assertEqual(retry["status"], "blocked")
+        self.assertEqual(calls, [task["task_id"]])
+
     def test_bad_sender_stale_digest_and_tampered_id_held(self):
         self.assertTrue(self.client("other").send(recipient="pi", act="RESPOND", payload=self.review("wrong-sender")))
         self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review("wrong-digest", report_sha256="0"*64)))
