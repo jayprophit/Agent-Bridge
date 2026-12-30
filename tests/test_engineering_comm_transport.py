@@ -159,6 +159,19 @@ class TestCommTransport(unittest.TestCase):
         self.assertEqual(len(self.store.rows("messages", "direction='inbound'")), 1)
         self.assertEqual(json.loads(self.store.rows("messages", "direction='inbound'")[0]["body_json"])["summary"], "Test only")
 
+    def test_dead_and_elapsed_duplicate_receipts_are_not_delivery_success(self):
+        response = self.review("deadline-review")
+        expiry = time.time() + 60
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=response, expires_at=expiry))
+        with patch("engineering_bridge.comm_transport.time.time", return_value=expiry + 1):
+            self.assertFalse(self.kai.send(recipient="pi", act="RESPOND", payload=response, expires_at=expiry))
+        dead = self.review("dead-review")
+        self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=dead))
+        self.svc.max_attempts = 1
+        self.svc.deliver_pending(lambda row: False)
+        self.assertEqual(self.svc.get("dead-review")["status"], "dead")
+        self.assertFalse(self.kai.send(recipient="pi", act="RESPOND", payload=dead))
+
     def test_pause_holds_even_valid_signed_review(self):
         self.assertTrue(self.kai.send(recipient="pi", act="RESPOND", payload=self.review()))
         self.store.set_setting(self.pid, "paused", True)
@@ -251,3 +264,49 @@ class TestCommTransportConfiguration(unittest.TestCase):
                 CommReviewTransport(store, "programme", client, reviewer="kai")
         finally:
             store.close()
+
+
+class SendReceiptTests(unittest.TestCase):
+    """No network: strict receipt shape remains above the authenticated wire."""
+    def setUp(self):
+        self.client = CommClient("https://localhost", identity="pi", token_env="TOKEN",
+                                 key_refs={"k0": "SIGN"}, signature_version=2)
+        self.payload = {"schema": "agent-bridge.engineering/v1", "message_id": "receipt-1",
+                        "programme_id": "programme-1"}
+        self.fixture = {"ok": True, "message_id": "receipt-1", "duplicate": True,
+                        "signature_version": 2, "expires_at": None, "status": "queued"}
+
+    def result(self, **changes):
+        with patch.object(self.client, "_request", return_value=dict(self.fixture, **changes)):
+            return self.client.send(recipient="kai", act="REPORT", payload=self.payload)
+
+    def test_terminal_failure_and_unknown_receipts_fail_closed(self):
+        for status in ("dead", "expired", "rejected", "unknown", None, [], {}):
+            with self.subTest(status=status):
+                self.assertFalse(self.result(status=status))
+        self.assertFalse(self.result(duplicate="true"))
+        self.assertFalse(self.result(duplicate=False, status="acked"))
+        self.assertFalse(self.result(retained_identity=True,status="queued"))
+        self.assertFalse(self.result(retained_identity="yes"))
+        self.assertFalse(self.result(signature_version=True))
+        self.assertFalse(self.result(signature_version=1))
+
+    def test_valid_queue_duplicate_ack_and_retained_ack(self):
+        self.assertTrue(self.result(duplicate=False))
+        for status in ("queued", "delivering", "delivered", "acked"):
+            self.assertTrue(self.result(status=status))
+        self.assertTrue(self.result(status="acked",retained_identity=True))
+        with patch.object(self.client,"_request") as req:
+            self.assertFalse(self.client.send(recipient="kai",act="REPORT",payload=[]))
+            req.assert_not_called()
+
+    def test_signed_expiry_receipt_shape_and_clock(self):
+        expiry = 10.0
+        with patch("engineering_bridge.comm_transport.time.time", return_value=11.0):
+            for status, want in (("queued",False),("acked",True),("expired",False)):
+                body = dict(self.fixture, status=status, expires_at=expiry)
+                with patch.object(self.client,"_request",return_value=body):
+                    self.assertEqual(self.client.send(recipient="kai",act="REPORT",
+                        payload=self.payload,expires_at=expiry),want)
+        with patch.object(self.client,"_request",return_value=dict(self.fixture,expires_at=True)):
+            self.assertFalse(self.client.send(recipient="kai",act="REPORT",payload=self.payload,expires_at=1.0))

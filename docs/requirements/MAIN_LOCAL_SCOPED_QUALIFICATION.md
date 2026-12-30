@@ -1,6 +1,6 @@
 # Main local scoped qualification
 
-Seven original canonical requirement IDs have bounded technical evidence
+Twenty-six original canonical requirement IDs have bounded technical evidence
 criteria, specified in [MAIN_LOCAL_SCOPED_CRITERIA.json](MAIN_LOCAL_SCOPED_CRITERIA.json).
 The existing immutable 450-ID registry and historical dispositions remain
 unchanged. This independent local-only package does not replace the broader
@@ -11,7 +11,15 @@ source symbols and unit-test selectors, captures source and test file hashes,
 and requires one exact successful test receipt per selector. It rejects an
 empty/skipped/mismatched selector. The local tests cover the review parser,
 review/task deduplication, checkpoint recovery, synthetic adapter budget gate,
-injection hold, owner/publish gate and software stop/pause. These are partial
+injection hold, owner/publish gate and software stop/pause. Nine additional
+criteria cover uncertain local recovery, exact transport receipts, known review
+protocol mapping, elapsed signed-time validation, authenticated local identity,
+typed handoff digest binding, claim generation settlement, cooperative
+cancellation and bounded relay responses. Another ten criteria cover durable
+restart state, configured fallback, ordered stage gating, lifecycle prerequisite
+checks, explicit independent-verification prerequisite, canonical protocol
+registration, versioned owner provenance, local status display, cooperative
+pause and typed adapter error receipts. These are partial
 technical boundaries, not claims of general AI correctness, physical
 actuation, actual expenditure or independent functional acceptance. The
 acceptance denominator is not computed.
@@ -25,3 +33,7 @@ python tools/qualify_main_local_evidence.py --out evidence/local.json
 Hosted CI archives the exact source/test binding report. The distinct
 cross-repository integration pin checks and post-merge native-platform
 prerequisites are not waived by this local qualification.
+
+## Read-only current local evidence coverage
+
+Run `python -m tools.report_local_coverage --out evidence/current-local-coverage.json --csv evidence/current-local-coverage.csv` on a clean checkout. The utility runs the original static inventory and exact local selectors in-process and joins the results only for the same immutable registry, criteria digest, revision and tree. Every original ID remains visible. Counts and coverage percentages identify **IDs with passing local scoped criteria**, not the percentage of the programme completed. Static candidates, old implementation labels, cross-repository receipts and independent acceptance are deliberately not counted. Missing local evidence does not mean a capability is absent. A failed criterion is explicit and a dirty or inconsistent result is rejected. Full and external verification gates remain separate.
