@@ -25,10 +25,12 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
+import stat
 import time
 from typing import Any
 
-from .engine import EngineeringBridge, _loads
+from .engine import BridgeError, EngineeringBridge, _loads
 from .security import redact_secrets
 from .store import canonical_json, sha256_hex
 
@@ -38,6 +40,33 @@ REPLY_SCHEMA_HINT = (
     'research|specify|analyse|verify","title":"...","description":"...",'
     '"priority":1-9,"requirement_ids":[]}]}'
 )
+
+
+def _write_exact_exchange_file(path: str, text: str) -> None:
+    """Create only a new file, or verify an existing identical regular file.
+
+    The name is generated locally; don't follow an existing symlink or
+    overwrite an unrelated/corrupt receipt. No cross-device sandbox claim.
+    """
+    data=text.encode("utf-8")
+    try:
+        with open(path,"xb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        return
+    except FileExistsError:
+        before=os.lstat(path)
+        if not stat.S_ISREG(before.st_mode):
+            raise BridgeError("unsafe exchange file")
+        flags=os.O_RDONLY | getattr(os,"O_NOFOLLOW",0) | getattr(os,"O_BINARY",0)
+        fd=os.open(path,flags)
+        with os.fdopen(fd,"rb") as f:
+            actual=os.fstat(f.fileno())
+            if (not stat.S_ISREG(actual.st_mode) or
+                    (actual.st_dev,actual.st_ino)!=(before.st_dev,before.st_ino) or
+                    f.read(len(data)+1)!=data):
+                raise BridgeError("existing exchange file does not match exact content")
 
 
 def render_report_for_paste(report: dict[str, Any], *, conversation_title: str = "",
@@ -95,18 +124,19 @@ class ClipboardBridge:
             recipient_id="reviewer", idempotency_key="clipboard:" + digest,
             transport="clipboard", task_id="")
         path = os.path.join(self.exchange_dir, "outbox", f"{msg['message_id']}.md")
-        if not os.path.exists(path):
-            tmp = path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(tmp, path)
-        self.store.update("messages", "message_id", msg["message_id"], {
-            "status": "prepared_for_clipboard", "updated_at": self.store.now()})
-        self.store.event("clipboard.staged", {
-            "message_id": msg["message_id"], "path": path, "sha256": digest, "chars": len(text)},
-            programme_id=self.programme_id, cycle_id=cyc["cycle_id"] if cyc else None)
+        _write_exact_exchange_file(path,text)
+        with self.store.tx():
+            current=self.store.row("messages","message_id",msg["message_id"])
+            if not current or current["programme_id"]!=self.programme_id:
+                raise BridgeError("clipboard report scope mismatch")
+            if current["status"]!="owner_pasted":
+                self.store.update("messages", "message_id", msg["message_id"], {
+                    "status": "prepared_for_clipboard", "updated_at": self.store.now()})
+            self.store.event("clipboard.staged", {
+                "message_id": msg["message_id"], "path": path, "sha256": digest, "chars": len(text)},
+                programme_id=self.programme_id, cycle_id=cyc["cycle_id"] if cyc else None)
         return {"message_id": msg["message_id"], "path": path, "sha256": digest,
-                "chars": len(text), "copy_command": f"pbcopy < {path}",
+                "chars": len(text), "copy_command": f"pbcopy < {shlex.quote(path)}",
                 "duplicate": bool(msg.get("duplicate_send_suppressed"))}
 
     def latest_outbox(self) -> dict[str, Any] | None:
@@ -120,10 +150,19 @@ class ClipboardBridge:
                 "body_sha256": m["body_sha256"], "created_at": m["created_at"]}
 
     def mark_owner_sent(self, message_id: str) -> None:
-        self.store.update("messages", "message_id", message_id,
-                          {"status": "owner_pasted", "updated_at": self.store.now()})
-        self.store.event("clipboard.owner_sent", {"message_id": message_id},
-                         programme_id=self.programme_id)
+        with self.store.tx():
+            row=self.store.row("messages","message_id",message_id)
+            if (not row or row["programme_id"]!=self.programme_id
+                    or row["direction"]!="outbound" or row["kind"]!="clipboard_report"
+                    or row["transport"]!="clipboard"
+                    or row["status"] not in ("prepared_for_clipboard","owner_pasted")):
+                raise BridgeError("clipboard sent marker requires own prepared report")
+            if row["status"]=="owner_pasted":
+                return
+            self.store.update("messages", "message_id", message_id,
+                              {"status": "owner_pasted", "updated_at": self.store.now()})
+            self.store.event("clipboard.owner_sent", {"message_id": message_id},
+                             programme_id=self.programme_id,cycle_id=row["cycle_id"])
 
     # -------------------------------------------------------------- inbound
     def import_response(self, text: str, *, external_id: str = "",
@@ -138,10 +177,12 @@ class ClipboardBridge:
         text = redact_secrets(text)[0]
         digest = sha256_hex(text)
         ext = external_id or ("clip:" + digest[:24])
-        path = os.path.join(self.exchange_dir, "inbox", ext.replace(":", "_")[:80] + ".md")
-        if not os.path.exists(path):
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
+        if not isinstance(ext,str):
+            raise BridgeError("invalid clipboard external identity")
+        # An external receipt ID is data, never a path. Keep different
+        # bodies for conflicting IDs separately for later audit.
+        path=os.path.join(self.exchange_dir,"inbox",sha256_hex(ext)+"-"+digest+".md")
+        _write_exact_exchange_file(path,text)
         cyc = None
         rows = self.store.rows("messages",
                                "programme_id=? AND transport='clipboard' AND direction='outbound'",

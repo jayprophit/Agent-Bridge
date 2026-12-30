@@ -85,3 +85,15 @@ One additional and four strengthened criteria cover local terminal cycle finalit
 exact persisted review scope, stale queue-reply rejection, atomic stage audit,
 and configured cycle-count limits independent of the old display cache.
 This is a local synthetic loop ceiling, not provider or token-budget acceptance.
+
+Four strengthened local criteria bind review route/settled dispatch and body digests,
+restrict external clipboard identifiers to hashed receipt names, and preserve
+atomic same-programme sent markers and exact prepared files. Owner-attended
+clipboard review remains a local handoff, not external reviewer authentication.
+
+Five strengthened local criteria cover exact completion task snapshots, instruction identity,
+strict bounded hook receipts, unchanged local controls before dispatch, and explicit
+reconciliation rather than automatic republishing after ambiguous or non-green results.
+A generated clipboard report can support the exact local task snapshot; free-text
+nonempty cycles cannot close. Synthetic test receipts do not prove independent review,
+actual remote publication, or generalized atomic authorization across external callbacks.
