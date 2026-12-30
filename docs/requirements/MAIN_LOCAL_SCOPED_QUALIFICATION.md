@@ -1,6 +1,6 @@
 # Main local scoped qualification
 
-Twenty-six original canonical requirement IDs have bounded technical evidence
+Forty-eight original canonical requirement IDs have bounded technical evidence
 criteria, specified in [MAIN_LOCAL_SCOPED_CRITERIA.json](MAIN_LOCAL_SCOPED_CRITERIA.json).
 The existing immutable 450-ID registry and historical dispositions remain
 unchanged. This independent local-only package does not replace the broader
@@ -37,3 +37,24 @@ prerequisites are not waived by this local qualification.
 ## Read-only current local evidence coverage
 
 Run `python -m tools.report_local_coverage --out evidence/current-local-coverage.json --csv evidence/current-local-coverage.csv` on a clean checkout. The utility runs the original static inventory and exact local selectors in-process and joins the results only for the same immutable registry, criteria digest, revision and tree. Every original ID remains visible. Counts and coverage percentages identify **IDs with passing local scoped criteria**, not the percentage of the programme completed. Static candidates, old implementation labels, cross-repository receipts and independent acceptance are deliberately not counted. Missing local evidence does not mean a capability is absent. A failed criterion is explicit and a dirty or inconsistent result is rejected. Full and external verification gates remain separate.
+
+Thirteen additional device-domain criteria cover only explicitly synthetic or
+mocked local policy/runtime boundaries: unavailable probes, platform/architecture
+resolution, eligibility, compute labels and fallback, privacy/trust and recorded
+node selection. No actual hardware, device-wide permissions, power savings or
+cross-device production execution is inferred.
+
+One additional device criterion binds the registry's detached node descriptors
+and immutable ID to actual in-process identity/update tests. This is not
+cryptographic device attestation.
+
+Six additional AI/device criteria cover strict synthetic route capability selection,
+locally recorded trust ranking, authoritative registry metadata, declared accelerator
+backend match, fail-closed privacy and provider selection, and detached local-owner
+trust. A route is not authorization, measured device capability or remote execution.
+
+Two additional criteria and three strengthened existing criteria cover honest local
+compute catalog selection: no fabricated defaults for an explicitly empty catalog,
+remote eligibility only with explicit remote-ok, and no silent CPU substitution
+for specialized simulator-only requests. No actual inference, disclosure, or
+physical accelerator performance is claimed.

@@ -99,7 +99,7 @@ class NodeDescriptor:
     
     def is_capable_of(self, tool_id: str) -> bool:
         """Check if node has a specific tool capability."""
-        return tool_id in self.tools or any(tool_id.startswith(f) for f in self.tools)
+        return tool_id in self.tools
     
     def has_model(self, model_id: str) -> bool:
         """Check if node has a specific model."""
