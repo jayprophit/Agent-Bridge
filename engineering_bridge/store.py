@@ -196,7 +196,13 @@ class BridgeStore:
             self.conn.close()
 
     def now(self) -> float:
-        return float(self._clock())
+        try:
+            observed=self._clock()
+            if type(observed) not in (int,float) or observed<0 or not math.isfinite(observed):
+                raise ValueError("invalid time")
+            return float(observed)
+        except Exception:
+            raise StoreError("trusted clock unavailable") from None
 
     @contextlib.contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
@@ -318,10 +324,28 @@ class BridgeStore:
         except ValueError:
             return default
 
+    def get_setting_strict(self, programme_id: str, key: str, default: Any = None) -> Any:
+        with self._lock:
+            row=self.conn.execute("SELECT value_json FROM settings WHERE programme_id=? AND key=?",
+                                  (programme_id,key)).fetchone()
+        if row is None:return default
+        try:
+            return json.loads(row["value_json"],parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite")))
+        except (ValueError,TypeError):
+            raise StoreError("invalid persisted control state") from None
+
     # --- locks --------------------------------------------------------------
     def acquire_lock(self, name: str, owner: str, ttl_s: float = 300.0) -> None:
-        now = self.now()
+        if (not isinstance(name,str) or not name.strip() or not isinstance(owner,str) or not owner.strip()):
+            raise StoreError("lock identity required")
+        duration=finite_amount(ttl_s)
+        if duration<=0:
+            raise StoreError("lock lease must be positive")
         with self.tx() as c:
+            now=self.now()
+            deadline=now+float(duration)
+            if not math.isfinite(deadline) or deadline<=now:
+                raise StoreError("invalid lock deadline")
             r = c.execute("SELECT owner, expires_at FROM locks WHERE name=?",
                           (name,)).fetchone()
             if r is not None and r["expires_at"] > now and r["owner"] != owner:
@@ -330,7 +354,7 @@ class BridgeStore:
                 "INSERT INTO locks(name, owner, acquired_at, expires_at) VALUES(?,?,?,?) "
                 "ON CONFLICT(name) DO UPDATE SET owner=excluded.owner, "
                 "acquired_at=excluded.acquired_at, expires_at=excluded.expires_at",
-                (name, owner, now, now + ttl_s))
+                (name, owner, now, deadline))
 
     def release_lock(self, name: str, owner: str) -> None:
         with self.tx() as c:

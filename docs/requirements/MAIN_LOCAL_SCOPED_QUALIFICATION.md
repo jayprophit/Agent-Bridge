@@ -1,6 +1,6 @@
 # Main local scoped qualification
 
-Sixty-two original canonical requirement IDs have bounded technical evidence
+Sixty-five original canonical requirement IDs have bounded technical evidence
 criteria, specified in [MAIN_LOCAL_SCOPED_CRITERIA.json](MAIN_LOCAL_SCOPED_CRITERIA.json).
 The existing immutable 450-ID registry and historical dispositions remain
 unchanged. This independent local-only package does not replace the broader
@@ -74,3 +74,14 @@ pre-dispatch declared cost reservation and accounting, unknown adapter effect
 containment and programme-cycle report scope. Real provider billing, price
 accuracy, authenticated multi-tenant access and independent acceptance remain
 separate. Tests use synthetic adapters and a disposable subprocess.
+
+Two additional and six strengthened criteria bind local checkpoint row identity,
+sequence, v2 timestamp, cycle scope, atomic configuration and control audit,
+finite local lease admission and configured independent route. Historical
+checkpoint timestamps are explicitly unbound; local hash chains are not
+independent or administrator-proof attestation.
+
+One additional and four strengthened criteria cover local terminal cycle finality,
+exact persisted review scope, stale queue-reply rejection, atomic stage audit,
+and configured cycle-count limits independent of the old display cache.
+This is a local synthetic loop ceiling, not provider or token-budget acceptance.
