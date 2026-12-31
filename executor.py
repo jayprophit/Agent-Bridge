@@ -7,6 +7,8 @@ served from bridge-provided context). Verification evidence on every op.
 """
 from __future__ import annotations
 
+from isolation_policy import isolation_block
+
 import difflib
 import fnmatch
 import hashlib
@@ -1222,6 +1224,9 @@ class Executor:
                  approval_override: bool = False, action_id: str = "") -> dict[str, Any]:
         from protocol import MUTATING_ACTIONS as _MUT
         from protocol import action_fingerprint
+        if reason := isolation_block(action):
+            return {"ok": False, "kind": reason, "error": reason, "executed": False,
+                    "execution_started": False, "command_launched": False, "effect_verified": False}
         # Action-id idempotency: a completed mutation is never re-executed.
         # The recorded fingerprint must match the requested effect, not just
         # the verb: same id plus a different target or content is a different

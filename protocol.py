@@ -7,6 +7,8 @@ New in v0.6 (4, OWNER profile only): browser net proc git.
 """
 from __future__ import annotations
 
+from isolation_policy import isolation_block
+
 import hashlib
 import json
 import re
@@ -117,6 +119,10 @@ def _canon_key(k: str) -> str:
 
 
 def normalize_action(obj: dict[str, Any]) -> dict[str, Any]:
+    # Preserve a denial even when unwrapping a tool-call envelope.
+    for layer in (obj, *(obj.get(k) for k in ("arguments", "parameters", "input", "params"))):
+        if isinstance(layer, dict) and isolation_block(layer):
+            return layer
     obj = {str(k).strip(): v for k, v in obj.items()}
     if "arguments" in obj and isinstance(obj["arguments"], dict):
         args = {str(k).strip(): v for k, v in obj["arguments"].items()}
@@ -218,6 +224,8 @@ def validate_action(a: Any) -> tuple[bool, dict[str, Any] | str]:
         return False, "action must be a JSON object"
     if not isinstance(a.get("action"), str):
         return False, "missing required field: 'action'"
+    if reason := isolation_block(a):
+        return False, reason
     ok, verr = _check_version(a)
     if not ok:
         return False, verr
@@ -449,6 +457,8 @@ def parse_model_output(raw: str) -> tuple[dict[str, Any] | None, str, str]:
             if not isinstance(obj, dict):
                 continue
             norm = normalize_action(obj)
+            if reason := isolation_block(norm):
+                return None, raw_p, reason
             if "action" not in norm:
                 continue
             ok, res = validate_action(norm)

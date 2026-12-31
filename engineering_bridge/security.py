@@ -21,6 +21,8 @@ Standard library only. No network, no model calls.
 """
 from __future__ import annotations
 
+from isolation_policy import isolation_block
+
 import json
 import math
 import re
@@ -381,6 +383,9 @@ def validate_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
     v.risk = scan_untrusted(scan_text, source=source)
 
     payload, why = extract_json_payload(raw)
+    if isinstance(payload, dict) and (reason := isolation_block(payload)):
+        v.errors.append(reason)
+        return v
     if payload is None:
         v.errors.append(why)
         return v
@@ -437,6 +442,9 @@ def validate_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
             continue
         if not title:
             v.errors.append(f"INSTRUCTION_{i}_MISSING_TITLE")
+            continue
+        if reason := isolation_block(item):
+            v.errors.append(f"INSTRUCTION_{i}_{reason}")
             continue
         req_ids = _str_list(item.get("requirement_ids"), MAX_REQUIREMENT_IDS, 64)
         prio = item.get("priority", 5)
@@ -570,6 +578,8 @@ def map_external_review(payload: dict[str, Any]) -> dict[str, Any]:
 def validate_any_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
     """Validate a native review, or map an external one then validate it."""
     payload, _why = extract_json_payload(raw)
+    if isinstance(payload, dict) and (reason := isolation_block(payload)):
+        return ReviewValidation(errors=[reason])
     if isinstance(payload,dict) and "verdict" in payload and ("decision" in payload or "tasks" in payload):
         return ReviewValidation(errors=["AMBIGUOUS_REVIEW_SCHEMA"],risk=scan_untrusted(
             raw if isinstance(raw,str) else json.dumps(payload),source=source))
@@ -585,6 +595,8 @@ def validate_any_review(raw: Any, *, source: str = "reviewer") -> ReviewValidati
                 if not isinstance(t, dict):
                     v0.errors.append(f"TASK_{i}_NOT_OBJECT")
                     continue
+                if reason := isolation_block(t):
+                    v0.errors.append(f"TASK_{i}_{reason}")
                 if "op" in t and (not isinstance(t["op"], str) or
                                   t["op"].strip().lower() not in ALLOWED_OPS):
                     v0.errors.append(f"TASK_{i}_OP_NOT_ALLOWED:{str(t.get('op'))[:32]}")
