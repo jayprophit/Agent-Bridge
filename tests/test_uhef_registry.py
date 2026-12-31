@@ -38,5 +38,30 @@ class UhefRegistryTests(unittest.TestCase):
             for k in ("id", "family", "name", "status"):
                 self.assertIn(k, c); self.assertTrue(str(c[k]).strip())
 
+    def test_dispositions_match_register_and_mapping(self):
+        from collections import Counter
+        from pathlib import Path
+
+        def unique(pairs):
+            self.assertEqual(len(dict(pairs)), len(pairs), "duplicate JSON key")
+            return dict(pairs)
+
+        root = Path(REG_PATH).parent
+        audit = json.loads((root / "UHEF_AUDIT_DISPOSITIONS.json").read_text(encoding="utf8"),
+                           object_pairs_hook=unique)
+        statuses = audit["dispositions"]
+        self.assertEqual(set(statuses), {c["id"] for c in self.doc["capabilities"]})
+        self.assertLessEqual(set(statuses.values()), {"mapped", "partial", "missing", "unaudited"})
+        self.assertEqual(audit["counts"], dict(Counter(statuses.values()), total=len(statuses)))
+        mapped = {}
+        for line in (root / "UHEF_MAPPING.md").read_text(encoding="utf8").splitlines():
+            if line.startswith("| HAR-"):
+                fields = [v.strip() for v in line.strip("|").split("|")]
+                self.assertEqual(len(fields), 7)
+                self.assertNotIn(fields[0], mapped)
+                mapped[fields[0]] = fields[-1].split()[0]
+        self.assertEqual(mapped, {k: v for k, v in statuses.items() if v != "unaudited"})
+
+
 if __name__ == "__main__":
     unittest.main()
