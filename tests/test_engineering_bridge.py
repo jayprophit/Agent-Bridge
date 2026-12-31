@@ -123,10 +123,14 @@ class FailingAdapter(Adapter):
         self.status = status
         self.sent = 0
 
+    def capabilities(self):
+        return {"cost_class":COST_FREE,"max_call_cost_gbp":0.0}
+
     def send(self, message):
         self.sent += 1
         return AdapterReceipt(False, self.status, self.name, provider=self.name,
-                              model="none", detail="simulated outage", retryable=True)
+                              model="none", detail="simulated no-dispatch outage", retryable=True,
+                              effect_state="not_sent")
 
 
 class CountingOkAdapter(Adapter):
@@ -136,6 +140,9 @@ class CountingOkAdapter(Adapter):
         self.name = name
         self.kind = "test_ok"
         self.received = []
+
+    def capabilities(self):
+        return {"cost_class":COST_FREE,"max_call_cost_gbp":0.0}
 
     def send(self, message):
         self.received.append(message)
@@ -333,7 +340,9 @@ class TestInterruptedRecovery(Base):
         task = self.store.rows("tasks", "programme_id=?", (self.pid,))[0]
         # simulate a crash mid-task: task stuck RUNNING, programme lock held by dead instance
         self.store.update("tasks", "task_id", task["task_id"], {"status": "running"})
-        self.store.acquire_lock("programme:" + self.pid, "dead-instance", -1)
+        self.store.acquire_lock("programme:" + self.pid, "dead-instance", 10)
+        # Test-only persisted expiration, not an invalid lease grant.
+        self.store.update("locks","name","programme:"+self.pid,{"expires_at":self.store.now()-1})
 
         # "new process": fresh store connection and fresh bridge object
         store2 = BridgeStore(self.db)
@@ -376,9 +385,9 @@ class TestProviderUnavailability(Base):
                               reviewer_chain=["designated", "fallback"],
                               independence_required=True)
         out = self.bridge.run_cycle(self.pid)
-        self.assertEqual(out["stopped"], "AWAITING_REVIEW")
+        self.assertEqual(out["stopped"], "blocked:PROVIDER_UNAVAILABLE")
         msg = self.store.row("messages", "message_id", self.current_cycle()["report_message_id"])
-        self.assertEqual(msg["status"], "queued_for_reviewer")
+        self.assertEqual(msg["status"], "blocked:PROVIDER_UNAVAILABLE")
         self.assertEqual(failing.sent, 1)
         self.assertEqual(len(fallback.received), 0)  # never silently substituted
         kinds = [e["kind"] for e in self.store.recent_events(self.pid)]
@@ -420,7 +429,7 @@ class TestProviderUnavailability(Base):
                       "usage": {"total_tokens": 120}}
         a = OpenAICompatibleAdapter("openai", "https://api.openai.com/v1", "gpt-x",
                                     api_key_env="EB_KEY", cost_class=COST_PAID,
-                                    cost_per_1k_tokens_gbp=0.01, env={"EB_KEY": "test-value"},
+                                    cost_per_1k_tokens_gbp=0.01, max_call_cost_gbp=0.01, env={"EB_KEY": "test-value"},
                                     http_post=fake_post(200, ok_payload))
         r = a.send({"message_id": "m2", "body": {"report": 1}})
         self.assertTrue(r.ok)
@@ -757,7 +766,7 @@ class TestOtherAdapters(Base):
         got = drop.poll()
         self.assertEqual(len(got), 1)
         self.assertEqual(got[0].external_id, "r-1")
-        self.assertEqual(drop.poll(), [])  # moved to .done, at-most-once
+        self.assertEqual(len(drop.poll()), 1)  # direct peek is non-destructive
 
     def test_webhook_signature_verification(self):
         secret = "shared-secret"

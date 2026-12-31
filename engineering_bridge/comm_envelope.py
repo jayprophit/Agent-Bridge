@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import re
 import time
 from typing import Any
 
@@ -38,6 +40,8 @@ COMMUNICATIVE_ACTS = frozenset({
 })
 PRIORITIES = frozenset({"low", "normal", "high", "critical"})
 SECURITY_CLASSES = frozenset({"public", "internal", "restricted", "secret"})
+MAX_ENVELOPE_BYTES = 2 * 1024 * 1024
+_CONTENT_REF = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 
 _REQUIRED = ("envelope_version", "message_id", "act", "sender", "recipient", "sent_at")
 _STR_FIELDS = ("protocol", "protocol_version", "language", "communication_style",
@@ -65,13 +69,26 @@ def payload_digest(payload: Any) -> str:
     return hashlib.sha256(canonical_bytes(payload)).hexdigest()
 
 
+def _finite_number(value: Any) -> bool:
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
+def _member(value: Any, choices: frozenset[str]) -> bool:
+    return type(value) is str and value in choices
+
+
 def _is_json_safe(obj: Any, depth: int = 0) -> bool:
     if depth > 12:
         return False
     if obj is None or isinstance(obj, (str, bool, int)):
         return True
     if isinstance(obj, float):
-        return obj == obj and obj not in (float("inf"), float("-inf"))
+        return _finite_number(obj)
     if isinstance(obj, list):
         return all(_is_json_safe(x, depth + 1) for x in obj)
     if isinstance(obj, dict):
@@ -83,13 +100,19 @@ def build_envelope(act: str, sender: str, recipient: str, *, payload: Any = None
                    payload_ref: str | None = None, message_id: str | None = None,
                    sent_at: float | None = None, **options: Any) -> dict[str, Any]:
     """Build a validated envelope. Exactly one of payload / payload_ref."""
-    act_u = str(act).upper()
+    if type(act) is not str or type(sender) is not str or type(recipient) is not str:
+        raise EnvelopeError("act, sender and recipient must be strings")
+    if sent_at is not None and not _finite_number(sent_at):
+        raise EnvelopeError("BAD_SENT_AT")
+    act_u = act.upper()
     if act_u not in COMMUNICATIVE_ACTS:
         raise EnvelopeError("unknown act: " + str(act))
     if payload is None and not payload_ref:
         raise EnvelopeError("payload or payload_ref required")
-    if payload is not None and payload_ref:
+    if payload is not None and payload_ref is not None:
         raise EnvelopeError("payload and payload_ref are mutually exclusive (content addressing)")
+    if payload_ref is not None and (type(payload_ref) is not str or not _CONTENT_REF.fullmatch(payload_ref)):
+        raise EnvelopeError("BAD_PAYLOAD_REF")
     env: dict[str, Any] = {
         "envelope_version": ENVELOPE_VERSION,
         "act": act_u,
@@ -101,7 +124,10 @@ def build_envelope(act: str, sender: str, recipient: str, *, payload: Any = None
         if not _is_json_safe(payload):
             raise EnvelopeError("payload must be JSON-safe")
         env["payload"] = payload
-        env["payload_digest"] = payload_digest(payload)
+        try:
+            env["payload_digest"] = payload_digest(payload)
+        except (ValueError, TypeError, UnicodeError, OverflowError, RecursionError):
+            raise EnvelopeError("PAYLOAD_NOT_JSON_SAFE") from None
         env["message_id"] = message_id or ("m-" + env["payload_digest"][:24])
     else:
         env["payload_ref"] = payload_ref
@@ -118,32 +144,33 @@ def build_envelope(act: str, sender: str, recipient: str, *, payload: Any = None
 
 def validate_envelope(env: Any, *, now: float | None = None,
                       expected_correlation: str | None = None) -> list[str]:
-    """Return a list of validation errors (empty == valid)."""
+    """Return bounded validation errors, including for malformed JSON values."""
     errs: list[str] = []
-    if not isinstance(env, dict):
+    if type(env) is not dict:
         return ["NOT_AN_OBJECT"]
+    if any(type(k) is not str for k in env):
+        return ["BAD_FIELD_NAME"]
     for k in _REQUIRED:
         if k not in env:
             errs.append("MISSING_" + k.upper())
     if errs:
         return errs
-    if env.get("envelope_version") not in SUPPORTED_VERSIONS:
-        errs.append("UNSUPPORTED_ENVELOPE_VERSION:" + str(env.get("envelope_version"))[:20])
-    if not isinstance(env.get("message_id"), str) or not env.get("message_id"):
+    if not _member(env.get("envelope_version"), SUPPORTED_VERSIONS):
+        errs.append("UNSUPPORTED_ENVELOPE_VERSION")
+    if type(env.get("message_id")) is not str or not env.get("message_id") or len(env["message_id"]) > 300:
         errs.append("BAD_MESSAGE_ID")
-    if env.get("act") not in COMMUNICATIVE_ACTS:
-        errs.append("UNKNOWN_ACT:" + str(env.get("act"))[:40])
+    if not _member(env.get("act"), COMMUNICATIVE_ACTS):
+        errs.append("UNKNOWN_ACT")
     for side in ("sender", "recipient"):
-        if not isinstance(env.get(side), str) or not env.get(side):
+        if type(env.get(side)) is not str or not env.get(side):
             errs.append("BAD_" + side.upper())
-    if not isinstance(env.get("sent_at"), (int, float)) or isinstance(env.get("sent_at"), bool):
+    if not _finite_number(env.get("sent_at")):
         errs.append("BAD_SENT_AT")
     for k in _STR_FIELDS:
-        if k in env and env[k] is not None and not isinstance(env[k], str):
+        if k in env and env[k] is not None and type(env[k]) is not str:
             errs.append("BAD_TYPE_" + k.upper())
-    unknown = [k for k in env if k not in _ALLOWED_TOP]
-    if unknown:
-        errs.append("UNKNOWN_FIELD:" + ",".join(sorted(unknown))[:80])
+    if any(k not in _ALLOWED_TOP for k in env):
+        errs.append("UNKNOWN_FIELD")
     has_payload = "payload" in env
     has_ref = "payload_ref" in env
     if has_payload == has_ref:
@@ -151,44 +178,61 @@ def validate_envelope(env: Any, *, now: float | None = None,
     if has_payload:
         if not _is_json_safe(env["payload"]):
             errs.append("PAYLOAD_NOT_JSON_SAFE")
-        elif env.get("payload_digest") != payload_digest(env["payload"]):
-            errs.append("PAYLOAD_DIGEST_MISMATCH")
+        else:
+            try:
+                if env.get("payload_digest") != payload_digest(env["payload"]):
+                    errs.append("PAYLOAD_DIGEST_MISMATCH")
+            except (TypeError, ValueError, UnicodeError, OverflowError, RecursionError):
+                errs.append("PAYLOAD_NOT_JSON_SAFE")
     else:
         if "payload_digest" in env:
             errs.append("PAYLOAD_DIGEST_WITHOUT_PAYLOAD")
-    if "priority" in env and env["priority"] not in PRIORITIES:
+    if has_ref and (type(env["payload_ref"]) is not str or not _CONTENT_REF.fullmatch(env["payload_ref"])):
+        errs.append("BAD_PAYLOAD_REF")
+    if "priority" in env and not _member(env["priority"], PRIORITIES):
         errs.append("BAD_PRIORITY")
     if "confidence" in env:
         c = env["confidence"]
-        if isinstance(c, bool) or not isinstance(c, (int, float)) or not (0.0 <= float(c) <= 1.0):
+        if not _finite_number(c) or not (0.0 <= c <= 1.0):
             errs.append("BAD_CONFIDENCE")
     if "uncertainty" in env:
         u = env["uncertainty"]
-        if isinstance(u, bool) or not isinstance(u, (int, float)) or float(u) < 0:
+        if not _finite_number(u) or u < 0:
             errs.append("BAD_UNCERTAINTY")
-    if "security_classification" in env and env["security_classification"] not in SECURITY_CLASSES:
+    if "security_classification" in env and not _member(env["security_classification"], SECURITY_CLASSES):
         errs.append("BAD_SECURITY_CLASSIFICATION")
-    if "provenance" in env and not isinstance(env["provenance"], dict):
+    if "provenance" in env and (type(env["provenance"]) is not dict or not _is_json_safe(env["provenance"])):
         errs.append("BAD_PROVENANCE")
     if "permissions" in env:
         p = env["permissions"]
-        if not isinstance(p, list) or not all(isinstance(x, str) for x in p):
+        if type(p) is not list or not all(type(x) is str for x in p):
             errs.append("BAD_PERMISSIONS")
-    if "translation_history" in env and not isinstance(env["translation_history"], list):
+    if "translation_history" in env and (type(env["translation_history"]) is not list
+                                         or not _is_json_safe(env["translation_history"])):
         errs.append("BAD_TRANSLATION_HISTORY")
     if "extensions" in env:
-        if not isinstance(env["extensions"], dict) or not _is_json_safe(env["extensions"]):
+        if type(env["extensions"]) is not dict or not _is_json_safe(env["extensions"]):
             errs.append("BAD_EXTENSIONS")
-    now_t = float(now if now is not None else time.time())
+    now_t = time.time() if now is None else now
+    if not _finite_number(now_t):
+        errs.append("BAD_CLOCK")
     if "expires_at" in env:
         exp = env["expires_at"]
-        if isinstance(exp, bool) or not isinstance(exp, (int, float)):
+        if not _finite_number(exp):
             errs.append("BAD_EXPIRES_AT")
-        elif float(exp) <= now_t:
+        elif _finite_number(now_t) and exp <= now_t:
             errs.append("EXPIRED")
     if expected_correlation is not None:
         if env.get("correlation_id") != expected_correlation and env.get("reply_to") != expected_correlation:
             errs.append("CORRELATION_MISMATCH")
+    if not _is_json_safe(env):
+        errs.append("ENVELOPE_NOT_JSON_SAFE")
+    else:
+        try:
+            if len(canonical_bytes(env)) > MAX_ENVELOPE_BYTES:
+                errs.append("ENVELOPE_TOO_LARGE")
+        except (TypeError, ValueError, UnicodeError, OverflowError, RecursionError):
+            errs.append("ENVELOPE_NOT_JSON_SAFE")
     return errs
 
 

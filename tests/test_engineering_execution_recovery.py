@@ -10,6 +10,7 @@ import unittest
 
 from engineering_bridge.engine import EngineeringBridge
 from engineering_bridge.store import BridgeStore
+from engineering_bridge.adapters import ManualQueueAdapter
 
 
 class ExecutionRecovery(unittest.TestCase):
@@ -20,13 +21,14 @@ class ExecutionRecovery(unittest.TestCase):
         self.store = BridgeStore(self.db)
         self.addCleanup(self.store.close)
         self.bridge = EngineeringBridge(self.store)
+        self.bridge.adapters.register(ManualQueueAdapter(self.store))
         self.pid = self.bridge.create_programme("Execution recovery")["programme_id"]
         cycle = self.bridge.start_cycle(self.pid)
         self.cid = cycle["cycle_id"]
         report = self.bridge.submit_report(self.pid, self.cid)
         body = {"verdict":"revise","summary":"s","findings":[],
                 "instructions":[{"op":"research","title":"Test effect","description":"Test only","priority":1}]}
-        row = self.bridge.store_inbound(self.pid,self.cid,"test",json.dumps(body),
+        row = self.bridge.store_inbound(self.pid,self.cid,"manual",json.dumps(body),
                                         sender="reviewer",reply_to=report["message_id"],external_id="one")
         self.bridge.process_review(row["message_id"])
         self.tid = self.store.rows("tasks")[0]["task_id"]

@@ -1,0 +1,63 @@
+name: Scoped canonical audit criteria qualification
+on:
+  pull_request:
+    paths:
+      - 'tools/qualify_targeted_audit.py'
+      - 'tests/test_targeted_audit_qualification.py'
+      - 'docs/requirements/TARGETED_CRITERIA.json'
+      - '.github/workflows/targeted-audit-qualification.yml'
+      - 'engineering_bridge/**'
+      - 'capability_proxy.py'
+      - 'tests/test_engineering*.py'
+      - 'tests/test_capability_proxy*.py'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/qualify_targeted_audit.py'
+      - 'tests/test_targeted_audit_qualification.py'
+      - 'docs/requirements/TARGETED_CRITERIA.json'
+      - '.github/workflows/targeted-audit-qualification.yml'
+      - 'engineering_bridge/**'
+      - 'capability_proxy.py'
+      - 'tests/test_engineering*.py'
+      - 'tests/test_capability_proxy*.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scoped-criteria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: jayprophit/agent-bridge-comm
+          ref: e89d145a3b2210d8fb37a2885c363624609ec5a2
+          path: _comm_checkout
+          persist-credentials: false
+      - name: Fetch pinned SHA-256 Ergynth
+        run: |
+          set -eu
+          mkdir _ergynth_checkout
+          git -C _ergynth_checkout init --object-format=sha256
+          git -C _ergynth_checkout remote add origin https://github.com/jayprophit/Ergynth.git
+          git -C _ergynth_checkout fetch --depth 1 origin 747dc78c1af700017d273e68d977f0efe6d8aba0107a1d38dc8dba97d43e6297
+          git -C _ergynth_checkout checkout --detach FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Strict qualification negative controls
+        run: python -m unittest discover -s tests -p 'test_targeted_audit_qualification.py' -v
+      - name: Execute exact scoped requirement selectors
+        env:
+          AGENT_BRIDGE_COMM_CHECKOUT: ${{ github.workspace }}/_comm_checkout
+          ERGYNTH_CHECKOUT: ${{ github.workspace }}/_ergynth_checkout
+        run: python tools/qualify_targeted_audit.py --out evidence/targeted-qualification.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-technical-qualification
+          path: evidence/targeted-qualification.json

@@ -147,7 +147,12 @@ class FakeRelay:
         if not self._auth(headers):
             return 401, {}, json.dumps({"error": "unauthorised"})
         if url.endswith("/reviews/pending"):
-            items = [{"message_id": k, "body": v["body"], "reply_to": v["reply_to"], "submitted_at": 1.0}
+            items = [{"message_id": k, "body": v["body"], "reply_to": v["reply_to"],
+                      "programme_id": self.reports[v["reply_to"]]["programme_id"],
+                      "cycle_id": self.reports[v["reply_to"]]["cycle_id"], "sender": "reviewer",
+                      "submitted_at": 1.0,
+                      "payload_sha256": sha256_hex(json.dumps(v["body"], sort_keys=True)),
+                      "report_sha256": self.reports[v["reply_to"]]["payload_sha256"]}
                      for k, v in self.reviews.items() if k not in self.acks]
             return 200, {}, json.dumps({"items": items})
         return 200, {}, json.dumps({"ok": True})
@@ -161,7 +166,7 @@ class FakeRelay:
             return 200, {}, json.dumps({"message_id": payload["message_id"], "duplicate": len(self.reports) < 1})
         if url.endswith("/ack"):
             self.acks.add(payload["message_id"])
-            return 200, {}, json.dumps({"ok": True})
+            return 200, {}, json.dumps({"message_id":payload["message_id"],"acknowledged":True,"duplicate":False})
         return 400, {}, json.dumps({"error": "bad"})
 
     def review_reply(self, message_id, reply_to, body):
@@ -207,7 +212,7 @@ class TestRelayAdapter(Base):
                              http_get=fake.get, http_post=fake.post)
         adapter = RelayAdapter(client)
         r = adapter.send({"message_id": "m", "cycle_id": "c", "idempotency_key": "k",
-                          "kind": "engineering_report", "body": {}})
+                          "kind": "engineering_report", "body": {"report":1}})
         self.assertFalse(r.ok)
         self.assertEqual(r.status, STATUS_AUTH_REQUIRED)
 

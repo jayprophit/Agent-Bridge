@@ -37,4 +37,5 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C "$AGENT_BRIDGE_COMM_CHECKOUT" rev-parse HEAD)" = 8bb5c28eca8c687d98054cab405216fcb18ec72d
+          test "$(git -C "$AGENT_BRIDGE_COMM_CHECKOUT" rev-parse HEAD^{tree})" = 8288bee09df5286437053381b4bfae0a27884628
           python -m unittest discover -s tests -p test_engineering_comm_transport.py -v
