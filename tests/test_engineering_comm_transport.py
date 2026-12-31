@@ -1,4 +1,6 @@
 """Real TLS and SQLite cross-repository qualification (explicit checkout)."""
+import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +20,52 @@ from engineering_bridge.engine import EngineeringBridge
 from engineering_bridge.store import BridgeStore
 
 COMM = os.environ.get("AGENT_BRIDGE_COMM_CHECKOUT")
+
+
+class BoundedLocalFixtureHooks:
+    """Actual disposable implementation/test artifacts; synthetic reviewer only."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.root.mkdir()
+        self.written = []
+
+    def execute(self, task):
+        if task["op"] != "develop" or not task["task_id"].replace("-","").isalnum():
+            return {"ok":False,"error":"fixture only accepts the bounded develop task"}
+        name = task["task_id"] + ".py"
+        path = self.root / name
+        source = ("# fixture task " + task["task_id"] + "\n"
+                  "def normalize(value):\n    return '+'.join(value.strip().split())\n")
+        with path.open("x",encoding="utf-8") as handle:
+            handle.write(source)
+        self.written.append(name)
+        return {"ok":True,"integrated":True,"artifact":name,
+                "digest":hashlib.sha256(path.read_bytes()).hexdigest(),"fixture_only":True}
+
+    def verify(self, task, outcome):
+        path=self.root/outcome["artifact"]
+        command=("import hashlib,runpy,sys; p=sys.argv[1]; "
+                 "assert hashlib.sha256(open(p,'rb').read()).hexdigest()==sys.argv[2]; "
+                 "f=runpy.run_path(p)['normalize']; "
+                 "assert f(' a  b ')=='a+b'; assert f('   ')==''")
+        checked=subprocess.run([sys.executable,"-I","-B","-c",command,str(path),outcome["digest"]],
+                               cwd=self.root,capture_output=True,timeout=5,check=False)
+        return {"ok":checked.returncode==0,"executed":3,"fixture_only":True,
+                "artifact_digest":outcome["digest"],"failures":[] if checked.returncode==0 else ["local fixture failed"]}
+
+    def independent_review(self, task, outcome):
+        raw=(self.root/outcome["artifact"]).read_bytes()
+        tree=ast.parse(raw)
+        valid=hashlib.sha256(raw).hexdigest()==outcome["digest"] and len(tree.body)==1
+        # This is deliberately a local test role, not an independent human or AI.
+        return {"ok":valid,"reviewer":"synthetic-fixture-reviewer","simulated":True,
+                "findings":[] if valid else ["fixture bytes differ"]}
+
+    def security_scan(self, task, outcome):
+        tree=ast.parse((self.root/outcome["artifact"]).read_bytes())
+        safe=not any(isinstance(node,(ast.Import,ast.ImportFrom)) for node in ast.walk(tree))
+        return {"ok":safe,"fixture_static_only":True,"findings":[] if safe else ["unexpected import"]}
 
 
 @unittest.skipUnless(COMM, "explicit pinned Agent-Bridge-Comm checkout required")
@@ -257,6 +305,61 @@ class TestCommTransport(unittest.TestCase):
         self.assertEqual(len(self.store.rows("cycles", "status='complete'")),3)
         self.assertEqual(len(self.store.rows("inbound_dedupe")),3)
         self.assertFalse(self.store.rows("tasks"))
+
+    def test_three_actual_fixture_build_test_report_cycles_over_tls(self):
+        """Real local source files and subprocess checks through real signed wire.
+
+        Reviewer role is synthetic; no publication, real user task, or independent
+        functional acceptance is implied.
+        """
+        self.pi=self.client("pi",paged=True)
+        self.adapter=CommReviewTransport(self.store,self.pid,self.pi,reviewer="kai")
+        self.registry.register(self.adapter)
+        self.bridge.configure(self.pid,max_cycles=3)
+        hooks=BoundedLocalFixtureHooks(Path(self.tmp.name)/"actual-fixture-builds")
+
+        def read_exact_report():
+            outgoing=self.kai.inbox()["messages"]
+            self.assertEqual(len(outgoing),1)
+            row=outgoing[0]
+            self.assertTrue(self.kai.verify(row,sender="pi",act="REPORT"))
+            self.assertEqual(row["message_id"],self.report["message_id"])
+            self.assertTrue(self.kai.ack(row["message_id"],expected_signature=row["signature"]))
+            return row["payload"]["body"]
+
+        for index in range(3):
+            read_exact_report()
+            command=self.review("build-cycle-"+str(index))
+            command["body"]["instructions"]=[{"op":"develop","title":"Build local fixture "+str(index),
+                                               "description":"Build a fixed disposable normalization fixture","priority":5}]
+            self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=command))
+            first=self.bridge.run_cycle(self.pid,hooks=hooks)
+            self.assertEqual(first["stopped"],"AWAITING_REVIEW",first)
+            current=self.bridge.current_cycle(self.pid)
+            self.report=self.store.row("messages","message_id",current["report_message_id"])
+            report_body=read_exact_report()
+            self.assertEqual(report_body["tests"]["passed"],1)
+            self.assertEqual(report_body["tasks"][0]["status"],"verified")
+            self.assertTrue(report_body["tasks"][0]["evidence_sha256"])
+            self.assertIsNone(report_body["tasks"][0]["commit_sha"])
+            final=self.review("approve-cycle-"+str(index))
+            final["body"].update(verdict="approve",instructions=[],summary="Synthetic approval after actual fixture checks")
+            self.assertTrue(self.kai.send(recipient="pi",act="RESPOND",payload=final))
+            out=self.bridge.run_cycle(self.pid,hooks=hooks)
+            self.assertEqual(self.store.get_setting(self.pid,"completed_cycles",0),index+1,out)
+            if index<2:
+                self.assertEqual(out["stopped"],"AWAITING_REVIEW")
+                current=self.bridge.current_cycle(self.pid)
+                self.cycle=current["cycle_id"]
+                self.report=self.store.row("messages","message_id",current["report_message_id"])
+            else:
+                self.assertEqual(out["stopped"],"MAX_CYCLES",out)
+        self.assertEqual(len(hooks.written),3)
+        self.assertEqual(len(set(hooks.written)),3)
+        self.assertEqual(len(self.store.rows("cycles","status='complete'")),3)
+        self.assertEqual(len(self.store.rows("tasks","status='verified'")),3)
+        self.assertEqual(len(self.store.rows("inbound_dedupe")),6)
+        self.assertTrue(self.bridge.verify_checkpoints(self.pid)["ok"])
 
     def test_exact_ack_rejects_row_replacement_after_durable_persist(self):
         original = self.review("race-review")

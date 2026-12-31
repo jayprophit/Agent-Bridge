@@ -1452,7 +1452,7 @@ class EngineeringBridge:
                 self.advance_stage(cycle_id, "REFINE", require_evidence=False)
                 self.advance_stage(cycle_id, "RETEST", require_evidence=False)
                 return self._retry_or_block(task, "tests failed: " +
-                                            "; ".join(map(str, tests.get("failures") or ["unspecified"])),
+                                            _failure_detail(tests.get("failures")),
                                             detail, attempt, max_attempts)
         else:
             detail["tests"] = {"ok": None, "skipped": "auto_test disabled by owner"}
@@ -1473,7 +1473,7 @@ class EngineeringBridge:
                 return stopped
             if review.get("ok") is not True:
                 return self._retry_or_block(task, "independent review rejected: " +
-                                            "; ".join(map(str, review.get("findings") or ["unspecified"])),
+                                            _failure_detail(review.get("findings")),
                                             detail, attempt, max_attempts)
             reviewer = review.get("reviewer")
             if (not isinstance(reviewer,str) or not reviewer.strip() or
@@ -1498,7 +1498,7 @@ class EngineeringBridge:
                 return stopped
             if scan.get("ok") is not True:
                 return self._retry_or_block(task, "security scan failed: " +
-                                            "; ".join(map(str, scan.get("findings") or ["unspecified"])),
+                                            _failure_detail(scan.get("findings")),
                                             detail, attempt, max_attempts)
 
         evidence_core = {
@@ -1958,6 +1958,13 @@ def _strict_local_object(text: Any) -> dict[str, Any] | None:
         return value if isinstance(value,dict) else None
     except (TypeError,ValueError,RecursionError):
         return None
+
+
+def _failure_detail(value: Any) -> str:
+    """Keep malformed hook diagnostics on the normal task failure path."""
+    if not isinstance(value, list) or not value:
+        return "unspecified"
+    return "; ".join(map(str, value))[:500]
 
 
 def _validated_hook(value: Any) -> dict[str, Any]:
