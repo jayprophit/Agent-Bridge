@@ -1,0 +1,25 @@
+name: Wasm Windows qualification
+on:
+  push:
+    branches: [qualification/wasm-a1706788]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a1706788c4a8c3b7ade734e0f5378597beb1b674
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: |
+          if ((git rev-parse HEAD) -ne 'a1706788c4a8c3b7ade734e0f5378597beb1b674') { throw "Wrong revision" }
+          python -m pip install -r requirements-lock.txt
+      - name: List slow tests excluded from the fast gate
+        run: python -m pytest tests --collect-only -m slow -q --no-header -p no:cacheprovider
+      - name: Full suite including slow proof with skip reasons
+        run: python -m pytest tests -q -rs --no-header -p no:cacheprovider
