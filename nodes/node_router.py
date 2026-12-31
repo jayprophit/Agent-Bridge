@@ -6,6 +6,7 @@ privacy policies, data locality, and resource constraints.
 from __future__ import annotations
 
 import uuid
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -72,6 +73,9 @@ class TaskRequirements:
     
     # Preferences
     preferred_node_id: str = ""
+    required_provider_id: str = ""
+    allowed_provider_ids: list[str] = field(default_factory=list)
+    min_trust_level: str = TRUSTED_NODE
     forbidden_node_ids: list[str] = field(default_factory=list)
     
     # Performance
@@ -149,10 +153,13 @@ class NodeRouter:
         decision_id = f"route-{uuid.uuid4().hex[:10]}"
         
         # Get candidate nodes
-        if available_nodes is None:
-            candidates = self.node_registry.online_nodes()
-        else:
-            candidates = [n for n in available_nodes if n.online]
+        candidates = [n for n in self.node_registry.online_nodes() if n.online is True]
+        if available_nodes is not None:
+            # A prefilter can narrow registered IDs, never substitute its own
+            # claimed capability or availability snapshot.
+            allowed_ids = {n.node_id for n in available_nodes
+                           if isinstance(n, NodeDescriptor) and isinstance(n.node_id, str)}
+            candidates = [n for n in candidates if n.node_id in allowed_ids]
         
         # Apply filters in order
         
@@ -185,7 +192,7 @@ class NodeRouter:
                 reasoning="No eligible nodes after filtering",
                 privacy_satisfied=False,
                 limitations=["NO_ELIGIBLE_NODE"],
-                timestamp=time.time() if 'time' in globals() else 0.0,
+                timestamp=time.time(),
             )
         
         # Score and rank candidates
@@ -219,6 +226,7 @@ class NodeRouter:
             trust_level_used=self.trust_registry.get_trust_level(best_node.node_id),
             fallback_used=fallback_used,
             fallback_reason=fallback_reason,
+            timestamp=time.time(),
         )
     
     def _filter_by_privacy(self, candidates: list[NodeDescriptor],
@@ -226,6 +234,9 @@ class NodeRouter:
         """Filter nodes by privacy policy."""
         policy = requirements.privacy_policy
         
+        if policy not in PRIVACY_POLICIES:
+            return []
+
         if policy == PRIVACY_LOCAL_ONLY:
             return [n for n in candidates if n.node_id == self.local_node_id]
         
@@ -245,9 +256,16 @@ class NodeRouter:
             return local_and_trusted
         
         elif policy == PRIVACY_SPECIFIC_PROVIDER:
-            if requirements.preferred_node_id:
-                return [n for n in candidates if n.node_id == requirements.preferred_node_id]
-            return candidates
+            # A preferred node is not a provider permit. Both an exact requested
+            # provider and its explicit local allow-list are necessary.
+            provider = requirements.required_provider_id
+            if (not isinstance(provider, str) or not provider
+                    or not isinstance(requirements.allowed_provider_ids, list)
+                    or provider not in requirements.allowed_provider_ids):
+                return []
+            return [n for n in candidates if provider in n.providers
+                    and (not requirements.preferred_node_id
+                         or n.node_id == requirements.preferred_node_id)]
         
         # PRIVACY_BALANCED or PRIVACY_REMOTE_ALLOWED: no filtering
         return candidates
@@ -255,12 +273,13 @@ class NodeRouter:
     def _filter_by_trust(self, candidates: list[NodeDescriptor],
                         requirements: TaskRequirements) -> list[NodeDescriptor]:
         """Filter nodes by trust requirements."""
-        min_trust = requirements.required_tool_families  # Reuse field for min_trust if needed
-        # Get min trust from requirements if specified
-        min_trust_level = getattr(requirements, 'min_trust_level', LIMITED_NODE)
-        
-        return [n for n in candidates 
-               if self.trust_registry.is_trusted(n.node_id, min_trust_level)]
+        threshold = requirements.min_trust_level
+        # Consistent with the network send gate: remote peers must be trusted,
+        # even if a caller asks for a lower threshold. Unknown thresholds deny.
+        return [n for n in candidates
+                if self.trust_registry.is_trusted(n.node_id, threshold)
+                and (n.node_id == self.local_node_id
+                     or self.trust_registry.is_trusted(n.node_id, TRUSTED_NODE))]
     
     def _filter_by_capabilities(self, candidates: list[NodeDescriptor],
                                requirements: TaskRequirements) -> list[NodeDescriptor]:
@@ -274,10 +293,39 @@ class NodeRouter:
         
         # Required model
         if requirements.required_model_capabilities:
-            # Check if node has any of the required model capabilities
-            filtered = [n for n in filtered 
-                       if any(n.has_model(m) for m in requirements.required_model_capabilities)]
-        
+            # Each named required model must actually be declared.
+            filtered = [n for n in filtered
+                        if all(n.has_model(m) for m in requirements.required_model_capabilities)]
+
+        if requirements.required_tool_families:
+            filtered = [n for n in filtered if all(
+                any(t == f or t.startswith(f + ".") for t in n.tools)
+                for f in requirements.required_tool_families)]
+        if requirements.required_agent_capabilities:
+            filtered = [n for n in filtered if all(
+                a in n.agents for a in requirements.required_agent_capabilities)]
+        if requirements.required_ide_capabilities:
+            filtered = [n for n in filtered if all(
+                i in n.ides for i in requirements.required_ide_capabilities)]
+        if requirements.required_provider_id:
+            filtered = [n for n in filtered if requirements.required_provider_id in n.providers]
+        if requirements.requires_audio:
+            filtered = [n for n in filtered if "audio" in n.capabilities
+                        or "audio_input" in n.input_capabilities
+                        or "audio_output" in n.output_capabilities]
+        if requirements.network_required:
+            filtered = [n for n in filtered if n.network_available is True]
+        # Accelerator backends have to be explicitly advertised; "any" still
+        # means an actual declared accelerator, not a guessed platform feature.
+        if requirements.accelerator_preference:
+            backend = requirements.accelerator_preference
+            if backend == "any":
+                filtered = [n for n in filtered if n.gpu_available is True or n.ai_accelerator is True]
+            elif backend in ("cuda", "metal", "vulkan", "directml"):
+                filtered = [n for n in filtered if backend in n.capabilities]
+            else:
+                return []
+
         # Required filesystem
         if requirements.requires_filesystem:
             filtered = [n for n in filtered if n.filesystem_write]
@@ -321,8 +369,9 @@ class NodeRouter:
                 return [n for n in candidates if n.node_id == requirements.preferred_node_id]
             return [n for n in candidates if n.node_id == self.local_node_id]
         
-        # CAN_DELEGATE: any trusted node
-        return candidates
+        if requirements.data_locality == DATA_LOCALITY_CAN_DELEGATE:
+            return candidates
+        return []
     
     def _filter_by_battery_thermal(self, candidates: list[NodeDescriptor],
                                   requirements: TaskRequirements) -> list[NodeDescriptor]:
@@ -358,7 +407,7 @@ class NodeRouter:
                 TRUSTED_NODE: 20,
                 LIMITED_NODE: 10,
                 UNTRUSTED_NODE: 0,
-            }.get(node.trust_level, 0)
+            }.get(self.trust_registry.get_trust_level(node.node_id), 0)
             score += trust_bonus
             
             # Capability match bonus
@@ -409,9 +458,9 @@ class NodeRouter:
         if node.node_id == self.local_node_id:
             parts.append("(local device)")
         else:
-            parts.append(f"(remote node, trust: {node.trust_level})")
+            parts.append(f"(remote node, trust: {self.trust_registry.get_trust_level(node.node_id)})")
         
-        parts.append(f"Trust level: {node.trust_level}")
+        parts.append(f"Trust level: {self.trust_registry.get_trust_level(node.node_id)}")
         
         if requirements.required_tools:
             tools_match = all(node.is_capable_of(t) for t in requirements.required_tools)
@@ -440,7 +489,7 @@ class NodeRouter:
             if requirements.preferred_node_id:
                 return node.node_id == requirements.preferred_node_id
             return node.node_id == self.local_node_id
-        return True
+        return requirements.data_locality == DATA_LOCALITY_CAN_DELEGATE
     
     def preview_route(
         self,
@@ -448,7 +497,7 @@ class NodeRouter:
         requirements: TaskRequirements,
     ) -> list[tuple[float, NodeDescriptor]]:
         """Preview routing without committing - returns scored candidates."""
-        candidates = self.node_registry.online_nodes()
+        candidates = [n for n in self.node_registry.online_nodes() if n.online is True]
         candidates = self._filter_by_privacy(candidates, requirements)
         candidates = self._filter_by_trust(candidates, requirements)
         candidates = [n for n in candidates if n.node_id not in requirements.forbidden_node_ids]

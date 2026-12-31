@@ -1,7 +1,7 @@
 name: engineering-bridge-qualify
 
 # BRIDGE-015: bounded, non-deploying full-suite qualification on the candidate branch.
-# - triggers on push to the candidate branch and on pull_request touching bridge files
+# - triggers on push to the candidate branch and on pull_request touching bridge or qualified node/compute policy files
 # - reads code only (contents: read); no tags, releases, merges, deploys or publishing
 # - runs on GitHub-hosted standard runners (free for public repositories)
 # - preserves the existing fast gate (ci.yml) and the security/secret-hygiene tests
@@ -14,6 +14,12 @@ on:
     paths:
       - "engineering_bridge/**"
       - "tests/test_engineering_*.py"
+      - "nodes/**"
+      - "compute/providers.py"
+      - "resources/**"
+      - "tests/test_resource*.py"
+      - "tests/test_node*.py"
+      - "tests/test_compute*.py"
       - ".github/workflows/engineering-bridge-qualify.yml"
 
 permissions:

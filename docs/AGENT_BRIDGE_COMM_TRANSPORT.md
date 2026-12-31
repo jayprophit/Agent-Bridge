@@ -81,7 +81,7 @@ of completed review, independent acceptance, or task execution. The receiver
 must not share a service signing key with an untrusted party; this is a trusted
 service HMAC design, not end-to-end agent signatures.
 
-Pinned candidate Comm commit: `1469530880875b93f385017342ee2d6302546e2f` (PR #61, pending merge and hosted qualification). No production dependency cutover until both repositories qualify.
+Baseline Comm v2 commit: `e89d145a3b2210d8fb37a2885c363624609ec5a2` (PR #61 merged and post-merge verified; exact tree `e97b30fe601217d0d5675457a2098b88317e7f9d`). The previous tested Comm candidate had this same tree. No production dependency cutover until the current Bridge merge tree also qualifies.
 
 ## Bounded unattended polling (candidate v2 extension)
 
@@ -112,5 +112,5 @@ unreadable markers, cursor corruption and stale compare-and-swap. All tested
 messages are synthetic in disposable SQLite stores over loopback TLS.
 This does not establish production operation or independent AI acceptance.
 
-Pinned Comm paging candidate: `8bb5c28eca8c687d98054cab405216fcb18ec72d` (PR #62). The
+Pinned Comm paging candidate: `8bb5c28eca8c687d98054cab405216fcb18ec72d` (PR #62, tree `8288bee09df5286437053381b4bfae0a27884628`). The
 paired Bridge change depends on both Bridge #21 and qualified Comm #62.

@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from engineering_bridge.engine import EngineeringBridge
 from engineering_bridge.store import BridgeStore
+from engineering_bridge.adapters import ManualQueueAdapter
 
 
 class TestReviewAtomic(unittest.TestCase):
@@ -22,6 +23,7 @@ class TestReviewAtomic(unittest.TestCase):
         self.store = BridgeStore(self.path)
         self.addCleanup(self.store.close)
         self.bridge = EngineeringBridge(self.store)
+        self.bridge.adapters.register(ManualQueueAdapter(self.store))
         self.pid = self.bridge.create_programme("Atomic review")["programme_id"]
         self.cycle = self.bridge.start_cycle(self.pid)["cycle_id"]
         self.report = self.bridge.submit_report(self.pid, self.cycle)
@@ -32,7 +34,7 @@ class TestReviewAtomic(unittest.TestCase):
                     {"op": "research", "title": "Review A", "description": "Inspect tests", "priority": 3},
                     {"op": "fix", "title": "Review B", "description": "Improve tests", "priority": 4,
                      "owner_gate": "UNKNOWN_GATE" if invalid_gate else ""}]}
-        return self.bridge.store_inbound(self.pid, self.cycle, "test", json.dumps(body),
+        return self.bridge.store_inbound(self.pid, self.cycle, "manual", json.dumps(body),
                                          sender="reviewer", reply_to=self.report["message_id"],
                                          external_id=external_id)["message_id"]
 

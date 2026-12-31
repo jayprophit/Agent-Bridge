@@ -4,6 +4,10 @@
 
 A framework for connecting AI agents, models, tools and local resources through a unified runtime.
 
+## Related repositories
+
+- [`jayprophit/hive-mind`](https://github.com/jayprophit/hive-mind) — shared agent communication bridge and local-first REA stack.
+
 ## Layout
 
 - Top-level `.py` modules + packages (`agent/`, `tools/`, `resources/`, …) are the runtime.

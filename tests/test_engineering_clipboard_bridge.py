@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -58,7 +59,7 @@ class ClipboardBridgeTest(unittest.TestCase):
         self.assertEqual(sha256_hex(text), res["sha256"])
         self.assertIn("## Engineering report from Pi", text)
         self.assertIn('"verdict":"approve|revise|reject|hold"', text)
-        self.assertEqual(res["copy_command"], f"pbcopy < {res['path']}")
+        self.assertEqual(res["copy_command"], f"pbcopy < {shlex.quote(res['path'])}")
         again = self.cb.stage_report()
         self.assertEqual(again["message_id"], res["message_id"])
         self.assertTrue(again["duplicate"])

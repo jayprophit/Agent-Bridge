@@ -7,7 +7,7 @@ from nodes.node_router import (
     DATA_LOCALITY_LOCAL, NodeRouter, TaskRequirements,
 )
 from nodes.task_delegator import (
-    DELEGATION_COMPLETED, TaskDelegator, create_task_delegator,
+    DELEGATION_UNAVAILABLE, TaskDelegator, create_task_delegator,
 )
 from nodes.trust_registry import TrustRegistry
 
@@ -267,7 +267,7 @@ class DelegatorPolicyTests(unittest.TestCase):
         req = TaskRequirements(required_tools=[], privacy_policy="LOCAL_FIRST",
                                data_locality="local")
         result = delegator.delegate("t-del-1", "inspect", "hello", req)
-        self.assertEqual(result.status, DELEGATION_COMPLETED)
+        self.assertEqual(result.status, DELEGATION_UNAVAILABLE)
         self.assertEqual(result.target_node_id, "desktop-node")
         self.assertTrue(delegator.get_delegation_history())
 

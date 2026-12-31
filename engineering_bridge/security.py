@@ -22,6 +22,7 @@ Standard library only. No network, no model calls.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -233,36 +234,65 @@ def scan_untrusted(text: Any, *, source: str = "unknown") -> dict[str, Any]:
 
 
 def extract_json_payload(raw: Any) -> tuple[Any | None, str]:
-    """Pull a single JSON object/array out of a raw reviewer reply.
+    """One bounded unambiguous JSON document, or one explicitly fenced block.
 
-    Accepts a bare JSON document or a fenced ```json block. Returns
-    (payload, "") on success or (None, reason) on failure. Never evaluates.
+    Do not recover a later object after malformed/duplicate earlier content.
+    Outside a single fence ordinary prose is allowed, not another JSON value.
     """
-    if isinstance(raw, (dict, list)):
-        return raw, ""
-    if not isinstance(raw, str):
-        return None, "MALFORMED_NOT_TEXT"
-    text = raw.strip()
-    if not text:
-        return None, "MALFORMED_EMPTY"
-    if len(text) > MAX_REPLY_CHARS:
-        return None, "MALFORMED_TOO_LARGE"
-    candidates = [text]
-    for m in re.finditer(r"```(?:json)?\s*(.*?)```", text, re.DOTALL | re.IGNORECASE):
-        candidates.insert(0, m.group(1).strip())
-    decoder = json.JSONDecoder()
-    for cand in candidates:
-        for opener in ("{", "["):
-            idx = cand.find(opener)
-            if idx < 0:
-                continue
-            try:
-                obj, _end = decoder.raw_decode(cand[idx:])
-            except ValueError:
-                continue
-            if isinstance(obj, (dict, list)):
-                return obj, ""
-    return None, "MALFORMED_NOT_JSON"
+    def unique(pairs):
+        obj={}
+        for key,value in pairs:
+            if key in obj:
+                raise ValueError("duplicate JSON key")
+            obj[key]=value
+        return obj
+    def reject_constant(_value):
+        raise ValueError("nonfinite JSON constant")
+    def finite_float(value):
+        n=float(value)
+        if not math.isfinite(n):
+            raise ValueError("nonfinite float")
+        return n
+    try:
+        if isinstance(raw,(dict,list)):
+            # Object-shaped callers follow the same strict finite/typed and
+            # detached input contract as wire JSON.
+            text=json.dumps(raw,allow_nan=False)
+            pending=[raw]
+            while pending:
+                obj=pending.pop()
+                if isinstance(obj,dict):
+                    if not all(isinstance(k,str) for k in obj):
+                        raise ValueError("nonstring JSON key")
+                    pending.extend(obj.values())
+                elif isinstance(obj,list):
+                    pending.extend(obj)
+                elif not isinstance(obj,(str,int,float,bool,type(None))):
+                    raise ValueError("non-JSON value")
+        elif isinstance(raw,str):
+            text=raw.strip()
+        else:
+            return None,"MALFORMED_NOT_TEXT"
+        if not text:
+            return None,"MALFORMED_EMPTY"
+        if len(text)>MAX_REPLY_CHARS:
+            return None,"MALFORMED_TOO_LARGE"
+        if not text.startswith(("{","[")) and "```" in text:
+            pattern=r"```(?:json)?[ \t]*\r?\n(.*?)```"
+            blocks=list(re.finditer(pattern,text,re.DOTALL|re.IGNORECASE))
+            if len(blocks)!=1 or text.count("```")!=2:
+                return None,"MALFORMED_AMBIGUOUS_JSON"
+            block=blocks[0]
+            outside=text[:block.start()]+text[block.end():]
+            if any(ch in outside for ch in "{}[]"):
+                return None,"MALFORMED_AMBIGUOUS_JSON"
+            text=block.group(1).strip()
+        obj=json.loads(text,object_pairs_hook=unique,parse_constant=reject_constant,parse_float=finite_float)
+        if not isinstance(obj,(dict,list)):
+            return None,"MALFORMED_NOT_JSON"
+        return obj,""
+    except (ValueError,TypeError,RecursionError,OverflowError,UnicodeError):
+        return None,"MALFORMED_NOT_JSON"
 
 
 @dataclass
@@ -344,7 +374,10 @@ def validate_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
     whitespace and control characters.
     """
     v = ReviewValidation()
-    scan_text = raw if isinstance(raw, str) else json.dumps(raw, default=str)[:MAX_REPLY_CHARS]
+    try:
+        scan_text = raw if isinstance(raw,str) else json.dumps(raw,allow_nan=False)[:MAX_REPLY_CHARS]
+    except (TypeError,ValueError,RecursionError,OverflowError):
+        scan_text=""
     v.risk = scan_untrusted(scan_text, source=source)
 
     payload, why = extract_json_payload(raw)
@@ -366,8 +399,6 @@ def validate_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
     findings = _str_list(payload.get("findings"), MAX_FINDINGS, MAX_FINDING_CHARS)
 
     raw_instr = payload.get("instructions", [])
-    if raw_instr is None:
-        raw_instr = []
     if not isinstance(raw_instr, list):
         v.errors.append("INSTRUCTIONS_NOT_A_LIST")
         raw_instr = []
@@ -379,6 +410,10 @@ def validate_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
     for i, item in enumerate(raw_instr):
         if not isinstance(item, dict):
             v.errors.append(f"INSTRUCTION_{i}_NOT_OBJECT")
+            continue
+        if "owner_gate" in item and (not isinstance(item["owner_gate"],str)
+                or len(item["owner_gate"])>40 or _CONTROL_CHARS_RE.search(item["owner_gate"])):
+            v.errors.append(f"INSTRUCTION_{i}_OWNER_GATE_BAD_TYPE")
             continue
         op = _clean(item.get("op"), 32).lower()
         title = _clean(item.get("title"), MAX_TITLE_CHARS)
@@ -526,7 +561,7 @@ def map_external_review(payload: dict[str, Any]) -> dict[str, Any]:
             "op": explicit_op if explicit_op else _external_op(title, desc),
             "title": title, "description": desc[:MAX_DESCRIPTION_CHARS],
             "priority": prio if isinstance(prio, int) else 5,
-            "requirement_ids": req_ids, "owner_gate": "",
+            "requirement_ids": req_ids, "owner_gate": _clean(t.get("owner_gate"),40).upper(),
         })
     return {"verdict": verdict, "summary": summary, "findings": findings,
             "instructions": instructions, "_external": True}
@@ -535,12 +570,17 @@ def map_external_review(payload: dict[str, Any]) -> dict[str, Any]:
 def validate_any_review(raw: Any, *, source: str = "reviewer") -> ReviewValidation:
     """Validate a native review, or map an external one then validate it."""
     payload, _why = extract_json_payload(raw)
+    if isinstance(payload,dict) and "verdict" in payload and ("decision" in payload or "tasks" in payload):
+        return ReviewValidation(errors=["AMBIGUOUS_REVIEW_SCHEMA"],risk=scan_untrusted(
+            raw if isinstance(raw,str) else json.dumps(payload),source=source))
     if isinstance(payload, dict) and ("decision" in payload or "tasks" in payload) and "verdict" not in payload:
         # fail-closed structural checks before any mapping
-        v0 = ReviewValidation(risk=scan_untrusted(json.dumps(payload, default=str)[:MAX_REPLY_CHARS], source=source))
+        v0 = ReviewValidation(risk=scan_untrusted(raw if isinstance(raw,str) else json.dumps(payload),source=source))
         if "tasks" in payload and not isinstance(payload["tasks"], list):
             v0.errors.append("TASKS_NOT_A_LIST")
         if isinstance(payload.get("tasks"), list):
+            if len(payload["tasks"])>MAX_INSTRUCTIONS:
+                v0.errors.append("TOO_MANY_EXTERNAL_TASKS")
             for i, t in enumerate(payload["tasks"]):
                 if not isinstance(t, dict):
                     v0.errors.append(f"TASK_{i}_NOT_OBJECT")
@@ -557,12 +597,23 @@ def validate_any_review(raw: Any, *, source: str = "reviewer") -> ReviewValidati
                 if isinstance(t.get("instructions"), list) and any(
                         not isinstance(x, str) for x in t["instructions"]):
                     v0.errors.append(f"TASK_{i}_INSTRUCTION_NOT_TEXT")
-                if "id" in t and not isinstance(t["id"], (str, int)):
+                if "owner_gate" in t and (not isinstance(t["owner_gate"],str)
+                        or len(t["owner_gate"])>40 or _CONTROL_CHARS_RE.search(t["owner_gate"])):
+                    v0.errors.append(f"TASK_{i}_OWNER_GATE_BAD_TYPE")
+                if "id" in t and type(t["id"]) not in (str,int):
                     v0.errors.append(f"TASK_{i}_ID_BAD_TYPE")
         if v0.errors:
+            if v0.risk.get("risk")=="high":
+                v0.errors.append("INJECTION_RISK_HIGH")
             return v0
         mapped = map_external_review(payload)
         v = validate_review(json.dumps(mapped), source=source)
+        if v0.risk.get("risk")=="high":
+            if "INJECTION_RISK_HIGH" not in v.errors:
+                v.errors.append("INJECTION_RISK_HIGH")
+            v.risk=v0.risk
+            v.ok=False
+            v.normalized=None
         if v.normalized is not None:
             v.normalized["external_review_id"] = str(payload.get("review_id") or "")
             v.normalized["external_protocol_version"] = str(payload.get("protocol_version") or "")
