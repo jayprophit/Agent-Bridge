@@ -41,6 +41,6 @@ reviewer identity, malformed failure details and missing commit evidence.
 The existing full local engineering suite and hosted TLS gate are retained.
 
 This candidate is stacked on Bridge #22 and pins Comm #64
-`f64c55fa67dce026600b7aadc63aa978887003ec` for cross-repository qualification.
+`7820af1564b1dd08edb4c23c03e676f838561739` for cross-repository qualification.
 Reconcile, retarget and rerun required checks after earlier dependencies.
 No independent requirement-acceptance claim is made.
