@@ -52,7 +52,9 @@ class UhefRegistryTests(unittest.TestCase):
         statuses = audit["dispositions"]
         self.assertEqual(set(statuses), {c["id"] for c in self.doc["capabilities"]})
         self.assertLessEqual(set(statuses.values()), {"mapped", "partial", "missing", "unaudited"})
-        self.assertEqual(audit["counts"], dict(Counter(statuses.values()), total=len(statuses)))
+        counts = Counter(statuses.values())
+        expected = {key: counts[key] for key in ("mapped", "partial", "missing", "unaudited")}
+        self.assertEqual(audit["counts"], dict(expected, total=len(statuses)))
         mapped = {}
         for line in (root / "UHEF_MAPPING.md").read_text(encoding="utf8").splitlines():
             if line.startswith("| HAR-"):
@@ -61,6 +63,49 @@ class UhefRegistryTests(unittest.TestCase):
                 self.assertNotIn(fields[0], mapped)
                 mapped[fields[0]] = fields[-1].split()[0]
         self.assertEqual(mapped, {k: v for k, v in statuses.items() if v != "unaudited"})
+
+
+    def test_local_source_and_test_references_resolve(self):
+        import ast
+        from pathlib import Path
+
+        root = Path(REG_PATH).resolve().parents[2]
+
+        def check(path, symbol):
+            file = root / path
+            self.assertTrue(file.is_file(), path)
+            node = ast.parse(file.read_bytes(), filename=str(file))
+            for name in symbol.split("."):
+                matches = [child for child in node.body
+                           if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                           and child.name == name]
+                self.assertEqual(len(matches), 1, (path, symbol))
+                node = matches[0]
+
+        rows = (root / "docs/uhef/UHEF_MAPPING.md").read_text(encoding="utf8").splitlines()
+        checked = 0
+        for row in rows:
+            if not row.startswith("| HAR-"):
+                continue
+            key, _, repo, source, _, test, status = map(str.strip, row.strip("|").split("|"))
+            if repo != "Agent-Bridge" or key == "HAR-001":
+                continue
+            with self.subTest(key=key):
+                if key == "HAR-052":
+                    self.assertTrue((root / test).is_file())
+                    workflow = (root / source.split(";")[0]).read_text(encoding="utf8")
+                    for runner in ("ubuntu-latest", "macos-latest", "windows-latest"):
+                        self.assertIn(runner, workflow)
+                    self.assertIn(test, workflow)
+                    continue
+                path, symbol = source.split()[:2]
+                check(path, symbol.rstrip(";"))
+                if status != "missing":
+                    self.assertTrue(test.startswith("tests.test_"))
+                    _, module, method = test.split(".", 2)
+                    check("tests/" + module + ".py", method)
+                    checked += 1
+        self.assertGreaterEqual(checked, 30)
 
 
 if __name__ == "__main__":
