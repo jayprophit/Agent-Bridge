@@ -59,6 +59,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "execution_mode": "continuous",     # continuous | pause_stage | manual_approval
     "additional_expenditure_limit_gbp": 0.0,
     "controls": {
+        "requires_isolation": False,
         "auto_test": True,
         "independent_review": True,
         "security_scan": True,
@@ -1317,6 +1318,41 @@ class EngineeringBridge:
                 "cycle_status": cycle_status}
 
     # ------------------------------------------------------------------ tasks
+    def verify_task_acceptance(self, task_id, target, record, signature, *, trusted_keys):
+        """Check a detached decision against current published evidence, without advancing state."""
+        from .acceptance import ReviewError, ReviewTarget, verify_acceptance
+
+        with self.store.tx():
+            task = self.store.row("tasks", "task_id", task_id)
+            if (type(target) is not ReviewTarget or not task or task["status"] != TASK_DONE
+                    or task["ci_status"] not in ("success", "passed")
+                    or task["commit_sha"] != target.commit):
+                raise ReviewError("unqualified task or commit mismatch")
+            programme = self.get_programme(task["programme_id"])
+            ids = _loads(task["requirement_ids"], None)
+            if (programme["repo_id"].lower() != target.repository
+                    or programme["config"]["executor"].lower() != target.implementer
+                    or not isinstance(ids, list) or target.requirement not in ids):
+                raise ReviewError("task identity mismatch")
+            detail = _strict_local_object(task["detail"])
+            stages = ("execute", "tests", "independent_review", "security_scan")
+            if not detail or any(not _local_success(detail.get(k))
+                                 or detail[k].get("simulated", False) is not False
+                                 for k in (*stages, "publish")):
+                raise ReviewError("incomplete or simulated evidence")
+            publication = detail["publish"]
+            if (publication.get("commit_sha") != target.commit
+                    or publication.get("ci_status") != task["ci_status"]
+                    or detail["execute"].get("integrated", True) is not True):
+                raise ReviewError("inconsistent publication")
+            core = {k: task[k] for k in ("task_id", "cycle_id", "op", "title", "description", "attempt")}
+            core.update({k: detail[k] for k in stages})
+            evidence = canonical_json(core)
+            if sha256_hex(evidence) != task["evidence_sha256"]:
+                raise ReviewError("task evidence changed")
+            return verify_acceptance(target, evidence.encode("utf-8"), record, signature,
+                                     trusted_keys=trusted_keys)
+
     def eligible_tasks(self, cycle_id: str) -> list[dict[str, Any]]:
         rows = self.store.rows("tasks", "cycle_id=? AND status IN (?,?)",
                                (cycle_id, TASK_PLANNED, TASK_RETRY),
@@ -1412,6 +1448,9 @@ class EngineeringBridge:
                          programme_id=pid, cycle_id=cycle_id)
 
         detail: dict[str, Any] = {"attempt": attempt}
+        if controls.get("requires_isolation") is not False:
+            return self._block(task, "ISOLATION_UNAVAILABLE",
+                               "the configured executor cannot isolate workloads")
         if hooks is None or not hasattr(hooks, "execute"):
             return self._block(task, "NO_EXECUTOR_CONFIGURED",
                                "no executor hook is configured; nothing was built or claimed")
