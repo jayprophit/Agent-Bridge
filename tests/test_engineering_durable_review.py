@@ -136,7 +136,7 @@ class RegistryTests(Base):
 
 
 class IsolationTests(Base):
-    def prepare(self, node, job):
+    def prepare(self, node, job, **options):
         self.bridge.configure(self.pid, requires_isolation=True, execution_mode="manual_approval")
         self.bridge.run_cycle(self.pid, hooks=SimHooks())
         self.submit(review(instructions=[instr()]))
@@ -144,7 +144,7 @@ class IsolationTests(Base):
         task = self.store.rows("tasks")[0]
         self.store.set_setting(self.pid, "owner_manual_approval", True)
         self.store.set_setting(self.pid, "approved_task:" + task["task_id"], True)
-        backend = IsolatedWasm(node, {task["task_id"]: job})
+        backend = IsolatedWasm(node, {task["task_id"]: job}, **options)
         bridge = EngineeringBridge(self.store, isolated_backend=backend)
         hooks = SimHooks()
         bridge.run_task(task["task_id"], hooks)
@@ -156,6 +156,31 @@ class IsolationTests(Base):
         task = self.prepare(shutil.which("node"), Workload(ADD_ONE, 41, 42))
         self.assertEqual(task["status"], "verified", task["detail"])
         self.assertEqual(json.loads(task["detail"])["execute"]["result"], 42)
+
+    def test_slow_start_uses_host_budget(self):
+        def slow_run(command, *, timeout, **kwargs):
+            if timeout < 4:
+                raise subprocess.TimeoutExpired(command, timeout)
+            return subprocess.CompletedProcess(command, 0, stdout=b"42")
+
+        with patch("subprocess.run", side_effect=slow_run) as run:
+            task = self.prepare(self.tmp+"/node", Workload(ADD_ONE, 41, 42))
+        self.assertEqual(run.call_args.kwargs["timeout"], 15.0)
+        self.assertEqual(task["status"], "verified", task["detail"])
+
+    def test_host_timeout_blocks_without_retry(self):
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("node", 1.5)) as run:
+            task = self.prepare(self.tmp+"/node", Workload(ADD_ONE, 41, 42), timeout_s=1.5)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.kwargs["timeout"], 1.5)
+        self.assertEqual(task["status"], "blocked")
+        self.assertEqual(json.loads(task["detail"])["blocker"],
+                         "ISOLATED_EXECUTION_FAILED: TimeoutExpired")
+
+    def test_reject_invalid_timeout(self):
+        for value in (True, False, None, "1", -1, 0, 0.01, 15.01, float("nan"), float("inf")):
+            with self.subTest(timeout=value), self.assertRaises(ValueError):
+                IsolatedWasm(self.tmp+"/node", {}, timeout_s=value)
 
     def test_missing_runtime_does_not_fall_back(self):
         task = self.prepare(self.tmp+"/absent", Workload(ADD_ONE, 3, 4))
@@ -170,6 +195,8 @@ class IsolationTests(Base):
     @unittest.skipUnless(shutil.which("node"), "Node required")
     def test_timeout_and_wrong_output(self):
         loop = ADD_ONE[:-10] + bytes.fromhex("0b01090003400c000b41000b")
-        for module, error in [(loop, subprocess.TimeoutExpired), (ADD_ONE, ValueError)]:
-            with self.assertRaises(error):
-                IsolatedWasm(shutil.which("node"), {"id": Workload(module, 0, 2)}).execute("id")
+        node = shutil.which("node")
+        with self.assertRaises(subprocess.TimeoutExpired):
+            IsolatedWasm(node, {"id": Workload(loop, 0, 2)}, timeout_s=1.5).execute("id")
+        with self.assertRaises(ValueError):
+            IsolatedWasm(node, {"id": Workload(ADD_ONE, 0, 2)}).execute("id")
