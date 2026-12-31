@@ -112,5 +112,5 @@ unreadable markers, cursor corruption and stale compare-and-swap. All tested
 messages are synthetic in disposable SQLite stores over loopback TLS.
 This does not establish production operation or independent AI acceptance.
 
-Pinned Comm paging candidate: `8bb5c28eca8c687d98054cab405216fcb18ec72d` (PR #62, tree `8288bee09df5286437053381b4bfae0a27884628`). The
+Pinned Comm paging candidate: `2370536b75f28bacc5e344c4e87ff8c3a8be47b3` (PR #62, tree `714aee361db129367dbb61898157fafb4780f49a`). The
 paired Bridge change depends on both Bridge #21 and qualified Comm #62.
