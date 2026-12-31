@@ -9,8 +9,8 @@ import threading
 import unittest
 
 from engineering_bridge.engine import EngineeringBridge
-from engineering_bridge.adapters import AdapterRegistry, ManualQueueAdapter
 from engineering_bridge.store import BridgeStore
+from engineering_bridge.adapters import ManualQueueAdapter
 
 
 class ExecutionRecovery(unittest.TestCase):
@@ -20,9 +20,8 @@ class ExecutionRecovery(unittest.TestCase):
         self.db = str(Path(self.tmp.name) / "bridge.sqlite")
         self.store = BridgeStore(self.db)
         self.addCleanup(self.store.close)
-        adapters=AdapterRegistry()
-        adapters.register(ManualQueueAdapter(self.store,"manual"))
-        self.bridge = EngineeringBridge(self.store,adapters=adapters)
+        self.bridge = EngineeringBridge(self.store)
+        self.bridge.adapters.register(ManualQueueAdapter(self.store))
         self.pid = self.bridge.create_programme("Execution recovery")["programme_id"]
         cycle = self.bridge.start_cycle(self.pid)
         self.cid = cycle["cycle_id"]

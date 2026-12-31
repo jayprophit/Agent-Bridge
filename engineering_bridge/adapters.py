@@ -30,7 +30,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
+import stat
 import time
 import urllib.error
 import urllib.request
@@ -39,7 +41,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .security import BROWSER_POLICY, redact_secrets, scan_untrusted
-from .store import BridgeStore, canonical_json, sha256_hex
+from .store import BridgeStore, StoreError, finite_amount, canonical_json, sha256_hex
 
 # Cost classes: only ZERO_COST providers may be called with a £0 budget.
 COST_FREE = "FREE"
@@ -70,6 +72,9 @@ class AdapterReceipt:
     cost_class: str = COST_FREE
     cost_gbp: float = 0.0
     payload: dict[str, Any] = field(default_factory=dict)
+    # An ambiguous failed request is not safe to replay or reroute. A local
+    # adapter may expressly attest it did not dispatch at all.
+    effect_state: str = "unknown"
 
     def as_dict(self) -> dict[str, Any]:
         return dict(self.__dict__)
@@ -145,7 +150,7 @@ class ManualQueueAdapter(Adapter):
 
     Outbound reports stay QUEUED until a human delivers them. Replies arrive
     through submit_reply() (the owner pasting the reviewer's response) and are
-    returned once by poll().
+    peeked by poll(); engine settles the exact queue item only with durable inbound persistence.
     """
 
     kind = "manual_queue"
@@ -178,29 +183,25 @@ class ManualQueueAdapter(Adapter):
         ext = external_id or "in-" + sha256_hex(f"{time.time()}-{text}")[:16]
         now = self.store.now()
         body_sha = sha256_hex(text)
+        payload={"external_id":ext,"sender":sender,"body":text,"reply_to":reply_to}
+        encoded=canonical_json(payload);conflict=False;duplicate=False
         with self.store.tx() as c:
-            cur = c.execute(
-                "INSERT OR IGNORE INTO queue(adapter, direction, payload_json, status, "
-                "idempotency_key, created_at, updated_at, detail) VALUES(?,?,?,?,?,?,?,?)",
-                (self.name, "inbound",
-                 canonical_json({"external_id": ext, "sender": sender, "body": text,
-                                 "reply_to": reply_to}),
-                 "pending", ext, now, now, ""))
-            if cur.rowcount == 0:
-                # duplicate submit: return the original row, not a second copy
-                row = self.store.rows(
-                    "queue", "adapter=? AND direction='inbound' AND idempotency_key=?",
-                    (self.name, ext), limit=1)[0]
-                payload = json.loads(row["payload_json"])
-                return InboundMessage(external_id=ext, transport=self.name,
-                                      sender=payload.get("sender", sender),
-                                      body=payload.get("body", text),
-                                      received_at=row["created_at"],
-                                      reply_to=payload.get("reply_to", reply_to),
-                                      raw_sha256=body_sha, meta={"duplicate": True})
-        return InboundMessage(external_id=ext, transport=self.name, sender=sender,
-                              body=text, received_at=now, reply_to=reply_to,
-                              raw_sha256=body_sha)
+            cur=c.execute("INSERT OR IGNORE INTO queue(adapter,direction,payload_json,status,"
+                          "idempotency_key,created_at,updated_at,detail) VALUES(?,?,?,?,?,?,?,?)",
+                          (self.name,"inbound",encoded,"pending",ext,now,now,""))
+            if cur.rowcount==0:
+                row=c.execute("SELECT * FROM queue WHERE adapter=? AND direction='inbound' AND idempotency_key=?",
+                              (self.name,ext)).fetchone()
+                if row is None or row["payload_json"]!=encoded:
+                    self.store.event("manual.inbound_conflict",{"adapter":self.name,"external_id":ext})
+                    conflict=True
+                else:
+                    duplicate=True;now=row["created_at"]
+        if conflict:
+            raise StoreError("manual inbound identity conflicts with existing receipt")
+        return InboundMessage(external_id=ext,transport=self.name,sender=sender,body=text,
+                              received_at=now,reply_to=reply_to,raw_sha256=body_sha,
+                              meta={"duplicate":True} if duplicate else {})
 
     def pending_outbound(self, limit: int = 50) -> list[dict[str, Any]]:
         return self.store.rows("queue",
@@ -208,75 +209,226 @@ class ManualQueueAdapter(Adapter):
                                "('QUEUED','MANUAL_HANDOFF')", (self.name,),
                                "queue_id ASC", limit)
 
-    def poll(self) -> list[InboundMessage]:
-        out: list[InboundMessage] = []
-        rows = self.store.rows("queue",
-                               "adapter=? AND direction='inbound' AND status='pending'",
-                               (self.name,), "queue_id ASC", 200)
-        for r in rows:
-            payload = json.loads(r["payload_json"])
-            self.store.update("queue", "queue_id", r["queue_id"], {"status": "delivered"})
-            out.append(InboundMessage(
-                external_id=payload.get("external_id", ""), transport=self.name,
-                sender=payload.get("sender", "unknown"),
-                body=payload.get("body", ""), received_at=r["created_at"],
-                reply_to=payload.get("reply_to", ""),
-                raw_sha256=sha256_hex(payload.get("body", "")),
-                meta={"queue_id": r["queue_id"]}))
+    def poll(self, *, programme_id: str | None = None, cycle_id: str | None = None,
+             allow_untagged: bool = False) -> list[InboundMessage]:
+        """Peek, not delivery: engine commits queue settlement with inbound row.
+
+        Filter a bound programme before the page limit; invalid or foreign
+        records remain pending. A direct local peek never acknowledges work.
+        """
+        args=[self.name]
+        where="q.adapter=? AND q.direction='inbound' AND q.status='pending'"
+        if programme_id is not None:
+            if cycle_id is None:
+                return []
+            # CASE guards malformed persisted JSON before JSON1 extraction.
+            parent="CASE WHEN json_valid(q.payload_json) THEN json_extract(q.payload_json,'$.reply_to') ELSE NULL END"
+            where+=" AND ((EXISTS(SELECT 1 FROM messages m WHERE m.message_id="+parent+" AND m.programme_id=? AND m.cycle_id=? AND m.direction='outbound'))"
+            args.extend([programme_id,cycle_id])
+            if allow_untagged:
+                where+=" OR (json_valid(q.payload_json) AND "+parent+"='')"
+            where+=")"
+        with self.store._lock:
+            rows=list(self.store.conn.execute("SELECT q.* FROM queue q WHERE "+where+" ORDER BY q.queue_id LIMIT 200",tuple(args)))
+        out=[]
+        for row in rows:
+            try:
+                payload=json.loads(row["payload_json"])
+                if not isinstance(payload,dict) or not all(isinstance(payload.get(k),str)
+                         for k in ("external_id","sender","body","reply_to")):
+                    continue
+            except (ValueError,TypeError,RecursionError):
+                continue
+            out.append(InboundMessage(external_id=payload["external_id"],transport=self.name,
+                       sender=payload["sender"],body=payload["body"],received_at=row["created_at"],
+                       reply_to=payload["reply_to"],raw_sha256=sha256_hex(payload["body"]),
+                       meta={"queue_id":row["queue_id"]}))
         return out
 
 
 # ---------------------------------------------------------------------------
-class FileDropAdapter(Adapter):
-    """Local interprocess / cross-device drop folder.
+_DROP_MAX_BYTES=1_000_000
 
-    send() writes outbox/<id>.json; poll() reads inbox/*.json, moves each to
-    inbox/.done/ after reading (at-most-once per file), deduping by filename.
+
+def _drop_read(path: Path) -> tuple[bytes,float]:
+    """Read a bounded exact local regular-file snapshot, never a symlink."""
+    before=os.lstat(path)
+    if not stat.S_ISREG(before.st_mode) or before.st_size>_DROP_MAX_BYTES:
+        raise StoreError("unsafe or oversized drop file")
+    flags=os.O_RDONLY | getattr(os,"O_NOFOLLOW",0) | getattr(os,"O_BINARY",0)
+    fd=os.open(path,flags)
+    with os.fdopen(fd,"rb") as f:
+        first=os.fstat(f.fileno())
+        if (not stat.S_ISREG(first.st_mode) or
+                (first.st_dev,first.st_ino)!=(before.st_dev,before.st_ino)):
+            raise StoreError("drop file changed during open")
+        raw=f.read(_DROP_MAX_BYTES+1);after=os.fstat(f.fileno())
+        if (len(raw)>_DROP_MAX_BYTES or len(raw)!=after.st_size
+                or (first.st_size,first.st_mtime_ns)!=(after.st_size,after.st_mtime_ns)):
+            raise StoreError("drop file changed during read")
+        return raw,after.st_mtime
+
+
+def _drop_object(raw: bytes) -> dict[str,Any]:
+    def pairs(fields):
+        obj={}
+        for k,v in fields:
+            if k in obj:raise ValueError("duplicate JSON key")
+            obj[k]=v
+        return obj
+    def finite(raw):
+        v=float(raw)
+        if not math.isfinite(v):raise ValueError("nonfinite number")
+        return v
+    def reject(_):raise ValueError("nonfinite constant")
+    value=json.loads(raw.decode("utf-8"),object_pairs_hook=pairs,
+                     parse_float=finite,parse_constant=reject)
+    if not isinstance(value,dict):raise ValueError("drop file not an object")
+    return value
+
+
+def _drop_create(path: Path, raw: bytes) -> None:
+    """Exclusive creation; no existing file or link is ever overwritten."""
+    if len(raw)>_DROP_MAX_BYTES:raise StoreError("oversized drop payload")
+    try:
+        with open(path,"xb") as f:
+            f.write(raw);f.flush();os.fsync(f.fileno())
+    except FileExistsError:
+        old,_=_drop_read(path)
+        if old!=raw:raise StoreError("drop receipt identity conflict")
+
+
+class FileDropAdapter(Adapter):
+    """Local interprocess drop folder with immutable exact receipt markers.
+
+    Polling is non-destructive. The engine records an inbound reply durably
+    first, then writes a separate marker for its exact source bytes. The
+    original inbox file is retained. This is a local folder handoff, not
+    an authenticated or arbitrary cross-device exactly-once guarantee.
     """
 
     kind = "file_drop"
 
     def __init__(self, root: str | Path, name: str = "filedrop"):
-        self.root = Path(root)
-        self.name = name
-        (self.root / "outbox").mkdir(parents=True, exist_ok=True)
-        (self.root / "inbox").mkdir(parents=True, exist_ok=True)
-        (self.root / "inbox" / ".done").mkdir(parents=True, exist_ok=True)
+        self.root=Path(root);self.name=name
+        for path in (self.root/"outbox",self.root/"inbox",self.root/"inbox"/".done"):
+            path.mkdir(parents=True,exist_ok=True)
 
     def capabilities(self) -> dict[str, Any]:
         return {"kind": self.kind, "name": self.name, "fully_automated": True,
                 "live_tested": True, "cost": "free", "requires_credential": False,
-                "note": "local/mounted drop folder"}
+                "note": "local/mounted drop folder; exact receipt markers"}
 
     def send(self, message: dict[str, Any]) -> AdapterReceipt:
-        key = message.get("idempotency_key") or message.get("message_id") or ""
-        fname = sha256_hex(str(key))[:24] + ".json"
-        target = self.root / "outbox" / fname
-        if not target.exists():
-            tmp = target.with_suffix(".tmp")
-            tmp.write_text(json.dumps(message, indent=1, default=str), encoding="utf-8")
-            os.replace(tmp, target)
-        return AdapterReceipt(ok=True, status=STATUS_OK, transport=self.name,
-                              provider_message_id=fname, detail=str(target))
-
-    def poll(self) -> list[InboundMessage]:
-        out = []
-        inbox = self.root / "inbox"
-        for f in sorted(inbox.glob("*.json")):
+        key=message.get("idempotency_key") or message.get("message_id")
+        if not isinstance(key,str) or not key:
+            return AdapterReceipt(False,STATUS_BAD_REQUEST,self.name,effect_state="not_sent",detail="missing identity")
+        fname=sha256_hex(key)[:24]+".json";target=self.root/"outbox"/fname
+        try:
+            raw=json.dumps(message,indent=1,allow_nan=False).encode("utf-8")
+            candidate=_drop_object(raw)
             try:
-                data = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                existing,_=_drop_read(target)
+            except FileNotFoundError:
+                _drop_create(target,raw)
+                existing,_=_drop_read(target)
+            if canonical_json(_drop_object(existing))!=canonical_json(candidate):
+                raise StoreError("outbox identity conflict")
+        except (OSError,StoreError,ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
+            return AdapterReceipt(False,STATUS_BAD_REQUEST,self.name,effect_state="unknown",
+                                  detail="outbox receipt missing, conflicting, unsafe or incomplete")
+        return AdapterReceipt(True,STATUS_OK,self.name,provider_message_id=fname,
+                              detail="exact local outbox file",effect_state="dispatched")
+
+    def _read_inbound(self,name: str) -> InboundMessage:
+        if not isinstance(name,str) or Path(name).name!=name or not name.endswith(".json"):
+            raise StoreError("invalid drop filename")
+        path=self.root/"inbox"/name
+        raw,mtime=_drop_read(path);data=_drop_object(raw)
+        body=data.get("body","")
+        if not isinstance(body,str):body=json.dumps(body,allow_nan=False)
+        ext=data.get("message_id") or Path(name).stem
+        sender=data.get("sender","unknown");parent=data.get("reply_to","")
+        if not all(isinstance(v,str) for v in (ext,sender,parent)) or not ext or not sender:
+            raise ValueError("invalid drop identity")
+        received=data.get("received_at",mtime)
+        if type(received) not in (int,float) or not math.isfinite(received):
+            raise ValueError("invalid drop time")
+        return InboundMessage(external_id=ext,transport=self.name,sender=sender,body=body,
+                              received_at=float(received),reply_to=parent,raw_sha256=sha256_hex(body),
+                              meta={"file":name,"file_sha256":hashlib.sha256(raw).hexdigest()})
+
+    def still_matches(self, im: InboundMessage) -> bool:
+        try:
+            return self._read_inbound(im.meta["file"])==im
+        except (OSError,StoreError,ValueError,TypeError,KeyError,UnicodeError,RecursionError,OverflowError):
+            return False
+
+    def _marker(self, im: InboundMessage) -> Path:
+        key=sha256_hex(canonical_json([im.meta["file"],im.meta["file_sha256"]]))
+        return self.root/"inbox"/".done"/(key+".json")
+
+    def _durable_match(self, store: BridgeStore, im: InboundMessage, message_id: str,
+                       *, allow_bound: bool=False) -> bool:
+        row=store.row("messages","message_id",message_id)
+        dedupe=store.rows("inbound_dedupe","transport=? AND external_id=?",
+                          (self.name,im.external_id),limit=1)
+        if (not row or not dedupe or dedupe[0]["message_row_id"]!=message_id
+                or dedupe[0]["body_sha256"]!=im.raw_sha256 or row["direction"]!="inbound"
+                or row["transport"]!=self.name or row["body_sha256"]!=im.raw_sha256
+                or row["body_json"]!=im.body or row["sender_id"]!=im.sender):
+            return False
+        if row["parent_message_id"]==im.reply_to:
+            return True
+        # The review processor may subsequently bind an initially untagged
+        # receipt to the same programme/cycle. Only an existing marker may
+        # use that durable link, never an initial acknowledgement.
+        parent=store.row("messages","message_id",row["parent_message_id"]) if row["parent_message_id"] else None
+        return bool(allow_bound and not im.reply_to and parent and parent["direction"]=="outbound"
+                    and parent["programme_id"]==row["programme_id"] and parent["cycle_id"]==row["cycle_id"])
+
+    def _marker_value(self, im: InboundMessage, message_id: str) -> dict[str,Any]:
+        return {"schema":"agent-bridge.file-drop-receipt/v1","file":im.meta["file"],
+                "file_sha256":im.meta["file_sha256"],"body_sha256":im.raw_sha256,
+                "external_id":im.external_id,"message_id":message_id}
+
+    def acknowledge_persisted(self, store: BridgeStore, im: InboundMessage, message_id: str) -> bool:
+        if store.conn.in_transaction or not self._durable_match(store,im,message_id) or not self.still_matches(im):
+            return False
+        try:
+            expected=canonical_json(self._marker_value(im,message_id)).encode("utf-8")
+            _drop_create(self._marker(im),expected)
+            return True
+        except (OSError,StoreError,ValueError,TypeError,UnicodeError,OverflowError):
+            return False
+
+    def poll(self, *, store: BridgeStore | None=None, programme_id: str | None=None,
+             cycle_id: str | None=None, allow_untagged: bool=False) -> list[InboundMessage]:
+        out=[]
+        for path in sorted((self.root/"inbox").glob("*.json")):
+            try:
+                im=self._read_inbound(path.name)
+            except (OSError,StoreError,ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
                 continue
-            body = data.get("body", "")
-            if not isinstance(body, str):
-                body = json.dumps(body)
-            out.append(InboundMessage(
-                external_id=data.get("message_id") or f.stem,
-                transport=self.name, sender=str(data.get("sender", "unknown")),
-                body=body, received_at=float(data.get("received_at") or f.stat().st_mtime),
-                reply_to=str(data.get("reply_to", "")),
-                raw_sha256=sha256_hex(body), meta={"file": f.name}))
-            os.replace(f, inbox / ".done" / f.name)
+            if store is not None:
+                try:
+                    raw,_=_drop_read(self._marker(im));marker=_drop_object(raw)
+                    mid=marker.get("message_id")
+                    if (isinstance(mid,str) and marker==self._marker_value(im,mid)
+                            and self._durable_match(store,im,mid,allow_bound=True)):
+                        continue
+                except (OSError,StoreError,ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
+                    pass
+                if programme_id is not None:
+                    if im.reply_to:
+                        parent=store.row("messages","message_id",im.reply_to)
+                        if (not parent or parent["programme_id"]!=programme_id
+                                or parent["cycle_id"]!=cycle_id or parent["direction"]!="outbound"):
+                            continue
+                    elif not allow_untagged:
+                        continue
+            out.append(im)
+            if len(out)>=200:break
         return out
 
 
@@ -305,8 +457,12 @@ class OpenAICompatibleAdapter(Adapter):
         self.provider = provider or name
         self.api_key_env = api_key_env
         self.cost_class = cost_class
-        self.cost_per_1k_tokens_gbp = float(cost_per_1k_tokens_gbp)
-        self.max_call_cost_gbp = float(max_call_cost_gbp)
+        self.cost_per_1k_tokens_gbp = float(finite_amount(cost_per_1k_tokens_gbp))
+        self.max_call_cost_gbp = float(finite_amount(max_call_cost_gbp))
+        if cost_class not in (COST_FREE,COST_PAID):
+            raise StoreError("unknown provider cost class")
+        if cost_class == COST_FREE and (self.cost_per_1k_tokens_gbp or self.max_call_cost_gbp):
+            raise StoreError("free provider cannot declare nonzero price")
         self.timeout_s = float(timeout_s)
         self.system_prompt = system_prompt
         self._http_post = http_post
@@ -333,7 +489,11 @@ class OpenAICompatibleAdapter(Adapter):
             return AdapterReceipt(False, STATUS_NO_CREDENTIAL_REF, self.name,
                                   provider=self.provider, model=self.model,
                                   detail=f"credential env var {self.api_key_env} is not set",
-                                  cost_class=self.cost_class)
+                                  cost_class=self.cost_class,effect_state="not_sent")
+        if self.cost_class==COST_PAID and not (self.max_call_cost_gbp>0 and self.cost_per_1k_tokens_gbp>0):
+            return AdapterReceipt(False,STATUS_NOT_PERMITTED_BY_POLICY,self.name,
+                provider=self.provider,model=self.model,cost_class=self.cost_class,
+                detail="explicit positive paid price and maximum required",effect_state="not_sent")
         body = message.get("body")
         text = body if isinstance(body, str) else json.dumps(body, indent=1, default=str)
         messages = []
@@ -383,13 +543,23 @@ class OpenAICompatibleAdapter(Adapter):
                                   provider=self.provider, model=self.model,
                                   detail="unparseable provider response",
                                   retryable=True, cost_class=self.cost_class)
-        usage = data.get("usage") or {}
-        tokens = 0
+        usage=data.get("usage")
+        raw_tokens=usage.get("total_tokens") if isinstance(usage,dict) else None
+        if self.cost_class==COST_PAID and (type(raw_tokens) is not int or raw_tokens<0):
+            return AdapterReceipt(False,STATUS_PROVIDER_UNAVAILABLE,self.name,provider=self.provider,
+                                  model=self.model,cost_class=self.cost_class,
+                                  detail="paid usage missing or invalid; charge unknown")
+        tokens=raw_tokens if type(raw_tokens) is int and raw_tokens>=0 else 0
         try:
-            tokens = int(usage.get("total_tokens") or 0)
-        except (TypeError, ValueError):
-            tokens = 0
-        cost = round(tokens / 1000.0 * self.cost_per_1k_tokens_gbp, 6)
+            cost=float(finite_amount(round(tokens / 1000.0 * self.cost_per_1k_tokens_gbp,6)))
+        except (StoreError,OverflowError):
+            return AdapterReceipt(False,STATUS_PROVIDER_UNAVAILABLE,self.name,provider=self.provider,
+                                  model=self.model,cost_class=self.cost_class,
+                                  detail="reported charge invalid")
+        if self.cost_class==COST_PAID and cost>self.max_call_cost_gbp:
+            return AdapterReceipt(False,STATUS_PROVIDER_UNAVAILABLE,self.name,provider=self.provider,
+                                  model=self.model,cost_class=self.cost_class,cost_gbp=cost,
+                                  detail="reported charge exceeds declared bound")
         pm_id = str(data.get("id") or ("http-" + sha256_hex(content)[:16]))
         red, _ = redact_secrets(content)
         self._inbox.append(InboundMessage(
@@ -449,7 +619,7 @@ class GitHubIssueQueueAdapter(Adapter):
         token = self._token()
         if not token:
             return AdapterReceipt(False, STATUS_NO_CREDENTIAL_REF, self.name,
-                                  detail=f"credential env var {self.token_env} is not set")
+                                  detail=f"credential env var {self.token_env} is not set",effect_state="not_sent")
         body = message.get("body")
         text = body if isinstance(body, str) else json.dumps(body, indent=1, default=str)
         title = f"[engineering-bridge] {message.get('kind', 'message')} {message.get('message_id', '')}"[:250]
@@ -549,7 +719,7 @@ class WebhookInboxAdapter(Adapter):
 
     def send(self, message: dict[str, Any]) -> AdapterReceipt:
         return AdapterReceipt(False, STATUS_NOT_CONFIGURED, self.name,
-                              detail="webhook adapter is inbound-only")
+                              detail="webhook adapter is inbound-only",effect_state="not_sent")
 
     def ingest(self, headers: dict[str, str], raw_body: bytes) -> InboundMessage | None:
         """Verify signature; queue an inbound message. Returns None if rejected/dupe."""
@@ -606,7 +776,7 @@ class BrowserHandoffAdapter(Adapter):
         scan = scan_untrusted(text, source="browser_handoff")
         return AdapterReceipt(
             ok=False, status=STATUS_NOT_PERMITTED_BY_POLICY, transport=self.name,
-            detail=BROWSER_POLICY["reason"],
+            detail=BROWSER_POLICY["reason"],effect_state="not_sent",
             payload={"owner_attended_handoff": {
                 "url": self.target_url,
                 "copy_text": text,
@@ -646,10 +816,10 @@ class MCPBridgeAdapter(Adapter):
     def send(self, message: dict[str, Any]) -> AdapterReceipt:
         if self._delegate is None:
             return AdapterReceipt(False, STATUS_NOT_CONFIGURED, self.name,
-                                  detail="mcp_adapter not importable in this interpreter")
+                                  detail="mcp_adapter not importable in this interpreter",effect_state="not_sent")
         return AdapterReceipt(False, STATUS_NOT_CONFIGURED, self.name,
                               detail="MCP tool invocation is performed by the MCP host "
-                                     "(the Pi app), not by this library; no call made")
+                                     "(the Pi app), not by this library; no call made",effect_state="not_sent")
 
     def poll(self) -> list[InboundMessage]:
         return []

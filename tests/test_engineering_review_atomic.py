@@ -11,8 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from engineering_bridge.engine import EngineeringBridge
-from engineering_bridge.adapters import AdapterRegistry, ManualQueueAdapter
 from engineering_bridge.store import BridgeStore
+from engineering_bridge.adapters import ManualQueueAdapter
 
 
 class TestReviewAtomic(unittest.TestCase):
@@ -22,9 +22,8 @@ class TestReviewAtomic(unittest.TestCase):
         self.path = str(Path(self.tmp.name) / "bridge.db")
         self.store = BridgeStore(self.path)
         self.addCleanup(self.store.close)
-        adapters=AdapterRegistry()
-        adapters.register(ManualQueueAdapter(self.store,"manual"))
-        self.bridge = EngineeringBridge(self.store,adapters=adapters)
+        self.bridge = EngineeringBridge(self.store)
+        self.bridge.adapters.register(ManualQueueAdapter(self.store))
         self.pid = self.bridge.create_programme("Atomic review")["programme_id"]
         self.cycle = self.bridge.start_cycle(self.pid)["cycle_id"]
         self.report = self.bridge.submit_report(self.pid, self.cycle)

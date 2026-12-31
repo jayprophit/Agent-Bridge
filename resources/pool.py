@@ -6,6 +6,9 @@ Never probes hardware itself.
 from __future__ import annotations
 
 from typing import Any
+from copy import deepcopy
+import math
+import threading
 
 from resources.descriptors import (
     BACKEND_CONTROL_UNAVAILABLE, CACHE, CPU_COMPUTE, GPU_COMPUTE,
@@ -122,44 +125,89 @@ def remote_node_resource(node_id: str, display_name: str = "",
 
 
 class ResourcePool:
-    """ID-keyed pool with availability accounting."""
-
+    """ID-keyed declared snapshots, not a reservation or hardware verifier."""
     def __init__(self, resources: list[ResourceDescriptor] | None = None):
         self._resources: dict[str, ResourceDescriptor] = {}
+        self._lock = threading.RLock()
         for r in resources or []:
-            self._resources[r.resource_id] = r
+            self.add(r)
 
     def add(self, resource: ResourceDescriptor) -> None:
-        self._resources[resource.resource_id] = resource
+        if (not isinstance(resource,ResourceDescriptor) or
+                not isinstance(resource.resource_id,str) or not resource.resource_id.strip()):
+            raise ValueError("valid resource identity required")
+        value=deepcopy(resource)
+        try:
+            valid = (type(value.capacity) in (int,float) and type(value.available) in (int,float)
+                     and 0 <= value.available <= value.capacity
+                     and math.isfinite(value.capacity) and math.isfinite(value.available))
+        except OverflowError:
+            valid=False
+        if not valid:
+            raise ValueError("resource capacity and availability must be finite and consistent")
+        if (not isinstance(value.backend,str) or not isinstance(value.serves,list)
+                or not all(isinstance(w,str) for w in value.serves)):
+            raise ValueError("invalid resource backend or workload declarations")
+        with self._lock:
+            self._resources[value.resource_id]=value
 
     def get(self, resource_id: str) -> ResourceDescriptor:
-        return self._resources[resource_id]
+        with self._lock:
+            return deepcopy(self._resources[resource_id])
 
     def ids(self) -> list[str]:
-        return sorted(self._resources)
+        with self._lock:
+            return sorted(self._resources)
 
     def __len__(self) -> int:
-        return len(self._resources)
+        with self._lock:
+            return len(self._resources)
 
     def by_kind(self, kind: str) -> list[ResourceDescriptor]:
-        return [r for r in self._resources.values() if r.kind == kind]
+        with self._lock:
+            return deepcopy([r for r in self._resources.values() if r.kind == kind])
 
     def compatible(self, workload) -> list[ResourceDescriptor]:
-        """Resources whose serves-list includes the workload kind (and backend).
+        """Honor declared workload kind, backend, availability and hard minima.
 
-        CPU remains compatible with MODEL_INFERENCE (Ollama CPU fallback is
-        real); VRAM-heavy workloads additionally filter by min_vram downstream.
-        needs_gpu only excludes resources that cannot serve the kind at all.
+        Same-node RAM and VRAM minima require explicit matching ID namespace
+        (e.g. local:gpu, local:ram, local:vram). No claim of reservations,
+        measured capacity, permission to use the device, or actual placement.
         """
-        out = []
-        for r in self._resources.values():
-            if workload.kind not in r.serves:
+        if (type(workload.needs_gpu) is not bool or
+            type(workload.min_ram_mb) is not int or workload.min_ram_mb < 0 or
+            type(workload.min_vram_mb) is not int or workload.min_vram_mb < 0):
+            raise ValueError("invalid workload hardware requirements")
+        with self._lock:
+            resources=deepcopy(self._resources)
+
+        def adequate(resource, suffix, kind, minimum):
+            if not minimum:
+                return True
+            prefix,sep,_=resource.resource_id.rpartition(":")
+            if not sep or not prefix:
+                return False
+            support=resources.get(prefix+":"+suffix)
+            return support is not None and support.kind == kind and support.available >= minimum
+
+        out=[]
+        for r in resources.values():
+            if r.available <= 0 or workload.kind not in r.serves:
                 continue
-            if workload.backend and workload.backend != r.backend \
-                    and workload.backend not in r.backend.split("/"):
+            if workload.kind == MODEL_INFERENCE and r.kind not in (
+                    CPU_COMPUTE,GPU_COMPUTE,NPU_COMPUTE,REMOTE_NODE_COMPUTE):
+                continue
+            if (workload.needs_gpu or workload.min_vram_mb) and r.kind != GPU_COMPUTE:
+                continue
+            if workload.backend and workload.backend != r.backend and workload.backend not in r.backend.split("/"):
+                continue
+            if not adequate(r,"ram",MEMORY,workload.min_ram_mb):
+                continue
+            if not adequate(r,"vram",VRAM,workload.min_vram_mb):
                 continue
             out.append(r)
         return out
 
     def to_dict(self) -> dict[str, Any]:
-        return {"resources": [r.to_dict() for r in self._resources.values()]}
+        with self._lock:
+            return {"resources":[r.to_dict() for r in self._resources.values()]}
