@@ -44,3 +44,17 @@ This candidate is stacked on Bridge #22 and pins Comm #64
 `7820af1564b1dd08edb4c23c03e676f838561739` for cross-repository qualification.
 Reconcile, retarget and rerun required checks after earlier dependencies.
 No independent requirement-acceptance claim is made.
+
+## Bound reviewer delivery route
+
+A syntactically valid review cannot authorize tasks merely by naming a report.
+The inbound bytes must match their stored digest; the exact bound outbound
+report must have an actual queued/delivered adapter receipt and remain within
+the current designated-reviewer/fallback policy. A reply from a different
+adapter, a failed-delivery queued marker without a receipt, or an obsolete
+designation is held before tasks or completion are registered. Explicit
+owner-staged clipboard imports remain a separate matching clipboard path;
+text-only clipboard material cannot by itself satisfy the structured completion
+evidence guard. The local trusted fixture callers in the crash/atomic tests
+now register and use a real manual adapter instead of an invented route.
+No new reviewer credential claim is made by an adapter name alone.
