@@ -1,6 +1,7 @@
 """Narrow, import-free integer WebAssembly execution in a disposable child."""
 from dataclasses import dataclass
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -43,10 +44,12 @@ class IsolatedWasm:
         if not (4 <= size <= 127 and data.startswith(_PREFIX + bytes([size, 1, size - 2, 0]))):
             raise ValueError("unsupported module layout")
         with tempfile.TemporaryDirectory() as scratch:
+            # Windows needs the system directory for runtime startup and DLL loading.
+            env = {"SystemRoot": os.environ["SystemRoot"]} if os.name == "nt" else {}
             result = subprocess.run(
                 [self.node, "--max-old-space-size=32", "-e", _DRIVER, "--", str(job.argument)],
                 input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3,
-                env={}, cwd=scratch, close_fds=True, check=True)
+                env=env, cwd=scratch, close_fds=True, check=True)
         value = int(result.stdout)
         if value != job.expected:
             raise ValueError("unexpected result")

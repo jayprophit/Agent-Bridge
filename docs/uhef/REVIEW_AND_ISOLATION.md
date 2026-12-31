@@ -73,7 +73,7 @@ trusted controls. The isolated execution path never calls the local build hook.
 The supported WebAssembly v1 subset has one exported `run(i32) -> i32` function
 with no additional locals, no imports, no memory, no tables and a code section
 of at most 127 bytes. The fixed Node driver receives bytecode on stdin and
-returns a single integer. The child starts with an empty environment in a
+returns a single integer. The child starts with only SystemRoot on Windows and an empty environment elsewhere, in a
 temporary directory and has a three-second timeout. Isolation relies on
 WebAssembly and the trusted runtime. The Node heap flag is not a system-wide
 memory limit. No general Python, shell or container isolation is provided.
