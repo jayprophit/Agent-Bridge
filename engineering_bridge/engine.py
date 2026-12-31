@@ -90,8 +90,9 @@ def _uid(prefix: str, *parts: Any, n: int = 20) -> str:
 
 class EngineeringBridge:
     def __init__(self, store: BridgeStore, *, adapters: AdapterRegistry | None = None,
-                 clock: Callable[[], float] | None = None):
+                 clock: Callable[[], float] | None = None, isolated_backend=None):
         self.store = store
+        self._isolated_backend = isolated_backend
         self.protocols = ProtocolRegistry(store)
         self.adapters = adapters or AdapterRegistry()
         self._instance = f"{uuid.uuid4().hex[:12]}"
@@ -1320,7 +1321,14 @@ class EngineeringBridge:
     # ------------------------------------------------------------------ tasks
     def verify_task_acceptance(self, task_id, target, record, signature, *, trusted_keys):
         """Check a detached decision against current published evidence, without advancing state."""
-        from .acceptance import ReviewError, ReviewTarget, verify_acceptance
+        from .acceptance import verify_acceptance
+
+        with self.store.tx():
+            evidence = self._task_review_evidence(task_id, target)
+            return verify_acceptance(target, evidence, record, signature, trusted_keys=trusted_keys)
+
+    def _task_review_evidence(self, task_id, target):
+        from .acceptance import ReviewError, ReviewTarget
 
         with self.store.tx():
             task = self.store.row("tasks", "task_id", task_id)
@@ -1350,8 +1358,7 @@ class EngineeringBridge:
             evidence = canonical_json(core)
             if sha256_hex(evidence) != task["evidence_sha256"]:
                 raise ReviewError("task evidence changed")
-            return verify_acceptance(target, evidence.encode("utf-8"), record, signature,
-                                     trusted_keys=trusted_keys)
+            return evidence.encode("utf-8")
 
     def eligible_tasks(self, cycle_id: str) -> list[dict[str, Any]]:
         rows = self.store.rows("tasks", "cycle_id=? AND status IN (?,?)",
@@ -1449,15 +1456,22 @@ class EngineeringBridge:
 
         detail: dict[str, Any] = {"attempt": attempt}
         if controls.get("requires_isolation") is not False:
-            return self._block(task, "ISOLATION_UNAVAILABLE",
-                               "the configured executor cannot isolate workloads")
-        if hooks is None or not hasattr(hooks, "execute"):
-            return self._block(task, "NO_EXECUTOR_CONFIGURED",
-                               "no executor hook is configured; nothing was built or claimed")
-        try:
-            outcome = _validated_hook(hooks.execute(task))
-        except Exception as e:
-            outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}"}
+            from .isolated_wasm import IsolatedWasm
+            if type(self._isolated_backend) is not IsolatedWasm:
+                return self._block(task, "ISOLATION_UNAVAILABLE",
+                                   "no trusted isolation backend configured")
+            try:
+                outcome = _validated_hook(self._isolated_backend.execute(task_id))
+            except Exception as exc:
+                return self._block(task, "ISOLATED_EXECUTION_FAILED", type(exc).__name__)
+        else:
+            if hooks is None or not hasattr(hooks, "execute"):
+                return self._block(task, "NO_EXECUTOR_CONFIGURED",
+                                   "no executor hook is configured; nothing was built or claimed")
+            try:
+                outcome = _validated_hook(hooks.execute(task))
+            except Exception as e:
+                outcome = {"ok": False, "error": f"executor fault: {type(e).__name__}"}
         if not self._attempt_current(task):
             return self._lost_attempt(task)
         detail["execute"] = _bounded(outcome)
