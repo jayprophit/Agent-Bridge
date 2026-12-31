@@ -50,7 +50,7 @@ class Controls(Base):
 
     def test_backend_missing(self):
         t = target()
-        with patch.dict(sys.modules, {"cryptography": None}), self.assertRaises(ReviewError):
+        with patch.dict(sys.modules, {"cryptography.hazmat.primitives.asymmetric.ed25519": None}), self.assertRaisesRegex(ReviewError, "unavailable"):
             verify_acceptance(t, b"x", t.payload(b"x", "accept"), bytes(64),
                               trusted_keys={"pi": b"a"*32, "reviewer": b"b"*32})
 
