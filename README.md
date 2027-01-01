@@ -6,7 +6,8 @@ A framework for connecting AI agents, models, tools and local resources through 
 
 ## Related repositories
 
-- [`jayprophit/hive-mind`](https://github.com/jayprophit/hive-mind) — shared agent communication bridge and local-first REA stack.
+- [`jayprophit/agent-bridge-comm`](https://github.com/jayprophit/agent-bridge-comm) — versioned communication, acknowledgements and reviewed engineering handoff evidence.
+- [`jayprophit/hive-mind`](https://github.com/jayprophit/hive-mind) — intended permanent portfolio coordinator and local-first REA stack; Projects Pi remains the interim conversation pending qualification ([owner direction and candidate contract](https://github.com/jayprophit/hive-mind/pull/6)). Agent-Bridge retains its existing execution authority and permissions; this documentation does not enable any new provider or live integration.
 
 ## Layout
 
